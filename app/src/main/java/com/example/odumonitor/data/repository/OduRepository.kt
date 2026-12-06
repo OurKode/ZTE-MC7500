@@ -194,6 +194,7 @@ class OduRepository(
             // Radio Selection & Cell Locks
             netSelect = p.netSelect,
             lteBandLock = p.lteBandLock,
+            nrBandLock = p.nrBandLock ?: p.nr5gSaBandLock,
             lockLteCell = p.lockLteCell,
             lockNrCell = p.lockNrCell
         )

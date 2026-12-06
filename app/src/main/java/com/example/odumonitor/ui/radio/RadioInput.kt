@@ -1,0 +1,88 @@
+package com.example.odumonitor.ui.radio
+
+/**
+ * Parsing for the free-form radio fields. The vendor script accepts `1+3+20`
+ * or `1,3,20` and only checks that every token is a number; this keeps the same
+ * loose shape but makes the failure modes explicit so the screen can explain
+ * them.
+ */
+
+enum class BandListError {
+    EMPTY,
+    INVALID_TOKEN,
+    DUPLICATE,
+    OUT_OF_RANGE
+}
+
+data class BandListParse(
+    val bands: List<Int> = emptyList(),
+    val error: BandListError? = null,
+    val offending: String? = null,
+    val unknownBands: List<Int> = emptyList()
+) {
+    val isValid: Boolean get() = error == null && bands.isNotEmpty()
+}
+
+/**
+ * LTE bits are packed into a 64-bit mask, so bands above 62 cannot be encoded.
+ * 1..44 is the range the vendor script reads back; anything above it still
+ * parses, but is surfaced as an unknown band rather than silently dropped.
+ */
+val KNOWN_4G_BANDS: Set<Int> = (1..44).toSet()
+
+/**
+ * Bands this app already knows how to label. A number outside this set is not
+ * rejected, because some firmware builds support bands this list predates.
+ */
+val KNOWN_5G_BANDS: Set<Int> = setOf(
+    1, 3, 5, 7, 8, 20, 28, 38, 40, 41, 75, 77, 78, 79, 257, 258, 260, 261
+)
+
+private val SEPARATORS = Regex("[+,;\\s]+")
+
+fun parseBandList(raw: String, maxBand: Int, knownBands: Set<Int>): BandListParse {
+    val tokens = raw.split(SEPARATORS).filter { it.isNotEmpty() }
+    if (tokens.isEmpty()) {
+        return BandListParse(error = BandListError.EMPTY)
+    }
+
+    val numbers = mutableListOf<Int>()
+    for (token in tokens) {
+        if (!token.isAsciiDigits()) {
+            return BandListParse(error = BandListError.INVALID_TOKEN, offending = token)
+        }
+        val value = token.toIntOrNull()
+            ?: return BandListParse(error = BandListError.INVALID_TOKEN, offending = token)
+        if (value < 1 || value > maxBand) {
+            return BandListParse(error = BandListError.OUT_OF_RANGE, offending = token)
+        }
+        numbers.add(value)
+    }
+
+    val duplicates = numbers.groupingBy { it }.eachCount().filterValues { it > 1 }.keys
+    if (duplicates.isNotEmpty()) {
+        return BandListParse(
+            error = BandListError.DUPLICATE,
+            offending = duplicates.sorted().joinToString(", ")
+        )
+    }
+
+    val sorted = numbers.sorted()
+    return BandListParse(
+        bands = sorted,
+        unknownBands = sorted.filter { it !in knownBands }
+    )
+}
+
+/**
+ * A cell-lock field is a single positive integer. Zero is how the firmware
+ * spells "unlock", and the screen has a dedicated button for that, so a typed
+ * zero is treated as missing input.
+ */
+fun parsePositiveInt(raw: String): Int? {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty() || !trimmed.isAsciiDigits()) return null
+    return trimmed.toIntOrNull()?.takeIf { it >= 1 }
+}
+
+private fun String.isAsciiDigits(): Boolean = all { it in '0'..'9' }

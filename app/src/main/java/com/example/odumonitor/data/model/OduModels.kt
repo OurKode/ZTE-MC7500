@@ -60,6 +60,7 @@ data class OduNetInfoPayload(
     @SerialName("net_select") val netSelect: String? = null,
     @SerialName("lte_band_lock") val lteBandLock: String? = null,
     @SerialName("nr_band_lock") val nrBandLock: String? = null,
+    @SerialName("nr5g_sa_band_lock") val nr5gSaBandLock: String? = null,
     @SerialName("lock_lte_cell") val lockLteCell: String? = null,
     @SerialName("lock_nr_cell") val lockNrCell: String? = null
 )
@@ -200,6 +201,7 @@ data class OduSignalState(
     // Radio Selection & Cell Locks
     val netSelect: String? = null,
     val lteBandLock: String? = null,
+    val nrBandLock: String? = null,
     val lockLteCell: String? = null,
     val lockNrCell: String? = null,
 

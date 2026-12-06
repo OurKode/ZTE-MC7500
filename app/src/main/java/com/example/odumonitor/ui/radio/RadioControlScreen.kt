@@ -1,31 +1,78 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.example.odumonitor.ui.radio
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.WifiOff
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.odumonitor.R
 import com.example.odumonitor.data.local.RetroSkin
 import com.example.odumonitor.data.model.OduSignalState
+import com.example.odumonitor.ui.theme.EditorialDisplay
+import com.example.odumonitor.ui.theme.EditorialTitle
+import com.example.odumonitor.ui.theme.InstrumentButton
 import com.example.odumonitor.ui.theme.InstrumentChip
+import com.example.odumonitor.ui.theme.InstrumentDivider
+import com.example.odumonitor.ui.theme.InstrumentPlate
+import com.example.odumonitor.ui.theme.InstrumentTextField
 import com.example.odumonitor.ui.theme.LocalRetroSkin
+import com.example.odumonitor.ui.theme.MonoLabel
+import com.example.odumonitor.ui.theme.PaleBlue
+import com.example.odumonitor.ui.theme.PaleBlueNight
+import com.example.odumonitor.ui.theme.PaleRed
+import com.example.odumonitor.ui.theme.PaleRedNight
+import com.example.odumonitor.ui.theme.PaleYellow
+import com.example.odumonitor.ui.theme.PaleYellowNight
 import com.example.odumonitor.ui.theme.PlateLabel
-import com.example.odumonitor.ui.theme.SignalFair
-import com.example.odumonitor.ui.theme.SignalFairLight
+import com.example.odumonitor.ui.theme.SignalLed
+import com.example.odumonitor.ui.theme.signalColor
+import com.example.odumonitor.ui.theme.signalContainer
 import com.example.odumonitor.util.FrequencyConverter
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RadioControlScreen(
     signalState: OduSignalState,
@@ -46,43 +93,80 @@ fun RadioControlScreen(
     onClearRadioMessage: () -> Unit,
     onGoToRouterLogin: () -> Unit
 ) {
-    val isDark = LocalRetroSkin.current == RetroSkin.CHARCOAL
-    val warningColor = if (isDark) SignalFair else SignalFairLight
     var pendingConfirmation by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+
+    var text4g by rememberSaveable { mutableStateOf(custom4gBands.sorted().joinToString(", ")) }
+    val parsed4g = remember(text4g) { parseBandList(text4g, 62, KNOWN_4G_BANDS) }
+    LaunchedEffect(custom4gBands) {
+        val current = parseBandList(text4g, 62, KNOWN_4G_BANDS)
+        val normalized = custom4gBands.sorted()
+        if (current.bands != normalized &&
+            (current.error == null || current.error == BandListError.EMPTY)
+        ) {
+            text4g = normalized.joinToString(", ")
+        }
+    }
+
+    var text5g by rememberSaveable { mutableStateOf(custom5gBands.sorted().joinToString(", ")) }
+    val parsed5g = remember(text5g) { parseBandList(text5g, 261, KNOWN_5G_BANDS) }
+    LaunchedEffect(custom5gBands) {
+        val current = parseBandList(text5g, 261, KNOWN_5G_BANDS)
+        val normalized = custom5gBands.sorted()
+        if (current.bands != normalized &&
+            (current.error == null || current.error == BandListError.EMPTY)
+        ) {
+            text5g = normalized.joinToString(", ")
+        }
+    }
+
+    // Cell locks are momentary: start from the serving cell and never persist a draft.
+    var cell4gPci by remember {
+        mutableStateOf(signalState.ltePci.takeIf { it > 0 }?.toString().orEmpty())
+    }
+    var cell4gEarfcn by remember {
+        mutableStateOf(signalState.lteEarfcn?.toString().orEmpty())
+    }
+    var cell5gPci by remember {
+        mutableStateOf(signalState.nrPci.takeIf { it > 0 }?.toString().orEmpty())
+    }
+    var cell5gArfcn by remember {
+        mutableStateOf(signalState.nrArfcn?.toString().orEmpty())
+    }
+    var cell5gBand by remember {
+        mutableStateOf(nrBandNumber(signalState.nrBand)?.toString().orEmpty())
+    }
 
     if (pendingConfirmation != null) {
         AlertDialog(
             onDismissRequest = { pendingConfirmation = null },
+            shape = MaterialTheme.shapes.medium,
+            containerColor = MaterialTheme.colorScheme.surface,
             title = {
                 Text(
                     text = stringResource(R.string.radio_confirm_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
+                    style = EditorialTitle,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             },
             text = {
                 Text(
                     text = pendingConfirmation!!.first,
-                    style = MaterialTheme.typography.bodyMedium
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             },
             confirmButton = {
-                Button(
+                InstrumentButton(
+                    text = stringResource(R.string.radio_apply),
                     onClick = {
                         val action = pendingConfirmation!!.second
                         pendingConfirmation = null
                         action()
-                    },
-                    modifier = Modifier.heightIn(min = 48.dp)
-                ) {
-                    Text(stringResource(R.string.radio_apply), fontWeight = FontWeight.Bold)
-                }
+                    }
+                )
             },
             dismissButton = {
-                TextButton(
-                    onClick = { pendingConfirmation = null },
-                    modifier = Modifier.heightIn(min = 48.dp)
-                ) {
+                TextButton(onClick = { pendingConfirmation = null }) {
                     Text(stringResource(R.string.radio_cancel))
                 }
             }
@@ -93,759 +177,1131 @@ fun RadioControlScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = horizontalPad, vertical = 12.dp),
+            .padding(horizontal = horizontalPad, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(
+                text = stringResource(R.string.radio_title),
+                style = EditorialDisplay,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = stringResource(R.string.radio_subtitle),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
         if (!radioCommandMessage.isNullOrBlank()) {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.medium,
-                colors = CardDefaults.cardColors(
-                    containerColor = if (isExecutingRadioCommand) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.secondaryContainer
-                    }
-                ),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (isExecutingRadioCommand) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                        }
-                        Text(
-                            text = radioCommandMessage,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (isExecutingRadioCommand) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSecondaryContainer
-                            }
-                        )
-                    }
-                    if (!isExecutingRadioCommand) {
-                        IconButton(
-                            onClick = onClearRadioMessage,
-                            modifier = Modifier.size(48.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = stringResource(R.string.radio_close_message),
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                }
-            }
+            CommandBanner(
+                message = radioCommandMessage,
+                executing = isExecutingRadioCommand,
+                onDismiss = onClearRadioMessage
+            )
         }
 
         if (!signalState.isConnected || !signalState.isRouterLoggedIn) {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.medium,
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.errorContainer
-                ),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = if (!signalState.isConnected) Icons.Default.WifiOff else Icons.Default.Lock,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = if (!signalState.isConnected) {
-                                stringResource(R.string.radio_odu_disconnected_title)
-                            } else {
-                                stringResource(R.string.radio_admin_required_title)
-                            },
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onErrorContainer
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = if (!signalState.isConnected) {
-                            stringResource(R.string.radio_odu_disconnected_body)
-                        } else {
-                            stringResource(R.string.radio_admin_required_body)
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onErrorContainer
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    FilledTonalButton(
-                        onClick = onGoToRouterLogin,
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) {
-                        Text(stringResource(R.string.radio_open_router_login))
-                    }
-                }
-            }
+            AccessGate(
+                isConnected = signalState.isConnected,
+                onGoToRouterLogin = onGoToRouterLogin
+            )
         } else {
-            // Card 1: Network mode (bearer)
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.medium,
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                ),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = stringResource(R.string.radio_section_network_mode),
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = stringResource(
-                            R.string.radio_active_mode,
-                            FrequencyConverter.formatBearerModeName(signalState.netSelect)
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
+            Disclaimer()
 
-                    val bearerModes = listOf(
-                        Triple("Auto (5G/4G/3G)", "WL_AND_5G", stringResource(R.string.radio_confirm_bearer_auto)),
-                        Triple("5G NSA + 4G LTE", "LTE_AND_5G", stringResource(R.string.radio_confirm_bearer_nsa)),
-                        Triple("5G SA Only", "Only_5G", stringResource(R.string.radio_confirm_bearer_sa)),
-                        Triple("4G LTE Only", "Only_LTE", stringResource(R.string.radio_confirm_bearer_lte))
-                    )
+            StateSummary(signalState)
 
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        bearerModes.chunked(2).forEach { rowModes ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                rowModes.forEach { (label, modeCode, promptText) ->
-                                    val isCurrent = signalState.netSelect == modeCode
-                                    InstrumentChip(
-                                        selected = isCurrent,
-                                        onClick = {
-                                            pendingConfirmation = Pair(promptText) {
-                                                onSetNetworkSelect(modeCode)
-                                            }
-                                        },
-                                        enabled = !isExecutingRadioCommand,
-                                        label = label,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .heightIn(min = 48.dp)
-                                    )
-                                }
-                            }
-                        }
+            NetworkModeCard(
+                signalState = signalState,
+                isExecuting = isExecutingRadioCommand,
+                onSetNetworkSelect = onSetNetworkSelect,
+                onConfirm = { pendingConfirmation = it }
+            )
+
+            BandLockCard4g(
+                signalState = signalState,
+                text = text4g,
+                parsed = parsed4g,
+                selectedBands = custom4gBands,
+                isExecuting = isExecutingRadioCommand,
+                onTextChange = { raw ->
+                    text4g = raw
+                    parseBandList(raw, 62, KNOWN_4G_BANDS)
+                        .takeIf { it.isValid }
+                        ?.let { onUpdateCustom4gBands(it.bands.toSet()) }
+                },
+                onRemoveBand = { band ->
+                    val updated = custom4gBands - band
+                    if (updated.isNotEmpty()) {
+                        onUpdateCustom4gBands(updated)
+                        text4g = updated.sorted().joinToString(", ")
                     }
-                }
+                },
+                onConfirm = { pendingConfirmation = it },
+                onSet4gBandLock = onSet4gBandLock
+            )
+
+            BandLockCard5g(
+                signalState = signalState,
+                text = text5g,
+                parsed = parsed5g,
+                selectedBands = custom5gBands,
+                isExecuting = isExecutingRadioCommand,
+                onTextChange = { raw ->
+                    text5g = raw
+                    parseBandList(raw, 261, KNOWN_5G_BANDS)
+                        .takeIf { it.isValid }
+                        ?.let { onUpdateCustom5gBands(it.bands.toSet()) }
+                },
+                onRemoveBand = { band ->
+                    val updated = custom5gBands - band
+                    if (updated.isNotEmpty()) {
+                        onUpdateCustom5gBands(updated)
+                        text5g = updated.sorted().joinToString(", ")
+                    }
+                },
+                onConfirm = { pendingConfirmation = it },
+                onSet5gBandLock = onSet5gBandLock
+            )
+
+            CellLockCard(
+                signalState = signalState,
+                isExecuting = isExecutingRadioCommand,
+                cell4gPci = cell4gPci,
+                cell4gEarfcn = cell4gEarfcn,
+                cell5gPci = cell5gPci,
+                cell5gArfcn = cell5gArfcn,
+                cell5gBand = cell5gBand,
+                onCell4gPciChange = { cell4gPci = it },
+                onCell4gEarfcnChange = { cell4gEarfcn = it },
+                onCell5gPciChange = { cell5gPci = it },
+                onCell5gArfcnChange = { cell5gArfcn = it },
+                onCell5gBandChange = { cell5gBand = it },
+                onUseCurrent4g = {
+                    cell4gPci = signalState.ltePci.takeIf { it > 0 }?.toString().orEmpty()
+                    cell4gEarfcn = signalState.lteEarfcn?.toString().orEmpty()
+                },
+                onUseCurrent5g = {
+                    cell5gPci = signalState.nrPci.takeIf { it > 0 }?.toString().orEmpty()
+                    cell5gArfcn = signalState.nrArfcn?.toString().orEmpty()
+                    cell5gBand = nrBandNumber(signalState.nrBand)?.toString().orEmpty()
+                },
+                onConfirm = { pendingConfirmation = it },
+                onLock4gCell = onLock4gCell,
+                onUnlock4gCell = onUnlock4gCell,
+                onLock5gCell = onLock5gCell,
+                onUnlock5gCell = onUnlock5gCell
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+    }
+}
+
+@Composable
+private fun CommandBanner(
+    message: String,
+    executing: Boolean,
+    onDismiss: () -> Unit
+) {
+    val night = LocalRetroSkin.current == RetroSkin.CHARCOAL
+    InstrumentPlate(
+        modifier = Modifier.fillMaxWidth(),
+        color = if (executing) {
+            if (night) PaleBlueNight else PaleBlue
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant
+        }
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (executing) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    strokeWidth = 1.5.dp,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            } else {
+                SignalLed(level = 0, size = 6.dp)
             }
-
-            // Card 2: 4G LTE band lock
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.medium,
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                ),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = stringResource(R.string.radio_section_4g_band),
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    val active4g = signalState.lteBandLock?.toLongOrNull()?.let {
-                        FrequencyConverter.parse4gActiveBands(it)
-                    } ?: emptyList()
-                    val active4gLabel = if (active4g.isEmpty() || active4g.size >= 10) {
-                        stringResource(R.string.radio_all_bands_auto)
-                    } else {
-                        "B" + active4g.joinToString(", B")
-                    }
-                    Text(
-                        text = stringResource(R.string.radio_lock_status, active4gLabel),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    Text(
-                        text = stringResource(R.string.radio_operator_profiles).uppercase(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    val operatorProfiles = listOf(
-                        Triple("Telkomsel (B1,3,8,40)", listOf(1, 3, 8, 40), "Telkomsel (B1, B3, B8, B40)"),
-                        Triple("XL Axiata (B1,3,8)", listOf(1, 3, 8), "XL Axiata (B1, B3, B8)"),
-                        Triple("Indosat (B1,3,8)", listOf(1, 3, 8), "Indosat (B1, B3, B8)"),
-                        Triple("Smartfren (B28,40)", listOf(28, 40), "Smartfren (B28, B40)")
-                    )
-
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        operatorProfiles.chunked(2).forEach { rowOps ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                rowOps.forEach { (btnText, bands, desc) ->
-                                    val mask = FrequencyConverter.calculate4gBandMask(bands).toString()
-                                    val confirmPrompt = stringResource(R.string.radio_confirm_lock_4g_profile, desc)
-                                    OutlinedButton(
-                                        onClick = {
-                                            pendingConfirmation = Pair(confirmPrompt) {
-                                                onSet4gBandLock(mask, desc)
-                                            }
-                                        },
-                                        enabled = !isExecutingRadioCommand,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .heightIn(min = 48.dp),
-                                        shape = MaterialTheme.shapes.small
-                                    ) {
-                                        Text(
-                                            text = btnText,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = stringResource(R.string.radio_single_4g_band).uppercase(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    val single4gBands = listOf(
-                        Pair("Band 1", 1),
-                        Pair("Band 3", 3),
-                        Pair("Band 8", 8),
-                        Pair("Band 40", 40),
-                        Pair("Band 28", 28)
-                    )
-
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        single4gBands.chunked(3).forEach { rowBands ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                rowBands.forEach { (lbl, bandNum) ->
-                                    val mask = (1L shl (bandNum - 1)).toString()
-                                    val confirmPrompt = stringResource(R.string.radio_confirm_lock_4g_single, bandNum)
-                                    FilledTonalButton(
-                                        onClick = {
-                                            pendingConfirmation = Pair(confirmPrompt) {
-                                                onSet4gBandLock(mask, "Band $bandNum")
-                                            }
-                                        },
-                                        enabled = !isExecutingRadioCommand,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .heightIn(min = 48.dp),
-                                        shape = MaterialTheme.shapes.small
-                                    ) {
-                                        Text(text = lbl, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = stringResource(R.string.radio_custom_4g_bands).uppercase(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    val custom4gCandidates = listOf(1, 3, 5, 8, 28, 40)
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        custom4gCandidates.chunked(3).forEach { rowCandidates ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                rowCandidates.forEach { bNum ->
-                                    val isSelected = custom4gBands.contains(bNum)
-                                    InstrumentChip(
-                                        selected = isSelected,
-                                        onClick = {
-                                            val updated = if (isSelected && custom4gBands.size > 1) {
-                                                custom4gBands - bNum
-                                            } else {
-                                                custom4gBands + bNum
-                                            }
-                                            onUpdateCustom4gBands(updated)
-                                        },
-                                        label = "B" + bNum.toString(),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .heightIn(min = 48.dp)
-                                        )
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    val sortedCustom4g = custom4gBands.sorted()
-                    val custom4gLabel = "Custom (" + sortedCustom4g.joinToString(", ") { "B$it" } + ")"
-                    val custom4gDesc = custom4gLabel
-                    val custom4gMask = FrequencyConverter.calculate4gBandMask(sortedCustom4g).toString()
-                    val confirmCustom4g = stringResource(R.string.radio_confirm_lock_4g_custom, custom4gLabel)
-                    val unlockAll4gPrompt = stringResource(R.string.radio_confirm_unlock_all_4g)
-                    val autoAllLabel = stringResource(R.string.radio_auto_all)
-
-                    Button(
-                        onClick = {
-                            pendingConfirmation = Pair(confirmCustom4g) {
-                                onSet4gBandLock(custom4gMask, custom4gDesc)
-                            }
-                        },
-                        enabled = !isExecutingRadioCommand && sortedCustom4g.isNotEmpty(),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp),
-                        shape = MaterialTheme.shapes.small
-                    ) {
-                        Text(
-                            text = stringResource(R.string.radio_apply_selection, custom4gLabel),
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    OutlinedButton(
-                        onClick = {
-                            pendingConfirmation = Pair(unlockAll4gPrompt) {
-                                onSet4gBandLock(FrequencyConverter.FULL_4G_MASK.toString(), autoAllLabel)
-                            }
-                        },
-                        enabled = !isExecutingRadioCommand,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp),
-                        shape = MaterialTheme.shapes.small
-                    ) {
-                        Icon(imageVector = Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.radio_unlock_all_4g),
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                }
-            }
-
-            // Card 3: 5G NR band lock (SA)
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.medium,
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                ),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = stringResource(R.string.radio_section_5g_band),
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = stringResource(R.string.radio_5g_band_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    val single5gBands = listOf("40", "1", "3", "78")
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        single5gBands.chunked(2).forEach { rowBands ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                rowBands.forEach { b ->
-                                    val confirmPrompt = stringResource(R.string.radio_confirm_lock_5g_single, b)
-                                    FilledTonalButton(
-                                        onClick = {
-                                            pendingConfirmation = Pair(confirmPrompt) {
-                                                onSet5gBandLock(b, "n$b")
-                                            }
-                                        },
-                                        enabled = !isExecutingRadioCommand,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .heightIn(min = 48.dp),
-                                        shape = MaterialTheme.shapes.small
-                                    ) {
-                                        Text(
-                                            text = stringResource(R.string.radio_band_n, b),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = stringResource(R.string.radio_custom_5g_bands).uppercase(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    val custom5gCandidates = listOf(1, 3, 28, 40, 78)
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        custom5gCandidates.chunked(3).forEach { rowCandidates ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                rowCandidates.forEach { bNum ->
-                                    val isSelected = custom5gBands.contains(bNum)
-                                    InstrumentChip(
-                                        selected = isSelected,
-                                        onClick = {
-                                            val updated = if (isSelected && custom5gBands.size > 1) {
-                                                custom5gBands - bNum
-                                            } else {
-                                                custom5gBands + bNum
-                                            }
-                                            onUpdateCustom5gBands(updated)
-                                        },
-                                        label = "n" + bNum.toString(),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .heightIn(min = 48.dp)
-                                        )
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    val sortedCustom5g = custom5gBands.sorted()
-                    val custom5gLabel = "Custom (" + sortedCustom5g.joinToString(", ") { "n$it" } + ")"
-                    val custom5gDesc = custom5gLabel
-                    val custom5gPayload = sortedCustom5g.joinToString(",")
-                    val confirmCustom5g = stringResource(R.string.radio_confirm_lock_5g_custom, custom5gLabel)
-                    val unlockAll5gPrompt = stringResource(R.string.radio_confirm_unlock_all_5g)
-                    val autoAll5gLabel = stringResource(R.string.radio_auto_all)
-
-                    Button(
-                        onClick = {
-                            pendingConfirmation = Pair(confirmCustom5g) {
-                                onSet5gBandLock(custom5gPayload, custom5gDesc)
-                            }
-                        },
-                        enabled = !isExecutingRadioCommand && sortedCustom5g.isNotEmpty(),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp),
-                        shape = MaterialTheme.shapes.small
-                    ) {
-                        Text(
-                            text = stringResource(R.string.radio_apply_selection, custom5gLabel),
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    OutlinedButton(
-                        onClick = {
-                            pendingConfirmation = Pair(unlockAll5gPrompt) {
-                                val full = FrequencyConverter.FULL_5G_BANDS.joinToString(",")
-                                onSet5gBandLock(full, autoAll5gLabel)
-                            }
-                        },
-                        enabled = !isExecutingRadioCommand,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp),
-                        shape = MaterialTheme.shapes.small
-                    ) {
-                        Icon(imageVector = Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.radio_unlock_all_5g),
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                }
-            }
-
-            // Card 4: Cell lock (PCI and channel)
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.medium,
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                ),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = stringResource(R.string.radio_section_cell_lock),
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = stringResource(R.string.radio_cell_lock_body),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    val lock4gRaw = signalState.lockLteCell
-                    val is4gCellLocked = !lock4gRaw.isNullOrBlank() && lock4gRaw != "0,0"
-                    OutlinedCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.medium,
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surface
-                        ),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.radio_cell_4g),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = if (is4gCellLocked) {
-                                        stringResource(R.string.radio_cell_locked, lock4gRaw ?: "")
-                                    } else {
-                                        stringResource(R.string.radio_cell_free)
-                                    },
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (is4gCellLocked) warningColor else MaterialTheme.colorScheme.primary
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(10.dp))
-
-                            val canLock4g = signalState.ltePci > 0 && signalState.lteEarfcn != null
-                            val lock4gPci = signalState.ltePci
-                            val lock4gEarfcn = signalState.lteEarfcn ?: 0
-                            val confirmLock4gCell = stringResource(R.string.radio_confirm_lock_4g_cell, lock4gPci, lock4gEarfcn)
-                            val confirmUnlock4gCell = stringResource(R.string.radio_confirm_unlock_4g_cell)
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Button(
-                                    onClick = {
-                                        pendingConfirmation = Pair(confirmLock4gCell) {
-                                            onLock4gCell(lock4gPci, lock4gEarfcn)
-                                        }
-                                    },
-                                    enabled = !isExecutingRadioCommand && canLock4g,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .heightIn(min = 48.dp),
-                                    shape = MaterialTheme.shapes.small
-                                ) {
-                                    Text(
-                                        text = if (canLock4g) {
-                                            stringResource(R.string.radio_lock_pci, signalState.ltePci)
-                                        } else {
-                                            stringResource(R.string.radio_cell_4g_empty)
-                                        },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        maxLines = 1
-                                    )
-                                }
-
-                                OutlinedButton(
-                                    onClick = {
-                                        pendingConfirmation = Pair(confirmUnlock4gCell) {
-                                            onUnlock4gCell()
-                                        }
-                                    },
-                                    enabled = !isExecutingRadioCommand && is4gCellLocked,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .heightIn(min = 48.dp),
-                                    shape = MaterialTheme.shapes.small
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.radio_unlock),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    val lock5gRaw = signalState.lockNrCell
-                    val is5gCellLocked = !lock5gRaw.isNullOrBlank() && lock5gRaw != "0,0,0"
-                    OutlinedCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.medium,
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surface
-                        ),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.radio_cell_5g),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = if (is5gCellLocked) {
-                                        stringResource(R.string.radio_cell_locked, lock5gRaw ?: "")
-                                    } else {
-                                        stringResource(R.string.radio_cell_free)
-                                    },
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (is5gCellLocked) warningColor else MaterialTheme.colorScheme.primary
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(10.dp))
-
-                            val canLock5g = signalState.nrPci > 0 && signalState.nrArfcn != null
-                            val nrBandNumber = signalState.nrBand.replace("n", "").trim().toIntOrNull() ?: 40
-                            val lock5gPci = signalState.nrPci
-                            val lock5gArfcn = signalState.nrArfcn ?: 0
-                            val confirmLock5gCell = stringResource(
-                                R.string.radio_confirm_lock_5g_cell,
-                                lock5gPci,
-                                lock5gArfcn,
-                                nrBandNumber
-                            )
-                            val confirmUnlock5gCell = stringResource(R.string.radio_confirm_unlock_5g_cell)
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Button(
-                                    onClick = {
-                                        pendingConfirmation = Pair(confirmLock5gCell) {
-                                            onLock5gCell(lock5gPci, lock5gArfcn, nrBandNumber)
-                                        }
-                                    },
-                                    enabled = !isExecutingRadioCommand && canLock5g,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .heightIn(min = 48.dp),
-                                    shape = MaterialTheme.shapes.small
-                                ) {
-                                    Text(
-                                        text = if (canLock5g) {
-                                            stringResource(R.string.radio_lock_pci, signalState.nrPci)
-                                        } else {
-                                            stringResource(R.string.radio_cell_5g_empty)
-                                        },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        maxLines = 1
-                                    )
-                                }
-
-                                OutlinedButton(
-                                    onClick = {
-                                        pendingConfirmation = Pair(confirmUnlock5gCell) {
-                                            onUnlock5gCell()
-                                        }
-                                    },
-                                    enabled = !isExecutingRadioCommand && is5gCellLocked,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .heightIn(min = 48.dp),
-                                    shape = MaterialTheme.shapes.small
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.radio_unlock),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text(
-                        text = stringResource(R.string.radio_cell_lock_note),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f)
+            )
+            if (!executing) {
+                IconButton(onClick = onDismiss, modifier = Modifier.size(40.dp)) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = stringResource(R.string.radio_close_message),
+                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
-
-            Spacer(modifier = Modifier.height(16.dp))
         }
     }
+}
+
+@Composable
+private fun AccessGate(
+    isConnected: Boolean,
+    onGoToRouterLogin: () -> Unit
+) {
+    val night = LocalRetroSkin.current == RetroSkin.CHARCOAL
+    val ink = signalColor(2, night)
+    InstrumentPlate(
+        modifier = Modifier.fillMaxWidth(),
+        color = if (night) PaleRedNight else PaleRed,
+        borderColor = ink.copy(alpha = 0.35f)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = if (isConnected) Icons.Default.Lock else Icons.Default.WifiOff,
+                    contentDescription = null,
+                    tint = ink,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = stringResource(
+                        if (isConnected) R.string.radio_admin_required_title
+                        else R.string.radio_odu_disconnected_title
+                    ),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = ink
+                )
+            }
+            Text(
+                text = stringResource(
+                    if (isConnected) R.string.radio_admin_required_body
+                    else R.string.radio_odu_disconnected_body
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = ink.copy(alpha = 0.9f)
+            )
+            InstrumentButton(
+                text = stringResource(R.string.radio_open_router_login),
+                onClick = onGoToRouterLogin,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+@Composable
+private fun Disclaimer() {
+    val night = LocalRetroSkin.current == RetroSkin.CHARCOAL
+    val ink = signalColor(1, night)
+    InstrumentPlate(
+        modifier = Modifier.fillMaxWidth(),
+        color = if (night) PaleYellowNight else PaleYellow,
+        borderColor = ink.copy(alpha = 0.35f)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.radio_disclaimer_title),
+                style = MaterialTheme.typography.labelLarge,
+                color = ink
+            )
+            Text(
+                text = stringResource(R.string.radio_disclaimer_body),
+                style = MaterialTheme.typography.bodySmall,
+                color = ink.copy(alpha = 0.9f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun StateSummary(signalState: OduSignalState) {
+    RadioCard(
+        title = stringResource(R.string.radio_state_title),
+        subtitle = stringResource(R.string.radio_state_subtitle)
+    ) {
+        SummaryRow(
+            label = stringResource(R.string.radio_state_network),
+            value = FrequencyConverter.formatBearerModeName(signalState.netSelect)
+        )
+        InstrumentDivider()
+        SummaryRow(
+            label = stringResource(R.string.radio_state_4g_lock),
+            value = fourGLockLabel(signalState)
+        )
+        InstrumentDivider()
+        SummaryRow(
+            label = stringResource(R.string.radio_state_5g_lock),
+            value = fiveGLockLabel(signalState)
+        )
+        InstrumentDivider()
+        SummaryRow(
+            label = stringResource(R.string.radio_state_4g_cell),
+            value = if (is4gCellLocked(signalState)) {
+                signalState.lockLteCell.orEmpty()
+            } else {
+                stringResource(R.string.radio_cell_free)
+            }
+        )
+        InstrumentDivider()
+        SummaryRow(
+            label = stringResource(R.string.radio_state_5g_cell),
+            value = if (is5gCellLocked(signalState)) {
+                signalState.lockNrCell.orEmpty()
+            } else {
+                stringResource(R.string.radio_cell_free)
+            }
+        )
+    }
+}
+
+@Composable
+private fun SummaryRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(0.9f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.width(12.dp))
+        Text(
+            text = value,
+            style = MonoLabel.copy(fontSize = MaterialTheme.typography.bodySmall.fontSize),
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1.1f),
+            textAlign = TextAlign.End,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun NetworkModeCard(
+    signalState: OduSignalState,
+    isExecuting: Boolean,
+    onSetNetworkSelect: (String) -> Unit,
+    onConfirm: (Pair<String, () -> Unit>) -> Unit
+) {
+    val modes = listOf(
+        Triple(
+            stringResource(R.string.radio_mode_auto),
+            "WL_AND_5G",
+            stringResource(R.string.radio_confirm_bearer_auto)
+        ),
+        Triple(
+            stringResource(R.string.radio_mode_nsa),
+            "LTE_AND_5G",
+            stringResource(R.string.radio_confirm_bearer_nsa)
+        ),
+        Triple(
+            stringResource(R.string.radio_mode_sa),
+            "Only_5G",
+            stringResource(R.string.radio_confirm_bearer_sa)
+        ),
+        Triple(
+            stringResource(R.string.radio_mode_lte),
+            "Only_LTE",
+            stringResource(R.string.radio_confirm_bearer_lte)
+        )
+    )
+
+    RadioCard(
+        title = stringResource(R.string.radio_section_network_mode),
+        subtitle = stringResource(
+            R.string.radio_active_mode,
+            FrequencyConverter.formatBearerModeName(signalState.netSelect)
+        )
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            modes.chunked(2).forEach { rowModes ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    rowModes.forEach { (label, modeCode, promptText) ->
+                        InstrumentChip(
+                            selected = signalState.netSelect == modeCode,
+                            onClick = {
+                                onConfirm(promptText to { onSetNetworkSelect(modeCode) })
+                            },
+                            enabled = !isExecuting,
+                            label = label,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BandLockCard4g(
+    signalState: OduSignalState,
+    text: String,
+    parsed: BandListParse,
+    selectedBands: Set<Int>,
+    isExecuting: Boolean,
+    onTextChange: (String) -> Unit,
+    onRemoveBand: (Int) -> Unit,
+    onConfirm: (Pair<String, () -> Unit>) -> Unit,
+    onSet4gBandLock: (String, String) -> Unit
+) {
+    val profiles = listOf(
+        Triple("Telkomsel", listOf(1, 3, 8, 40), "Telkomsel (B1, B3, B8, B40)"),
+        Triple("XL Axiata", listOf(1, 3, 8), "XL Axiata (B1, B3, B8)"),
+        Triple("Indosat", listOf(1, 3, 8), "Indosat (B1, B3, B8)"),
+        Triple("Smartfren", listOf(28, 40), "Smartfren (B28, B40)")
+    )
+    val singleBands = listOf(1, 3, 8, 28, 40)
+
+    val errorText = when (parsed.error) {
+        BandListError.EMPTY -> stringResource(R.string.radio_band_set_empty_error)
+        BandListError.INVALID_TOKEN -> stringResource(R.string.radio_band_set_invalid_error)
+        BandListError.DUPLICATE -> stringResource(R.string.radio_band_set_duplicate_error)
+        BandListError.OUT_OF_RANGE -> stringResource(R.string.radio_band_set_range_4g)
+        null -> null
+    }
+    val warningText = if (parsed.isValid && parsed.unknownBands.isNotEmpty()) {
+        stringResource(
+            R.string.radio_band_set_unknown_warning,
+            parsed.unknownBands.joinToString(", ")
+        )
+    } else {
+        null
+    }
+    val hint = stringResource(R.string.radio_band_set_hint)
+    val supporting = errorText ?: warningText ?: hint
+
+    val customLabel = stringResource(
+        R.string.radio_custom_label,
+        parsed.bands.joinToString(", ") { "B$it" }
+    )
+    val applyMask = FrequencyConverter.calculate4gBandMask(parsed.bands).toString()
+    val confirmCustom = stringResource(R.string.radio_confirm_lock_4g_custom, customLabel)
+    val unlockAllPrompt = stringResource(R.string.radio_confirm_unlock_all_4g)
+    val autoLabel = stringResource(R.string.radio_auto_all)
+
+    RadioCard(
+        title = stringResource(R.string.radio_section_4g_band),
+        subtitle = stringResource(R.string.radio_4g_hint)
+    ) {
+        Text(
+            text = stringResource(R.string.radio_lock_status, fourGLockLabel(signalState)),
+            style = MonoLabel,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        MicroLabel(stringResource(R.string.radio_operator_profiles))
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            profiles.chunked(2).forEach { rowProfiles ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    rowProfiles.forEach { (name, bands, desc) ->
+                        val prompt = stringResource(R.string.radio_confirm_lock_4g_profile, desc)
+                        val mask = FrequencyConverter.calculate4gBandMask(bands).toString()
+                        InstrumentButton(
+                            text = name,
+                            onClick = {
+                                onConfirm(prompt to { onSet4gBandLock(mask, desc) })
+                            },
+                            enabled = !isExecuting,
+                            filled = false,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+
+        MicroLabel(stringResource(R.string.radio_single_4g_band))
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            singleBands.chunked(3).forEach { rowBands ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    rowBands.forEach { band ->
+                        val prompt = stringResource(R.string.radio_confirm_lock_4g_single, band)
+                        val mask = FrequencyConverter.calculate4gBandMask(listOf(band)).toString()
+                        InstrumentButton(
+                            text = "B$band",
+                            onClick = {
+                                onConfirm(prompt to { onSet4gBandLock(mask, "Band $band") })
+                            },
+                            enabled = !isExecuting,
+                            filled = false,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+
+        InstrumentTextField(
+            value = text,
+            onValueChange = onTextChange,
+            label = stringResource(R.string.radio_band_set_field),
+            placeholder = "1, 3, 28",
+            enabled = !isExecuting,
+            isError = errorText != null,
+            supportingText = supporting,
+            supportingIsWarning = warningText != null
+        )
+
+        if (selectedBands.isNotEmpty()) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                selectedBands.sorted().forEach { band ->
+                    InstrumentChip(
+                        selected = true,
+                        onClick = { onRemoveBand(band) },
+                        enabled = !isExecuting,
+                        label = "B$band"
+                    )
+                }
+            }
+        }
+
+        InstrumentButton(
+            text = stringResource(R.string.radio_apply_selection, customLabel),
+            onClick = {
+                onConfirm(confirmCustom to { onSet4gBandLock(applyMask, customLabel) })
+            },
+            enabled = parsed.isValid && !isExecuting,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        InstrumentButton(
+            text = stringResource(R.string.radio_unlock_all_4g),
+            onClick = {
+                onConfirm(
+                    unlockAllPrompt to {
+                        onSet4gBandLock(FrequencyConverter.FULL_4G_MASK.toString(), autoLabel)
+                    }
+                )
+            },
+            enabled = !isExecuting,
+            filled = false,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+@Composable
+private fun BandLockCard5g(
+    signalState: OduSignalState,
+    text: String,
+    parsed: BandListParse,
+    selectedBands: Set<Int>,
+    isExecuting: Boolean,
+    onTextChange: (String) -> Unit,
+    onRemoveBand: (Int) -> Unit,
+    onConfirm: (Pair<String, () -> Unit>) -> Unit,
+    onSet5gBandLock: (String, String) -> Unit
+) {
+    val singleBands = listOf(40, 1, 3, 78)
+
+    val errorText = when (parsed.error) {
+        BandListError.EMPTY -> stringResource(R.string.radio_band_set_empty_error)
+        BandListError.INVALID_TOKEN -> stringResource(R.string.radio_band_set_invalid_error)
+        BandListError.DUPLICATE -> stringResource(R.string.radio_band_set_duplicate_error)
+        BandListError.OUT_OF_RANGE -> stringResource(R.string.radio_band_set_range_5g)
+        null -> null
+    }
+    val warningText = if (parsed.isValid && parsed.unknownBands.isNotEmpty()) {
+        stringResource(
+            R.string.radio_band_set_unknown_warning,
+            parsed.unknownBands.joinToString(", ") { "n$it" }
+        )
+    } else {
+        null
+    }
+    val hint = stringResource(R.string.radio_band_set_hint)
+    val supporting = errorText ?: warningText ?: hint
+
+    val customLabel = stringResource(
+        R.string.radio_custom_label,
+        parsed.bands.joinToString(", ") { "n$it" }
+    )
+    val payload = parsed.bands.joinToString(",")
+    val confirmCustom = stringResource(R.string.radio_confirm_lock_5g_custom, customLabel)
+    val unlockAllPrompt = stringResource(R.string.radio_confirm_unlock_all_5g)
+    val autoLabel = stringResource(R.string.radio_auto_all)
+
+    RadioCard(
+        title = stringResource(R.string.radio_section_5g_band),
+        subtitle = stringResource(R.string.radio_5g_band_hint)
+    ) {
+        Text(
+            text = stringResource(R.string.radio_lock_status, fiveGLockLabel(signalState)),
+            style = MonoLabel,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        MicroLabel(stringResource(R.string.radio_single_5g_band))
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            singleBands.chunked(2).forEach { rowBands ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    rowBands.forEach { band ->
+                        val prompt = stringResource(R.string.radio_confirm_lock_5g_single, band.toString())
+                        InstrumentButton(
+                            text = "n$band",
+                            onClick = {
+                                onConfirm(prompt to { onSet5gBandLock(band.toString(), "n$band") })
+                            },
+                            enabled = !isExecuting,
+                            filled = false,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+
+        InstrumentTextField(
+            value = text,
+            onValueChange = onTextChange,
+            label = stringResource(R.string.radio_band_set_field),
+            placeholder = "1, 3, 28",
+            enabled = !isExecuting,
+            isError = errorText != null,
+            supportingText = supporting,
+            supportingIsWarning = warningText != null
+        )
+
+        if (selectedBands.isNotEmpty()) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                selectedBands.sorted().forEach { band ->
+                    InstrumentChip(
+                        selected = true,
+                        onClick = { onRemoveBand(band) },
+                        enabled = !isExecuting,
+                        label = "n$band"
+                    )
+                }
+            }
+        }
+
+        InstrumentButton(
+            text = stringResource(R.string.radio_apply_selection, customLabel),
+            onClick = {
+                onConfirm(confirmCustom to { onSet5gBandLock(payload, customLabel) })
+            },
+            enabled = parsed.isValid && !isExecuting,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        InstrumentButton(
+            text = stringResource(R.string.radio_unlock_all_5g),
+            onClick = {
+                onConfirm(
+                    unlockAllPrompt to {
+                        onSet5gBandLock(
+                            FrequencyConverter.FULL_5G_BANDS.joinToString(","),
+                            autoLabel
+                        )
+                    }
+                )
+            },
+            enabled = !isExecuting,
+            filled = false,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+@Composable
+private fun CellLockCard(
+    signalState: OduSignalState,
+    isExecuting: Boolean,
+    cell4gPci: String,
+    cell4gEarfcn: String,
+    cell5gPci: String,
+    cell5gArfcn: String,
+    cell5gBand: String,
+    onCell4gPciChange: (String) -> Unit,
+    onCell4gEarfcnChange: (String) -> Unit,
+    onCell5gPciChange: (String) -> Unit,
+    onCell5gArfcnChange: (String) -> Unit,
+    onCell5gBandChange: (String) -> Unit,
+    onUseCurrent4g: () -> Unit,
+    onUseCurrent5g: () -> Unit,
+    onConfirm: (Pair<String, () -> Unit>) -> Unit,
+    onLock4gCell: (Int, Int) -> Unit,
+    onUnlock4gCell: () -> Unit,
+    onLock5gCell: (Int, Int, Int) -> Unit,
+    onUnlock5gCell: () -> Unit
+) {
+    RadioCard(
+        title = stringResource(R.string.radio_section_cell_lock),
+        subtitle = stringResource(R.string.radio_cell_lock_body)
+    ) {
+        CellLock4g(
+            signalState = signalState,
+            isExecuting = isExecuting,
+            pciText = cell4gPci,
+            earfcnText = cell4gEarfcn,
+            onPciChange = onCell4gPciChange,
+            onEarfcnChange = onCell4gEarfcnChange,
+            onUseCurrent = onUseCurrent4g,
+            onConfirm = onConfirm,
+            onLock = onLock4gCell,
+            onUnlock = onUnlock4gCell
+        )
+
+        InstrumentDivider()
+
+        CellLock5g(
+            signalState = signalState,
+            isExecuting = isExecuting,
+            pciText = cell5gPci,
+            arfcnText = cell5gArfcn,
+            bandText = cell5gBand,
+            onPciChange = onCell5gPciChange,
+            onArfcnChange = onCell5gArfcnChange,
+            onBandChange = onCell5gBandChange,
+            onUseCurrent = onUseCurrent5g,
+            onConfirm = onConfirm,
+            onLock = onLock5gCell,
+            onUnlock = onUnlock5gCell
+        )
+
+        Text(
+            text = stringResource(R.string.radio_cell_lock_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun CellLock4g(
+    signalState: OduSignalState,
+    isExecuting: Boolean,
+    pciText: String,
+    earfcnText: String,
+    onPciChange: (String) -> Unit,
+    onEarfcnChange: (String) -> Unit,
+    onUseCurrent: () -> Unit,
+    onConfirm: (Pair<String, () -> Unit>) -> Unit,
+    onLock: (Int, Int) -> Unit,
+    onUnlock: () -> Unit
+) {
+    val locked = is4gCellLocked(signalState)
+    val pci = parsePositiveInt(pciText)
+    val earfcn = parsePositiveInt(earfcnText)
+    val hasServing = signalState.ltePci > 0 && signalState.lteEarfcn != null
+    val pciInvalid = pciText.isNotBlank() && pci == null
+    val earfcnInvalid = earfcnText.isNotBlank() && earfcn == null
+    val confirmLock = if (pci != null && earfcn != null) {
+        stringResource(R.string.radio_confirm_lock_4g_cell, pci, earfcn)
+    } else {
+        ""
+    }
+    val confirmUnlock = stringResource(R.string.radio_confirm_unlock_4g_cell)
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = stringResource(R.string.radio_cell_4g),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f)
+            )
+            StateTag(
+                text = if (locked) stringResource(R.string.radio_cell_locked) else stringResource(R.string.radio_cell_free),
+                level = if (locked) 1 else null
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = if (hasServing) {
+                    stringResource(
+                        R.string.radio_serving_4g,
+                        signalState.ltePci,
+                        signalState.lteEarfcn ?: 0
+                    )
+                } else {
+                    stringResource(R.string.radio_no_serving_cell)
+                },
+                style = MonoLabel,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.width(8.dp))
+            InstrumentChip(
+                selected = false,
+                onClick = onUseCurrent,
+                enabled = hasServing && !isExecuting,
+                label = stringResource(R.string.radio_use_current_cell)
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            InstrumentTextField(
+                value = pciText,
+                onValueChange = onPciChange,
+                label = stringResource(R.string.radio_cell_pci),
+                keyboardType = KeyboardType.Number,
+                enabled = !isExecuting,
+                isError = pciInvalid,
+                supportingText = when {
+                    pciInvalid -> stringResource(R.string.radio_cell_positive_error)
+                    pci != null && pci > 1007 -> stringResource(R.string.radio_cell_pci_warning)
+                    else -> null
+                },
+                supportingIsWarning = !pciInvalid && pci != null && pci > 1007,
+                modifier = Modifier.weight(1f)
+            )
+            InstrumentTextField(
+                value = earfcnText,
+                onValueChange = onEarfcnChange,
+                label = stringResource(R.string.radio_cell_earfcn),
+                keyboardType = KeyboardType.Number,
+                enabled = !isExecuting,
+                isError = earfcnInvalid,
+                supportingText = when {
+                    earfcnInvalid -> stringResource(R.string.radio_cell_positive_error)
+                    earfcn != null && earfcn > 65535 -> stringResource(R.string.radio_cell_earfcn_warning)
+                    else -> null
+                },
+                supportingIsWarning = !earfcnInvalid && earfcn != null && earfcn > 65535,
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            InstrumentButton(
+                text = stringResource(R.string.radio_lock_cell),
+                onClick = {
+                    if (pci != null && earfcn != null) {
+                        onConfirm(confirmLock to { onLock(pci, earfcn) })
+                    }
+                },
+                enabled = pci != null && earfcn != null && !isExecuting,
+                modifier = Modifier.weight(1f)
+            )
+            InstrumentButton(
+                text = stringResource(R.string.radio_unlock),
+                onClick = { onConfirm(confirmUnlock to onUnlock) },
+                enabled = locked && !isExecuting,
+                filled = false,
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun CellLock5g(
+    signalState: OduSignalState,
+    isExecuting: Boolean,
+    pciText: String,
+    arfcnText: String,
+    bandText: String,
+    onPciChange: (String) -> Unit,
+    onArfcnChange: (String) -> Unit,
+    onBandChange: (String) -> Unit,
+    onUseCurrent: () -> Unit,
+    onConfirm: (Pair<String, () -> Unit>) -> Unit,
+    onLock: (Int, Int, Int) -> Unit,
+    onUnlock: () -> Unit
+) {
+    val locked = is5gCellLocked(signalState)
+    val pci = parsePositiveInt(pciText)
+    val arfcn = parsePositiveInt(arfcnText)
+    val band = parsePositiveInt(bandText)
+    val servingBand = nrBandNumber(signalState.nrBand)
+    val hasServing = signalState.nrPci > 0 && signalState.nrArfcn != null
+    val pciInvalid = pciText.isNotBlank() && pci == null
+    val arfcnInvalid = arfcnText.isNotBlank() && arfcn == null
+    val bandInvalid = bandText.isNotBlank() && band == null
+    val confirmLock = if (pci != null && arfcn != null && band != null) {
+        stringResource(R.string.radio_confirm_lock_5g_cell, pci, arfcn, band)
+    } else {
+        ""
+    }
+    val confirmUnlock = stringResource(R.string.radio_confirm_unlock_5g_cell)
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = stringResource(R.string.radio_cell_5g),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f)
+            )
+            StateTag(
+                text = if (locked) stringResource(R.string.radio_cell_locked) else stringResource(R.string.radio_cell_free),
+                level = if (locked) 1 else null
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = when {
+                    hasServing && servingBand != null -> stringResource(
+                        R.string.radio_serving_5g_band,
+                        signalState.nrPci,
+                        signalState.nrArfcn ?: 0,
+                        servingBand
+                    )
+                    hasServing -> stringResource(
+                        R.string.radio_serving_5g,
+                        signalState.nrPci,
+                        signalState.nrArfcn ?: 0
+                    )
+                    else -> stringResource(R.string.radio_no_serving_cell)
+                },
+                style = MonoLabel,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.width(8.dp))
+            InstrumentChip(
+                selected = false,
+                onClick = onUseCurrent,
+                enabled = hasServing && !isExecuting,
+                label = stringResource(R.string.radio_use_current_cell)
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            InstrumentTextField(
+                value = pciText,
+                onValueChange = onPciChange,
+                label = stringResource(R.string.radio_cell_pci),
+                keyboardType = KeyboardType.Number,
+                enabled = !isExecuting,
+                isError = pciInvalid,
+                supportingText = when {
+                    pciInvalid -> stringResource(R.string.radio_cell_positive_error)
+                    pci != null && pci > 1007 -> stringResource(R.string.radio_cell_pci_warning)
+                    else -> null
+                },
+                supportingIsWarning = !pciInvalid && pci != null && pci > 1007,
+                modifier = Modifier.weight(1f)
+            )
+            InstrumentTextField(
+                value = arfcnText,
+                onValueChange = onArfcnChange,
+                label = stringResource(R.string.radio_cell_arfcn),
+                keyboardType = KeyboardType.Number,
+                enabled = !isExecuting,
+                isError = arfcnInvalid,
+                supportingText = when {
+                    arfcnInvalid -> stringResource(R.string.radio_cell_positive_error)
+                    arfcn != null && arfcn > 3_279_165 -> stringResource(R.string.radio_cell_arfcn_warning)
+                    else -> null
+                },
+                supportingIsWarning = !arfcnInvalid && arfcn != null && arfcn > 3_279_165,
+                modifier = Modifier.weight(1.15f)
+            )
+            InstrumentTextField(
+                value = bandText,
+                onValueChange = onBandChange,
+                label = stringResource(R.string.radio_cell_band),
+                keyboardType = KeyboardType.Number,
+                enabled = !isExecuting,
+                isError = bandInvalid,
+                supportingText = when {
+                    bandInvalid -> stringResource(R.string.radio_cell_positive_error)
+                    band != null && band > 261 -> stringResource(R.string.radio_cell_band_warning)
+                    else -> null
+                },
+                supportingIsWarning = !bandInvalid && band != null && band > 261,
+                modifier = Modifier.weight(0.85f)
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            InstrumentButton(
+                text = stringResource(R.string.radio_lock_cell),
+                onClick = {
+                    if (pci != null && arfcn != null && band != null) {
+                        onConfirm(confirmLock to { onLock(pci, arfcn, band) })
+                    }
+                },
+                enabled = pci != null && arfcn != null && band != null && !isExecuting,
+                modifier = Modifier.weight(1f)
+            )
+            InstrumentButton(
+                text = stringResource(R.string.radio_unlock),
+                onClick = { onConfirm(confirmUnlock to onUnlock) },
+                enabled = locked && !isExecuting,
+                filled = false,
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun RadioCard(
+    title: String,
+    subtitle: String? = null,
+    content: @Composable () -> Unit
+) {
+    InstrumentPlate(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = title,
+                style = EditorialTitle,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            content()
+        }
+    }
+}
+
+@Composable
+private fun MicroLabel(text: String) {
+    Text(
+        text = text,
+        style = PlateLabel,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+}
+
+@Composable
+private fun StateTag(text: String, level: Int?) {
+    val night = LocalRetroSkin.current == RetroSkin.CHARCOAL
+    val shape = RoundedCornerShape(999.dp)
+    val background = if (level != null) {
+        signalContainer(level, night)
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant
+    }
+    val foreground = if (level != null) {
+        signalColor(level, night)
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Box(
+        modifier = Modifier
+            .clip(shape)
+            .background(background, shape)
+            .border(1.dp, foreground.copy(alpha = 0.22f), shape)
+            .padding(horizontal = 9.dp, vertical = 3.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            style = MonoLabel,
+            color = foreground,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun fourGLockLabel(signalState: OduSignalState): String {
+    val raw = signalState.lteBandLock ?: return stringResource(R.string.radio_state_not_reported)
+    val bands = raw.toLongOrNull()?.let { FrequencyConverter.parse4gActiveBands(it) }
+        ?: return stringResource(R.string.radio_state_not_reported)
+    return when {
+        bands.isEmpty() -> stringResource(R.string.radio_all_bands_auto)
+        bands.containsAll(FrequencyConverter.SUPPORTED_4G_BANDS) ->
+            stringResource(R.string.radio_all_bands_auto)
+        else -> bands.joinToString(", ") { "B$it" }
+    }
+}
+
+@Composable
+private fun fiveGLockLabel(signalState: OduSignalState): String {
+    val raw = signalState.nrBandLock ?: return stringResource(R.string.radio_state_not_reported)
+    val bands = raw.split(",")
+        .map { it.trim() }
+        .filter { it.isNotEmpty() && it != "0" && !it.equals("auto", ignoreCase = true) }
+    return if (bands.isEmpty()) {
+        stringResource(R.string.radio_all_bands_auto)
+    } else {
+        bands.joinToString(", ") { band -> if (band.startsWith("n", ignoreCase = true)) band else "n$band" }
+    }
+}
+
+private fun is4gCellLocked(signalState: OduSignalState): Boolean {
+    val raw = signalState.lockLteCell
+    return !raw.isNullOrBlank() && raw != "0,0"
+}
+
+private fun is5gCellLocked(signalState: OduSignalState): Boolean {
+    val raw = signalState.lockNrCell
+    return !raw.isNullOrBlank() && raw != "0,0,0"
+}
+
+private fun nrBandNumber(raw: String): Int? {
+    val digits = raw.trim().removePrefix("n").removePrefix("N")
+    return digits.toIntOrNull()
 }
