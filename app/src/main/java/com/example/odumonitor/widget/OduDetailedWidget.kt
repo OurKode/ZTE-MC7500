@@ -1,6 +1,7 @@
 package com.example.odumonitor.widget
 
 import android.content.Context
+import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -17,20 +18,29 @@ import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
-import androidx.glance.color.ColorProvider
-import androidx.glance.layout.*
+import androidx.glance.layout.Alignment
+import androidx.glance.layout.Box
+import androidx.glance.layout.Column
+import androidx.glance.layout.Row
+import androidx.glance.layout.Spacer
+import androidx.glance.layout.fillMaxHeight
+import androidx.glance.layout.fillMaxSize
+import androidx.glance.layout.fillMaxWidth
+import androidx.glance.layout.height
+import androidx.glance.layout.padding
+import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import com.example.odumonitor.MainActivity
+import com.example.odumonitor.data.local.AppearanceConfig
 import com.example.odumonitor.data.local.WidgetConfig
 import com.example.odumonitor.data.local.WidgetPreferences
 import com.example.odumonitor.data.model.OduSignalState
-import com.example.odumonitor.ui.theme.getRsrpColor
-import com.example.odumonitor.ui.theme.getSinrColor
 import com.example.odumonitor.worker.WidgetUpdateManager
 import java.text.SimpleDateFormat
-import java.util.*
+import java.util.Date
+import java.util.Locale
 
 class OduDetailedWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = OduDetailedWidget()
@@ -45,17 +55,19 @@ class OduDetailedWidgetReceiver : GlanceAppWidgetReceiver() {
 
 class OduDetailedWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val config = runCatching { WidgetPreferences(context).getWidgetConfig() }
-            .getOrDefault(WidgetConfig())
+        val prefs = WidgetPreferences(context)
+        val config = runCatching { prefs.getWidgetConfig() }.getOrDefault(WidgetConfig())
+        val appearance = runCatching { prefs.getAppearanceConfig() }.getOrDefault(AppearanceConfig())
+        val colors = widgetColors(appearance.skin)
         val signal = loadWidgetSignal(context)
         val text = widgetText(context, signal, config, detailed = true)
-        val launchIntent = android.content.Intent(context, MainActivity::class.java).apply {
-            flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
+        val launchIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
 
         provideContent {
             GlanceTheme {
-                DetailedWidgetContent(signal, config, text, launchIntent)
+                DetailedWidgetContent(signal, config, text, colors, launchIntent)
             }
         }
     }
@@ -72,65 +84,69 @@ fun DetailedWidgetContent(
     signal: OduSignalState,
     config: WidgetConfig,
     text: WidgetText,
-    launchIntent: android.content.Intent
+    colors: WidgetColors,
+    launchIntent: Intent
 ) {
     Box(
         modifier = GlanceModifier
             .fillMaxSize()
-            .background(WidgetPalette.shell)
-            .cornerRadius(12.dp)
+            .background(colors.shell)
+            .cornerRadius(16.dp)
             .padding(12.dp)
             .clickable(actionStartActivity(launchIntent))
     ) {
-        Column(
-            modifier = GlanceModifier.fillMaxSize()
-        ) {
+        Column(modifier = GlanceModifier.fillMaxSize()) {
+            // Header
             Row(
                 modifier = GlanceModifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (config.showProviderStatus) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = GlanceModifier.defaultWeight()
+                    ) {
                         Box(
                             modifier = GlanceModifier
                                 .width(6.dp)
                                 .height(6.dp)
-                                .background(if (signal.isConnected) WidgetPalette.good else WidgetPalette.bad)
+                                .background(if (signal.isConnected) colors.good else colors.bad)
                                 .cornerRadius(3.dp)
                         ) {}
                         Spacer(modifier = GlanceModifier.width(6.dp))
                         Text(
                             text = text.status,
                             style = TextStyle(
-                                color = if (signal.isConnected) WidgetPalette.ink else WidgetPalette.bad,
+                                color = if (signal.isConnected) colors.ink else colors.bad,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold
-                            )
+                            ),
+                            maxLines = 1
                         )
                     }
+                } else {
+                    Spacer(modifier = GlanceModifier.defaultWeight())
                 }
-
-                Spacer(modifier = GlanceModifier.defaultWeight())
 
                 if (config.showTimestamp) {
                     Text(
                         text = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(signal.lastUpdated)),
-                        style = TextStyle(color = WidgetPalette.ink2, fontSize = 10.sp)
+                        style = TextStyle(color = colors.ink2, fontSize = 10.sp),
+                        maxLines = 1
                     )
+                    Spacer(modifier = GlanceModifier.width(6.dp))
                 }
-
-                Spacer(modifier = GlanceModifier.width(8.dp))
 
                 Box(
                     modifier = GlanceModifier
                         .cornerRadius(6.dp)
-                        .padding(6.dp)
+                        .padding(horizontal = 4.dp, vertical = 2.dp)
                         .clickable(actionRunCallback<RefreshDetailedWidgetAction>())
                 ) {
                     Text(
                         text = "\u21bb",
                         style = TextStyle(
-                            color = WidgetPalette.accent,
+                            color = colors.ink2,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -138,64 +154,97 @@ fun DetailedWidgetContent(
                 }
             }
 
+            Spacer(modifier = GlanceModifier.height(6.dp))
+            Box(
+                modifier = GlanceModifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(colors.hairline)
+            ) {}
             Spacer(modifier = GlanceModifier.height(8.dp))
 
             if (!signal.isConnected) {
-                Box(
-                    modifier = GlanceModifier
-                        .fillMaxWidth()
-                        .defaultWeight()
-                        .background(WidgetPalette.inset)
-                        .cornerRadius(8.dp)
-                        .padding(12.dp),
-                    contentAlignment = Alignment.CenterStart
+                HairlinePlate(
+                    colors = colors,
+                    modifier = GlanceModifier.fillMaxWidth().defaultWeight(),
+                    outerCorner = 12.dp,
+                    innerCorner = 11.dp,
+                    innerPadding = 12.dp,
+                    background = colors.inset
                 ) {
-                    Column {
+                    Column(
+                        modifier = GlanceModifier.fillMaxSize(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Text(
                             text = text.offlineHeadline,
                             style = TextStyle(
-                                color = WidgetPalette.bad,
+                                color = colors.bad,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold
                             )
                         )
-                        Spacer(modifier = GlanceModifier.height(2.dp))
+                        Spacer(modifier = GlanceModifier.height(3.dp))
                         Text(
                             text = text.offlineDetail,
-                            style = TextStyle(
-                                color = WidgetPalette.ink2,
-                                fontSize = 10.sp
-                            ),
+                            style = TextStyle(color = colors.ink2, fontSize = 10.sp),
                             maxLines = 2
                         )
                     }
                 }
             } else {
-                Row(
-                    modifier = GlanceModifier.fillMaxWidth().defaultWeight()
-                ) {
-                    text.fiveG?.let { fiveG ->
-                        SignalPlate(
-                            modifier = GlanceModifier.defaultWeight(),
-                            section = fiveG,
-                            rsrp = signal.nrRsrp,
-                            sinr = signal.nrSinr,
-                            labelColor = WidgetPalette.accent
-                        )
+                val hasRow1 = text.fiveG != null || text.fourG != null
+                val hasRow2 = text.packets != null || text.traffic != null
+
+                Column(modifier = GlanceModifier.fillMaxSize()) {
+                    if (hasRow1) {
+                        Row(modifier = GlanceModifier.fillMaxWidth().defaultWeight()) {
+                            text.fiveG?.let { fiveG ->
+                                DetailedSignalCard(
+                                    section = fiveG,
+                                    isFiveG = true,
+                                    colors = colors,
+                                    modifier = GlanceModifier.fillMaxHeight().defaultWeight()
+                                )
+                            }
+                            if (text.fiveG != null && text.fourG != null) {
+                                Spacer(modifier = GlanceModifier.width(8.dp))
+                            }
+                            text.fourG?.let { fourG ->
+                                DetailedSignalCard(
+                                    section = fourG,
+                                    isFiveG = false,
+                                    colors = colors,
+                                    modifier = GlanceModifier.fillMaxHeight().defaultWeight()
+                                )
+                            }
+                        }
                     }
 
-                    if (text.fiveG != null && text.fourG != null) {
-                        Spacer(modifier = GlanceModifier.width(8.dp))
+                    if (hasRow1 && hasRow2) {
+                        Spacer(modifier = GlanceModifier.height(8.dp))
                     }
 
-                    text.fourG?.let { fourG ->
-                        SignalPlate(
-                            modifier = GlanceModifier.defaultWeight(),
-                            section = fourG,
-                            rsrp = signal.lteRsrp,
-                            sinr = signal.lteSinr,
-                            labelColor = WidgetPalette.ink2
-                        )
+                    if (hasRow2) {
+                        Row(modifier = GlanceModifier.fillMaxWidth().defaultWeight()) {
+                            text.packets?.let { packets ->
+                                PacketIntegrityBentoCard(
+                                    packets = packets,
+                                    colors = colors,
+                                    modifier = GlanceModifier.fillMaxHeight().defaultWeight()
+                                )
+                            }
+                            if (text.packets != null && text.traffic != null) {
+                                Spacer(modifier = GlanceModifier.width(8.dp))
+                            }
+                            text.traffic?.let { traffic ->
+                                TrafficGatewayBentoCard(
+                                    traffic = traffic,
+                                    colors = colors,
+                                    modifier = GlanceModifier.fillMaxHeight().defaultWeight()
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -204,74 +253,243 @@ fun DetailedWidgetContent(
 }
 
 @Composable
-private fun SignalPlate(
-    modifier: GlanceModifier,
+private fun DetailedSignalCard(
     section: WidgetSectionText,
-    rsrp: Int,
-    sinr: Float,
-    labelColor: androidx.glance.unit.ColorProvider
+    isFiveG: Boolean,
+    colors: WidgetColors,
+    modifier: GlanceModifier = GlanceModifier
 ) {
-    val hasSignal = rsrp != 0
-    Box(
-        modifier = modifier
-            .fillMaxHeight()
-            .background(WidgetPalette.plate)
-            .cornerRadius(12.dp)
-            .padding(8.dp)
+    HairlinePlate(
+        colors = colors,
+        modifier = modifier,
+        outerCorner = 12.dp,
+        innerCorner = 11.dp,
+        innerPadding = 10.dp
     ) {
-        Column {
+        Column(modifier = GlanceModifier.fillMaxSize()) {
             Row(
                 modifier = GlanceModifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = section.title,
-                    style = TextStyle(color = labelColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    style = TextStyle(
+                        color = colors.ink2,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    maxLines = 1
                 )
                 Spacer(modifier = GlanceModifier.defaultWeight())
                 section.band?.let { band ->
-                    Text(
+                    PastelPill(
                         text = band,
-                        style = TextStyle(color = WidgetPalette.ink2, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        background = if (isFiveG) colors.infoContainer else colors.inset,
+                        foreground = if (isFiveG) colors.info else colors.ink2
                     )
                 }
             }
-            Spacer(modifier = GlanceModifier.height(4.dp))
-            Text(
-                text = section.value,
-                style = TextStyle(
-                    color = if (hasSignal) ColorProvider(
-                        day = getRsrpColor(rsrp, isDark = false),
-                        night = getRsrpColor(rsrp, isDark = true)
-                    ) else WidgetPalette.ink2,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
+
+            Spacer(modifier = GlanceModifier.height(5.dp))
+
+            Row(
+                modifier = GlanceModifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = section.rsrpNumber,
+                    style = TextStyle(
+                        color = colors.ink,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    maxLines = 1
                 )
-            )
+                Spacer(modifier = GlanceModifier.width(3.dp))
+                Text(
+                    text = section.rsrpUnit,
+                    style = TextStyle(color = colors.ink2, fontSize = 10.sp),
+                    maxLines = 1
+                )
+                Spacer(modifier = GlanceModifier.defaultWeight())
+                section.rsrpLevel?.let { level ->
+                    Box(
+                        modifier = GlanceModifier
+                            .width(7.dp)
+                            .height(7.dp)
+                            .background(colors.signalInk(level))
+                            .cornerRadius(3.5.dp)
+                    ) {}
+                }
+            }
+
+            Spacer(modifier = GlanceModifier.height(4.dp))
+
             section.snr?.let { snr ->
                 Text(
                     text = snr,
-                    style = TextStyle(
-                        color = if (hasSignal) ColorProvider(
-                            day = getSinrColor(sinr, isDark = false),
-                            night = getSinrColor(sinr, isDark = true)
-                        ) else WidgetPalette.ink2,
-                        fontSize = 11.sp
-                    )
+                    style = TextStyle(color = colors.ink2, fontSize = 10.sp),
+                    maxLines = 1
                 )
             }
             section.rsrq?.let { rsrq ->
                 Text(
                     text = rsrq,
-                    style = TextStyle(color = WidgetPalette.ink2, fontSize = 10.sp)
+                    style = TextStyle(color = colors.ink2, fontSize = 10.sp),
+                    maxLines = 1
                 )
             }
             section.pci?.let { pci ->
                 Text(
                     text = pci,
-                    style = TextStyle(color = WidgetPalette.ink2, fontSize = 9.sp)
+                    style = TextStyle(color = colors.ink2, fontSize = 9.sp),
+                    maxLines = 1
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun PacketIntegrityBentoCard(
+    packets: WidgetPacketText,
+    colors: WidgetColors,
+    modifier: GlanceModifier = GlanceModifier
+) {
+    HairlinePlate(
+        colors = colors,
+        modifier = modifier,
+        outerCorner = 12.dp,
+        innerCorner = 11.dp,
+        innerPadding = 10.dp
+    ) {
+        Column(modifier = GlanceModifier.fillMaxSize()) {
+            Row(
+                modifier = GlanceModifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = packets.title,
+                    style = TextStyle(
+                        color = colors.ink2,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    maxLines = 1
+                )
+                Spacer(modifier = GlanceModifier.defaultWeight())
+                val sev = packets.severity
+                PastelPill(
+                    text = packets.badge,
+                    background = if (sev != null) colors.signalBg(sev) else colors.inset,
+                    foreground = if (sev != null) colors.signalInk(sev) else colors.ink2
+                )
+            }
+
+            Spacer(modifier = GlanceModifier.height(5.dp))
+
+            Text(
+                text = packets.lossValue,
+                style = TextStyle(
+                    color = colors.ink,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold
+                ),
+                maxLines = 1
+            )
+
+            Spacer(modifier = GlanceModifier.height(4.dp))
+
+            Text(
+                text = packets.dropLine,
+                style = TextStyle(color = colors.ink2, fontSize = 10.sp),
+                maxLines = 1
+            )
+            Text(
+                text = packets.errorLine,
+                style = TextStyle(color = colors.ink2, fontSize = 10.sp),
+                maxLines = 1
+            )
+            packets.splitLine?.let { split ->
+                Text(
+                    text = split,
+                    style = TextStyle(color = colors.ink2, fontSize = 9.sp),
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrafficGatewayBentoCard(
+    traffic: WidgetTrafficText,
+    colors: WidgetColors,
+    modifier: GlanceModifier = GlanceModifier
+) {
+    HairlinePlate(
+        colors = colors,
+        modifier = modifier,
+        outerCorner = 12.dp,
+        innerCorner = 11.dp,
+        innerPadding = 10.dp
+    ) {
+        Column(modifier = GlanceModifier.fillMaxSize()) {
+            Row(
+                modifier = GlanceModifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = traffic.title,
+                    style = TextStyle(
+                        color = colors.ink2,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    maxLines = 1
+                )
+                Spacer(modifier = GlanceModifier.defaultWeight())
+                PastelPill(
+                    text = traffic.quotaBadge,
+                    background = colors.inset,
+                    foreground = colors.ink2
+                )
+            }
+
+            Spacer(modifier = GlanceModifier.height(5.dp))
+
+            Text(
+                text = "\u2193 ${traffic.dlSpeed}",
+                style = TextStyle(
+                    color = colors.ink,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                ),
+                maxLines = 1
+            )
+            Spacer(modifier = GlanceModifier.height(1.dp))
+            Text(
+                text = "\u2191 ${traffic.ulSpeed}",
+                style = TextStyle(
+                    color = colors.ink2,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium
+                ),
+                maxLines = 1
+            )
+
+            Spacer(modifier = GlanceModifier.defaultWeight())
+
+            val footerText = if (traffic.thermalLine != null) {
+                "${traffic.gatewayLine} · ${traffic.thermalLine}"
+            } else {
+                traffic.gatewayLine
+            }
+            Text(
+                text = footerText,
+                style = TextStyle(color = colors.ink2, fontSize = 9.sp),
+                maxLines = 1
+            )
         }
     }
 }

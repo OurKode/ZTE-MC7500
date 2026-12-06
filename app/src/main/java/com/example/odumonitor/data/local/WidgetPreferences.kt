@@ -25,6 +25,8 @@ data class WidgetConfig(
     val showBandInfo: Boolean = true,
     val showSinrRsrq: Boolean = true,
     val showTimestamp: Boolean = true,
+    val showPacketIntegrity: Boolean = true,
+    val showTrafficGateway: Boolean = true,
     val updateIntervalMinutes: Int = 15 // Options: 15, 30, 60, 180, 360, -1 (manual)
 )
 
@@ -79,6 +81,8 @@ class WidgetPreferences(context: Context) {
         private const val KEY_SHOW_BAND_INFO = "show_band_info"
         private const val KEY_SHOW_SINR_RSRQ = "show_sinr_rsrq"
         private const val KEY_SHOW_TIMESTAMP = "show_timestamp"
+        private const val KEY_SHOW_PACKET_INTEGRITY = "show_packet_integrity"
+        private const val KEY_SHOW_TRAFFIC_GATEWAY = "show_traffic_gateway"
         private const val KEY_UPDATE_INTERVAL = "update_interval_minutes"
 
         private const val KEY_RETENTION_SETTING = "history_retention_setting"
@@ -206,6 +210,8 @@ class WidgetPreferences(context: Context) {
             showBandInfo = prefs.getBoolean(KEY_SHOW_BAND_INFO, true),
             showSinrRsrq = prefs.getBoolean(KEY_SHOW_SINR_RSRQ, true),
             showTimestamp = prefs.getBoolean(KEY_SHOW_TIMESTAMP, true),
+            showPacketIntegrity = prefs.getBoolean(KEY_SHOW_PACKET_INTEGRITY, true),
+            showTrafficGateway = prefs.getBoolean(KEY_SHOW_TRAFFIC_GATEWAY, true),
             updateIntervalMinutes = prefs.getInt(KEY_UPDATE_INTERVAL, 15)
         )
     }
@@ -219,6 +225,8 @@ class WidgetPreferences(context: Context) {
             putBoolean(KEY_SHOW_BAND_INFO, config.showBandInfo)
             putBoolean(KEY_SHOW_SINR_RSRQ, config.showSinrRsrq)
             putBoolean(KEY_SHOW_TIMESTAMP, config.showTimestamp)
+            putBoolean(KEY_SHOW_PACKET_INTEGRITY, config.showPacketIntegrity)
+            putBoolean(KEY_SHOW_TRAFFIC_GATEWAY, config.showTrafficGateway)
             putInt(KEY_UPDATE_INTERVAL, config.updateIntervalMinutes)
             apply()
         }

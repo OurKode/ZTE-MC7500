@@ -39,7 +39,7 @@
 
     <!-- Widget sub-tab -->
     <string name="settings_widget_title">Home screen widget</string>
-    <string name="settings_widget_desc">Choose the metrics shown on the 2x2 and 4x2 widgets</string>
+    <string name="settings_widget_desc">Choose the metrics shown on the 2x2 and 4x4 widgets</string>
     <string name="settings_widget_show_5g">Show 5G signal</string>
     <string name="settings_widget_show_4g">Show 4G LTE signal</string>
     <string name="settings_widget_show_provider">Provider and connection status</string>
@@ -47,6 +47,8 @@
     <string name="settings_widget_show_band">Frequency band info</string>
     <string name="settings_widget_show_sinr">Signal quality (SINR and RSRQ)</string>
     <string name="settings_widget_show_timestamp">Last update time</string>
+    <string name="settings_widget_show_packets">Packet integrity (loss, drops, errors)</string>
+    <string name="settings_widget_show_traffic">Traffic and gateway (DL/UL, quota, WAN IP)</string>
     <string name="settings_sync_interval_title">Background sync interval</string>
     <string name="settings_interval_15">15 minutes</string>
     <string name="settings_interval_30">30 minutes</string>

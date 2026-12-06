@@ -241,6 +241,7 @@ class DashboardViewModel(
     fun updateAppearanceConfig(config: AppearanceConfig) {
         widgetPrefs.saveAppearanceConfig(config)
         _uiState.value = _uiState.value.copy(appearanceConfig = config)
+        WidgetUpdateManager.triggerImmediateSync(context)
     }
 
     fun updateRouterCredentials(creds: RouterCredentials) {

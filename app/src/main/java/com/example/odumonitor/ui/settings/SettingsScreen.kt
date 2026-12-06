@@ -407,6 +407,16 @@ fun SettingsScreen(
                             checked = config.showTimestamp,
                             onCheckedChange = { onConfigChanged(config.copy(showTimestamp = it)) }
                         )
+                        SettingsToggleRow(
+                            label = stringResource(R.string.settings_widget_show_packets),
+                            checked = config.showPacketIntegrity,
+                            onCheckedChange = { onConfigChanged(config.copy(showPacketIntegrity = it)) }
+                        )
+                        SettingsToggleRow(
+                            label = stringResource(R.string.settings_widget_show_traffic),
+                            checked = config.showTrafficGateway,
+                            onCheckedChange = { onConfigChanged(config.copy(showTrafficGateway = it)) }
+                        )
                     }
 
                     InstrumentDivider()
