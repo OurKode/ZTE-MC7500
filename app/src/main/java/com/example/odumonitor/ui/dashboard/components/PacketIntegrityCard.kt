@@ -1,6 +1,7 @@
 package com.example.odumonitor.ui.dashboard.components
 
 import androidx.compose.foundation.background
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -38,7 +39,8 @@ fun PacketIntegrityCard(
     isExpandedWidth: Boolean,
     modifier: Modifier = Modifier,
     isCollapsed: Boolean = false,
-    onToggleCollapsed: () -> Unit = {}
+    onToggleCollapsed: () -> Unit = {},
+    dragHandleModifier: Modifier = Modifier
 ) {
     val night = LocalRetroSkin.current == RetroSkin.CHARCOAL
     val packets = signal.packetIntegrity()
@@ -57,12 +59,14 @@ fun PacketIntegrityCard(
         color = cardColor,
         borderColor = borderColor
     ) {
-        Column(modifier = Modifier.padding(18.dp)) {
+        Column(modifier = Modifier.padding(18.dp).animateContentSize()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Top
             ) {
+                InstrumentDragHandle(dragHandleModifier)
+                Spacer(Modifier.width(8.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = stringResource(R.string.section_link_integrity),
@@ -82,7 +86,16 @@ fun PacketIntegrityCard(
                 InstrumentCollapseToggle(collapsed = isCollapsed, onToggle = onToggleCollapsed)
             }
 
-            if (!isCollapsed) {
+            if (isCollapsed) {
+                Spacer(Modifier.height(8.dp))
+                InstrumentSummaryLine(
+                    text = stringResource(
+                        R.string.card_summary_packets,
+                        if (hasCounters) formatLoss(packets.lossFraction) else "--",
+                        if (hasCounters) formatCount(packets.rxDrops + packets.txDrops) else "--"
+                    )
+                )
+            } else {
                 Spacer(Modifier.height(18.dp))
 
                 Row(verticalAlignment = Alignment.Bottom) {

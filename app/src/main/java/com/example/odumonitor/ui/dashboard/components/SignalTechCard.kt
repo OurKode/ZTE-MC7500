@@ -1,6 +1,7 @@
 package com.example.odumonitor.ui.dashboard.components
 
 import androidx.compose.foundation.background
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
@@ -35,29 +36,33 @@ fun SignalTechCard(
     rsrq: Int,
     pci: Int,
     cellId: Long,
-    earfcnOrArfcn: Int? = null,
-    dlFreqMhz: Float? = null,
-    bandwidth: String? = null,
     history: List<OduSignalState>,
     chartTimeRange: ChartTimeRange,
     selectedMetric: ChartMetric,
     onMetricSelected: (ChartMetric) -> Unit,
     is5g: Boolean,
+    modifier: Modifier = Modifier,
+    earfcnOrArfcn: Int? = null,
+    dlFreqMhz: Float? = null,
+    bandwidth: String? = null,
     appearanceConfig: AppearanceConfig = AppearanceConfig(),
     isCollapsed: Boolean = false,
-    onToggleCollapsed: () -> Unit = {}
+    onToggleCollapsed: () -> Unit = {},
+    dragHandleModifier: Modifier = Modifier
 ) {
     val hasValidSignal = isConnected && rsrp != 0
     val night = LocalRetroSkin.current == RetroSkin.CHARCOAL
     val isChartVisible = if (is5g) appearanceConfig.show5gChart else appearanceConfig.show4gChart
 
-    InstrumentPlate(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(18.dp)) {
+    InstrumentPlate(modifier = modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(18.dp).animateContentSize()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Top
             ) {
+                InstrumentDragHandle(dragHandleModifier)
+                Spacer(Modifier.width(8.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = title,
@@ -98,7 +103,17 @@ fun SignalTechCard(
                 InstrumentCollapseToggle(collapsed = isCollapsed, onToggle = onToggleCollapsed)
             }
 
-            if (!isCollapsed) {
+            if (isCollapsed) {
+                Spacer(Modifier.height(8.dp))
+                InstrumentSummaryLine(
+                    text = stringResource(
+                        R.string.card_summary_radio,
+                        if (hasValidSignal) "$rsrp" else "--",
+                        if (hasValidSignal) "$sinr" else "--",
+                        if (hasValidSignal) "$rsrq" else "--"
+                    )
+                )
+            } else {
                 Spacer(Modifier.height(16.dp))
                 InstrumentDivider()
                 Spacer(Modifier.height(14.dp))

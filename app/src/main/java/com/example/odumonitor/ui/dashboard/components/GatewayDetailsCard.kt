@@ -1,6 +1,7 @@
 package com.example.odumonitor.ui.dashboard.components
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.animation.animateContentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,7 +29,8 @@ fun GatewayDetailsCard(
     isExpandedWidth: Boolean,
     modifier: Modifier = Modifier,
     isCollapsed: Boolean = false,
-    onToggleCollapsed: () -> Unit = {}
+    onToggleCollapsed: () -> Unit = {},
+    dragHandleModifier: Modifier = Modifier
 ) {
     val metrics = listOf(
         GatewayMetric(
@@ -74,12 +76,14 @@ fun GatewayDetailsCard(
     )
 
     InstrumentPlate(modifier = modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(18.dp)) {
+        Column(modifier = Modifier.padding(18.dp).animateContentSize()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Top
             ) {
+                InstrumentDragHandle(dragHandleModifier)
+                Spacer(Modifier.width(8.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = stringResource(R.string.section_gateway),
@@ -102,7 +106,16 @@ fun GatewayDetailsCard(
                 InstrumentCollapseToggle(collapsed = isCollapsed, onToggle = onToggleCollapsed)
             }
 
-            if (!isCollapsed) {
+            if (isCollapsed) {
+                Spacer(Modifier.height(8.dp))
+                InstrumentSummaryLine(
+                    text = stringResource(
+                        R.string.card_summary_gateway,
+                        metrics[0].value,
+                        metrics[6].value
+                    )
+                )
+            } else {
                 Spacer(Modifier.height(16.dp))
                 InstrumentDivider()
                 Spacer(Modifier.height(16.dp))

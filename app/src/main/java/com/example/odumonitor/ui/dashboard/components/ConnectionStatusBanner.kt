@@ -1,6 +1,7 @@
 package com.example.odumonitor.ui.dashboard.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -153,6 +154,7 @@ fun ConnectionStatusBanner(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .animateContentSize()
                     .padding(horizontal = 18.dp, vertical = 16.dp)
             ) {
                 Row(

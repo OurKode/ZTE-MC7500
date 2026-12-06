@@ -16,6 +16,12 @@
     <string name="monitor_intro">Live link, radio and packet health</string>
     <string name="card_collapse">Collapse card</string>
     <string name="card_expand">Expand card</string>
+    <string name="card_reorder">Drag to reorder</string>
+    <string name="card_summary_traffic">DL %1$s · UL %2$s</string>
+    <string name="card_summary_packets">%1$s loss · %2$s drops</string>
+    <string name="card_summary_radio">RSRP %1$s · SINR %2$s · RSRQ %3$s</string>
+    <string name="card_summary_gateway">%1$s · up %2$s</string>
+    <string name="monitor_reorder_hint">Hold the grip to reorder</string>
 
     <!-- Section titles -->
     <string name="section_throughput">Throughput</string>

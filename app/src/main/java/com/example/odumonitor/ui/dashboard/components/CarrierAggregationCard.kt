@@ -1,6 +1,7 @@
 package com.example.odumonitor.ui.dashboard.components
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.animation.animateContentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -16,20 +17,24 @@ import com.example.odumonitor.ui.theme.*
 @Composable
 fun CarrierAggregationCard(
     signal: OduSignalState,
+    modifier: Modifier = Modifier,
     isCollapsed: Boolean = false,
-    onToggleCollapsed: () -> Unit = {}
+    onToggleCollapsed: () -> Unit = {},
+    dragHandleModifier: Modifier = Modifier
 ) {
     val night = LocalRetroSkin.current == RetroSkin.CHARCOAL
     val isConnected = signal.isConnected
     val isActive = isConnected && signal.isCaActive
 
-    InstrumentPlate(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(18.dp)) {
+    InstrumentPlate(modifier = modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(18.dp).animateContentSize()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Top
             ) {
+                InstrumentDragHandle(dragHandleModifier)
+                Spacer(Modifier.width(8.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = stringResource(R.string.ca_title),

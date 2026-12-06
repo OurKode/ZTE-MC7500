@@ -41,6 +41,7 @@ data class DashboardUiState(
     val custom4gBands: Set<Int> = setOf(1, 3, 8, 40),
     val custom5gBands: Set<Int> = setOf(1, 3, 28, 40, 78),
     val collapsedCards: Set<String> = emptySet(),
+    val cardOrder: List<String> = MonitorCard.defaultOrder,
     val historyRetention: HistoryRetention = HistoryRetention.TWENTY_FOUR_HOURS,
     val isRefreshing: Boolean = true,
     val appearanceConfig: AppearanceConfig = AppearanceConfig(),
@@ -72,6 +73,7 @@ class DashboardViewModel(
             custom4gBands = initialUiPrefs.custom4gBands,
             custom5gBands = initialUiPrefs.custom5gBands,
             collapsedCards = initialUiPrefs.collapsedCards,
+            cardOrder = normalizeCardOrder(initialUiPrefs.cardOrder),
             historyRetention = repository.getHistoryRetention(),
             appearanceConfig = widgetPrefs.getAppearanceConfig(),
             widgetConfig = widgetPrefs.getWidgetConfig(),
@@ -97,7 +99,8 @@ class DashboardViewModel(
                 lastSelectedTab = state.selectedTab,
                 custom4gBands = state.custom4gBands,
                 custom5gBands = state.custom5gBands,
-                collapsedCards = state.collapsedCards
+                collapsedCards = state.collapsedCards,
+                cardOrder = state.cardOrder
             )
         )
     }
@@ -184,6 +187,24 @@ class DashboardViewModel(
         val nextState = _uiState.value.copy(collapsedCards = updated)
         _uiState.value = nextState
         persistCurrentUiPreferences(nextState)
+    }
+
+    fun reorderCard(fromId: String, toId: String) {
+        val current = _uiState.value.cardOrder.toMutableList()
+        val from = current.indexOf(fromId)
+        val to = current.indexOf(toId)
+        if (from < 0 || to < 0 || from == to) return
+        val moved = current.removeAt(from)
+        current.add(to, moved)
+        val nextState = _uiState.value.copy(cardOrder = current)
+        _uiState.value = nextState
+        persistCurrentUiPreferences(nextState)
+    }
+
+    private fun normalizeCardOrder(raw: List<String>): List<String> {
+        val known = MonitorCard.defaultOrder
+        val filtered = raw.filter { it in known }.distinct()
+        return filtered + known.filter { it !in filtered }
     }
 
     fun updateHistoryRetention(retention: HistoryRetention) {

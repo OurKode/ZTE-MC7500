@@ -1,6 +1,7 @@
 package com.example.odumonitor.ui.dashboard.components
 
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -31,19 +32,22 @@ fun RouterTrafficCard(
     history: List<OduSignalState>,
     chartTimeRange: ChartTimeRange,
     onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier,
     appearanceConfig: AppearanceConfig = AppearanceConfig(),
     isCollapsed: Boolean = false,
-    onToggleCollapsed: () -> Unit = {}
+    onToggleCollapsed: () -> Unit = {},
+    dragHandleModifier: Modifier = Modifier
 ) {
     val night = LocalRetroSkin.current == RetroSkin.CHARCOAL
     val motion = LocalMotionScale.current
     val uploadColor = if (night) PaleBlue else PaleBlueInk
     val isConnected = signal.isConnected
 
-    InstrumentPlate(modifier = Modifier.fillMaxWidth()) {
+    InstrumentPlate(modifier = modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .animateContentSize()
                 .padding(18.dp)
         ) {
             Row(
@@ -51,6 +55,8 @@ fun RouterTrafficCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Top
             ) {
+                InstrumentDragHandle(dragHandleModifier)
+                Spacer(Modifier.width(8.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = stringResource(R.string.section_throughput),
@@ -84,7 +90,16 @@ fun RouterTrafficCard(
                 InstrumentCollapseToggle(collapsed = isCollapsed, onToggle = onToggleCollapsed)
             }
 
-            if (!isCollapsed) {
+            if (isCollapsed) {
+                Spacer(Modifier.height(8.dp))
+                InstrumentSummaryLine(
+                    text = stringResource(
+                        R.string.card_summary_traffic,
+                        if (isConnected) formatSpeed(signal.downloadSpeedBps) else "--",
+                        if (isConnected) formatSpeed(signal.uploadSpeedBps) else "--"
+                    )
+                )
+            } else {
                 Spacer(Modifier.height(16.dp))
                 InstrumentDivider()
                 Spacer(Modifier.height(14.dp))

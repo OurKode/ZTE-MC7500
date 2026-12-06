@@ -7,13 +7,15 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -23,12 +25,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.example.odumonitor.R
 import com.example.odumonitor.data.local.AppearanceConfig
 import com.example.odumonitor.data.local.ChartTimeRange
@@ -59,6 +65,7 @@ fun DashboardScreen(
     onSelect4gMetric: (String) -> Unit = {},
     onSelectTab: (Int) -> Unit = {},
     onToggleCardCollapsed: (String) -> Unit = {},
+    onReorderCard: (String, String) -> Unit = { _, _ -> },
     onUpdateCustom4gBands: (Set<Int>) -> Unit = {},
     onUpdateCustom5gBands: (Set<Int>) -> Unit = {},
     onUpdateHistoryRetention: (HistoryRetention) -> Unit = {},
@@ -148,6 +155,7 @@ fun DashboardScreen(
                                 onSelect5gMetric = onSelect5gMetric,
                                 onSelect4gMetric = onSelect4gMetric,
                                 onToggleCard = onToggleCardCollapsed,
+                                onReorderCard = onReorderCard,
                                 onOpenSettings = openSettings
                             )
                         }
@@ -243,6 +251,7 @@ fun DashboardScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MonitorContent(
     uiState: DashboardUiState,
@@ -257,6 +266,7 @@ private fun MonitorContent(
     onSelect5gMetric: (String) -> Unit,
     onSelect4gMetric: (String) -> Unit,
     onToggleCard: (String) -> Unit,
+    onReorderCard: (String, String) -> Unit,
     onOpenSettings: () -> Unit
 ) {
     val signal = uiState.signalState
@@ -266,227 +276,197 @@ private fun MonitorContent(
         SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(signal.lastUpdated))
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = horizontalPad, vertical = 20.dp)
+    val showCa = uiState.appearanceConfig.showCarrierAggregationCard
+    val orderedCards = remember(uiState.cardOrder, showCa) {
+        uiState.cardOrder.filter { it != MonitorCard.CA || showCa }
+    }
+    val listState = rememberLazyListState()
+    val spacing = 16.dp
+    val spacingPx = with(LocalDensity.current) { spacing.toPx() }
+    val reorder = rememberCardReorderState(
+        listState = listState,
+        cardKeys = orderedCards,
+        spacingPx = spacingPx,
+        onMove = onReorderCard
+    )
+
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter
     ) {
-        Column(
+        LazyColumn(
+            state = listState,
             modifier = Modifier
-                .widthIn(max = 1180.dp)
-                .fillMaxWidth()
-                .align(Alignment.CenterHorizontally)
+                .widthIn(max = 860.dp)
+                .fillMaxHeight()
+                .fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = horizontalPad, vertical = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(spacing)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Bottom
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
+            item(key = "header") {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Bottom
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.nav_monitor),
+                                style = EditorialDisplay,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = stringResource(R.string.monitor_intro),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            text = stringResource(R.string.status_updated, stamp),
+                            style = MonoLabel,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
                     Text(
-                        text = stringResource(R.string.nav_monitor),
-                        style = EditorialDisplay,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = stringResource(R.string.monitor_intro),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        text = stringResource(R.string.monitor_reorder_hint),
+                        style = MonoLabel.copy(fontSize = 10.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
                     )
                 }
-                Spacer(Modifier.width(12.dp))
-                Text(
-                    text = stringResource(R.string.status_updated, stamp),
-                    style = MonoLabel,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
+            }
+
+            item(key = "connection") {
+                ConnectionStatusBanner(
+                    signal = signal,
+                    routerHost = uiState.routerCredentials.host,
+                    pollingInterval = uiState.pollingIntervalMs,
+                    chartTimeRange = uiState.chartTimeRange,
+                    isRefreshing = uiState.isRefreshing,
+                    onPollingIntervalSelected = onPollingIntervalSelected,
+                    onChartTimeRangeSelected = onChartTimeRangeSelected,
+                    onRefresh = onRefresh,
+                    onOpenRouterSettings = onOpenSettings,
+                    isCollapsed = MonitorCard.CONNECTION in collapsed,
+                    onToggleCollapsed = { onToggleCard(MonitorCard.CONNECTION) }
                 )
             }
 
-            Spacer(Modifier.height(18.dp))
-
-            ConnectionStatusBanner(
-                signal = signal,
-                routerHost = uiState.routerCredentials.host,
-                pollingInterval = uiState.pollingIntervalMs,
-                chartTimeRange = uiState.chartTimeRange,
-                isRefreshing = uiState.isRefreshing,
-                onPollingIntervalSelected = onPollingIntervalSelected,
-                onChartTimeRangeSelected = onChartTimeRangeSelected,
-                onRefresh = onRefresh,
-                onOpenRouterSettings = onOpenSettings,
-                isCollapsed = MonitorCard.CONNECTION in collapsed,
-                onToggleCollapsed = { onToggleCard(MonitorCard.CONNECTION) }
-            )
-
             if (isConnected && packets.hasTrouble) {
-                Spacer(Modifier.height(12.dp))
-                PacketAlertStrip(signal = signal, isConnected = true)
+                item(key = "alert") {
+                    PacketAlertStrip(signal = signal, isConnected = true)
+                }
             }
 
-            Spacer(Modifier.height(16.dp))
-
-            if (isExpandedWidth) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalAlignment = Alignment.Top
+            items(items = orderedCards, key = { it }) { cardId ->
+                val dragging = reorder.draggingKey == cardId
+                val placement = if (dragging) Modifier else Modifier.animateItemPlacement()
+                Box(
+                    modifier = placement
+                        .graphicsLayer {
+                            translationY = if (dragging) reorder.dragDelta else 0f
+                        }
+                        .zIndex(if (dragging) 1f else 0f)
                 ) {
-                    Box(modifier = Modifier.weight(1.3f)) {
-                        RouterTrafficCard(
+                    when (cardId) {
+                        MonitorCard.TRAFFIC -> RouterTrafficCard(
                             signal = signal,
                             history = uiState.signalHistory,
                             chartTimeRange = uiState.chartTimeRange,
                             onOpenSettings = onOpenSettings,
                             appearanceConfig = uiState.appearanceConfig,
                             isCollapsed = MonitorCard.TRAFFIC in collapsed,
-                            onToggleCollapsed = { onToggleCard(MonitorCard.TRAFFIC) }
+                            onToggleCollapsed = { onToggleCard(MonitorCard.TRAFFIC) },
+                            dragHandleModifier = Modifier.cardReorderHandle(
+                                key = cardId,
+                                onStart = { reorder.startDrag(cardId) },
+                                onDrag = reorder::dragBy,
+                                onStop = reorder::stopDrag
+                            )
                         )
-                    }
-                    Box(modifier = Modifier.weight(1f)) {
-                        PacketIntegrityCard(
+
+                        MonitorCard.PACKETS -> PacketIntegrityCard(
                             signal = signal,
                             isConnected = isConnected,
-                            isExpandedWidth = false,
+                            isExpandedWidth = isExpandedWidth,
                             isCollapsed = MonitorCard.PACKETS in collapsed,
-                            onToggleCollapsed = { onToggleCard(MonitorCard.PACKETS) }
+                            onToggleCollapsed = { onToggleCard(MonitorCard.PACKETS) },
+                            dragHandleModifier = Modifier.cardReorderHandle(
+                                key = cardId,
+                                onStart = { reorder.startDrag(cardId) },
+                                onDrag = reorder::dragBy,
+                                onStop = reorder::stopDrag
+                            )
                         )
-                    }
-                }
 
-                Spacer(Modifier.height(16.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalAlignment = Alignment.Top
-                ) {
-                    Box(modifier = Modifier.weight(1f)) {
-                        RadioTechCard(
+                        MonitorCard.NR -> RadioTechCard(
                             is5g = true,
                             uiState = uiState,
                             isConnected = isConnected,
                             selectedMetric = selected5gMetric,
                             onSelectMetric = onSelect5gMetric,
                             isCollapsed = MonitorCard.NR in collapsed,
-                            onToggleCollapsed = { onToggleCard(MonitorCard.NR) }
+                            onToggleCollapsed = { onToggleCard(MonitorCard.NR) },
+                            dragHandleModifier = Modifier.cardReorderHandle(
+                                key = cardId,
+                                onStart = { reorder.startDrag(cardId) },
+                                onDrag = reorder::dragBy,
+                                onStop = reorder::stopDrag
+                            )
                         )
-                    }
-                    Box(modifier = Modifier.weight(1f)) {
-                        RadioTechCard(
+
+                        MonitorCard.LTE -> RadioTechCard(
                             is5g = false,
                             uiState = uiState,
                             isConnected = isConnected,
                             selectedMetric = selected4gMetric,
                             onSelectMetric = onSelect4gMetric,
                             isCollapsed = MonitorCard.LTE in collapsed,
-                            onToggleCollapsed = { onToggleCard(MonitorCard.LTE) }
+                            onToggleCollapsed = { onToggleCard(MonitorCard.LTE) },
+                            dragHandleModifier = Modifier.cardReorderHandle(
+                                key = cardId,
+                                onStart = { reorder.startDrag(cardId) },
+                                onDrag = reorder::dragBy,
+                                onStop = reorder::stopDrag
+                            )
+                        )
+
+                        MonitorCard.CA -> CarrierAggregationCard(
+                            signal = signal,
+                            isCollapsed = MonitorCard.CA in collapsed,
+                            onToggleCollapsed = { onToggleCard(MonitorCard.CA) },
+                            dragHandleModifier = Modifier.cardReorderHandle(
+                                key = cardId,
+                                onStart = { reorder.startDrag(cardId) },
+                                onDrag = reorder::dragBy,
+                                onStop = reorder::stopDrag
+                            )
+                        )
+
+                        MonitorCard.GATEWAY -> GatewayDetailsCard(
+                            signal = signal,
+                            isConnected = isConnected,
+                            isExpandedWidth = isExpandedWidth,
+                            isCollapsed = MonitorCard.GATEWAY in collapsed,
+                            onToggleCollapsed = { onToggleCard(MonitorCard.GATEWAY) },
+                            dragHandleModifier = Modifier.cardReorderHandle(
+                                key = cardId,
+                                onStart = { reorder.startDrag(cardId) },
+                                onDrag = reorder::dragBy,
+                                onStop = reorder::stopDrag
+                            )
                         )
                     }
                 }
-
-                Spacer(Modifier.height(16.dp))
-
-                if (uiState.appearanceConfig.showCarrierAggregationCard) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        Box(modifier = Modifier.weight(1.3f)) {
-                            GatewayDetailsCard(
-                                signal = signal,
-                                isConnected = isConnected,
-                                isExpandedWidth = false,
-                                isCollapsed = MonitorCard.GATEWAY in collapsed,
-                                onToggleCollapsed = { onToggleCard(MonitorCard.GATEWAY) }
-                            )
-                        }
-                        Box(modifier = Modifier.weight(0.7f)) {
-                            CarrierAggregationCard(
-                                signal = signal,
-                                isCollapsed = MonitorCard.CA in collapsed,
-                                onToggleCollapsed = { onToggleCard(MonitorCard.CA) }
-                            )
-                        }
-                    }
-                } else {
-                    GatewayDetailsCard(
-                        signal = signal,
-                        isConnected = isConnected,
-                        isExpandedWidth = true,
-                        isCollapsed = MonitorCard.GATEWAY in collapsed,
-                        onToggleCollapsed = { onToggleCard(MonitorCard.GATEWAY) }
-                    )
-                }
-            } else {
-                RouterTrafficCard(
-                    signal = signal,
-                    history = uiState.signalHistory,
-                    chartTimeRange = uiState.chartTimeRange,
-                    onOpenSettings = onOpenSettings,
-                    appearanceConfig = uiState.appearanceConfig,
-                    isCollapsed = MonitorCard.TRAFFIC in collapsed,
-                    onToggleCollapsed = { onToggleCard(MonitorCard.TRAFFIC) }
-                )
-
-                Spacer(Modifier.height(16.dp))
-
-                PacketIntegrityCard(
-                    signal = signal,
-                    isConnected = isConnected,
-                    isExpandedWidth = false,
-                    isCollapsed = MonitorCard.PACKETS in collapsed,
-                    onToggleCollapsed = { onToggleCard(MonitorCard.PACKETS) }
-                )
-
-                Spacer(Modifier.height(16.dp))
-
-                RadioTechCard(
-                    is5g = true,
-                    uiState = uiState,
-                    isConnected = isConnected,
-                    selectedMetric = selected5gMetric,
-                    onSelectMetric = onSelect5gMetric,
-                    isCollapsed = MonitorCard.NR in collapsed,
-                    onToggleCollapsed = { onToggleCard(MonitorCard.NR) }
-                )
-
-                Spacer(Modifier.height(16.dp))
-
-                RadioTechCard(
-                    is5g = false,
-                    uiState = uiState,
-                    isConnected = isConnected,
-                    selectedMetric = selected4gMetric,
-                    onSelectMetric = onSelect4gMetric,
-                    isCollapsed = MonitorCard.LTE in collapsed,
-                    onToggleCollapsed = { onToggleCard(MonitorCard.LTE) }
-                )
-
-                if (uiState.appearanceConfig.showCarrierAggregationCard) {
-                    Spacer(Modifier.height(16.dp))
-                    CarrierAggregationCard(
-                        signal = signal,
-                        isCollapsed = MonitorCard.CA in collapsed,
-                        onToggleCollapsed = { onToggleCard(MonitorCard.CA) }
-                    )
-                }
-
-                Spacer(Modifier.height(16.dp))
-
-                GatewayDetailsCard(
-                    signal = signal,
-                    isConnected = isConnected,
-                    isExpandedWidth = false,
-                    isCollapsed = MonitorCard.GATEWAY in collapsed,
-                    onToggleCollapsed = { onToggleCard(MonitorCard.GATEWAY) }
-                )
             }
 
-            Spacer(modifier = Modifier.height(28.dp))
+            item(key = "footer") {
+                Spacer(Modifier.height(12.dp))
+            }
         }
     }
 }
@@ -499,7 +479,9 @@ private fun RadioTechCard(
     selectedMetric: ChartMetric,
     onSelectMetric: (String) -> Unit,
     isCollapsed: Boolean,
-    onToggleCollapsed: () -> Unit
+    onToggleCollapsed: () -> Unit,
+    modifier: Modifier = Modifier,
+    dragHandleModifier: Modifier = Modifier
 ) {
     val state = uiState.signalState
     SignalTechCard(
@@ -519,9 +501,11 @@ private fun RadioTechCard(
         selectedMetric = selectedMetric,
         onMetricSelected = { onSelectMetric(it.name) },
         is5g = is5g,
+        modifier = modifier,
         appearanceConfig = uiState.appearanceConfig,
         isCollapsed = isCollapsed,
-        onToggleCollapsed = onToggleCollapsed
+        onToggleCollapsed = onToggleCollapsed,
+        dragHandleModifier = dragHandleModifier
     )
 }
 

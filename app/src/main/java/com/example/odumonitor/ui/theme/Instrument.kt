@@ -24,8 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -41,6 +40,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -194,8 +194,8 @@ fun InstrumentTag(text: String, modifier: Modifier = Modifier, selected: Boolean
 }
 
 /**
- * The fold control for a card: a hairline square with one chevron. It sits in
- * the card header so the whole plate can shrink to its title.
+ * The fold control for a card. It follows the accordion convention: a sharp
+ * plus to open, a sharp minus to close, no box around it.
  */
 @Composable
 fun InstrumentCollapseToggle(
@@ -203,24 +203,55 @@ fun InstrumentCollapseToggle(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val shape = MaterialTheme.shapes.small
+    val description = stringResource(
+        if (collapsed) R.string.card_expand else R.string.card_collapse
+    )
     Box(
         modifier = modifier
             .size(40.dp)
-            .clip(shape)
-            .border(1.dp, MaterialTheme.colorScheme.outline, shape)
-            .clickable(onClick = onToggle),
+            .clip(MaterialTheme.shapes.small)
+            .clickable(onClickLabel = description, onClick = onToggle),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = if (collapsed) "+" else "\u2212",
+            style = MonoLabel.copy(fontSize = 20.sp, fontWeight = FontWeight.Medium),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.clearAndSetSemantics {}
+        )
+    }
+}
+
+/**
+ * The grip that starts a reorder. It is deliberately quiet: two dots columns,
+ * no border, no fill. The pointer handler arrives from the list owner.
+ */
+@Composable
+fun InstrumentDragHandle(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier.size(32.dp),
         contentAlignment = Alignment.Center
     ) {
         Icon(
-            imageVector = if (collapsed) Icons.Default.KeyboardArrowDown else Icons.Default.KeyboardArrowUp,
-            contentDescription = stringResource(
-                if (collapsed) R.string.card_expand else R.string.card_collapse
-            ),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp)
+            imageVector = Icons.Default.DragIndicator,
+            contentDescription = stringResource(R.string.card_reorder),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+            modifier = Modifier.size(16.dp)
         )
     }
+}
+
+/** One line of secondary readings shown while a card is folded. */
+@Composable
+fun InstrumentSummaryLine(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        style = MonoLabel.copy(fontSize = 11.sp),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier.fillMaxWidth()
+    )
 }
 
 /**

@@ -50,6 +50,7 @@ class MainActivity : ComponentActivity() {
                     onSelect4gMetric = { viewModel.setSelected4gMetric(it) },
                     onSelectTab = { viewModel.setSelectedTab(it) },
                     onToggleCardCollapsed = { viewModel.toggleCardCollapsed(it) },
+                    onReorderCard = { from, to -> viewModel.reorderCard(from, to) },
                     onUpdateCustom4gBands = { viewModel.setCustom4gBands(it) },
                     onUpdateCustom5gBands = { viewModel.setCustom5gBands(it) },
                     onUpdateHistoryRetention = { viewModel.updateHistoryRetention(it) },
