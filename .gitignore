@@ -55,6 +55,7 @@ Thumbs.db
 # Local tools & screenshots
 .codegraph/
 *.png
+!docs/screenshots/*.png
 zte-script-ng.js
 
 # Local design notes, not part of the published repo
