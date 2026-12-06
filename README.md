@@ -9,75 +9,61 @@ An Android application and homescreen widget suite (Jetpack Glance) built for mo
 
 ---
 
+## Screenshots
+
+| Monitor | Radio | Settings |
+| :---: | :---: | :---: |
+| ![Monitor](docs/screenshots/monitor.png) | ![Radio](docs/screenshots/radio.png) | ![Settings](docs/screenshots/settings.png) |
+
+---
+
 ## Key Features
 
 - **Authenticated Gateway Telemetry**:
-  - Live download and upload throughput rates displayed in Mbps.
-  - Periodic dual-line throughput trend chart (download and upload history).
+  - Live download and upload throughput rates in Kbps/Mbps/Gbps with peak tracking.
+  - Dual-line throughput and RF history charts (`1m` to `24h` windows) backed by local SQLite.
   - Daily and monthly data quota consumption tracking.
   - Public WAN IP address and SIM card phone number (MSISDN) display.
   - Gateway hardware health metrics, including CPU temperature and device uptime.
+- **Packet Integrity & Customizable Monitor**:
+  - Tracks daily `RX`/`TX` packet drops, errors, loss percentage, and link severity badges (`CLEAN`, `ERRORS`, `DROPS`).
+  - Drag-to-reorder Monitor cards and persisted per-card collapse to live one-line summaries.
 - **High-Efficiency JSON-RPC Engine**:
   - Direct HTTP/HTTPS communication with the OpenWrt ubus subsystem on ZTE MC7500.
   - Multi-query batch payloads bundled into a single HTTP request to minimize router CPU usage.
 - **Radio & Band Control Tools**:
-  - Bearer network selection: Auto (5G NSA/SA & 4G LTE), 5G SA Only, or 4G LTE Only.
-  - Indonesian carrier presets: Telkomsel, XL Axiata, Indosat Ooredoo Hutchison, and Smartfren.
-  - Decimal bitmask-based 4G LTE band locking.
-  - List-based 5G NR band locking.
-  - Active cell locking (PCI and EARFCN/ARFCN) with confirmation dialogs to prevent accidental signal loss.
+  - Bearer network selection: Auto (`5G/4G/3G`), `5G NSA + 4G`, `5G SA only`, or `4G LTE only`.
+  - Free-form 4G LTE band list locking (converted to decimal bitmasks) and 5G NR band list locking.
+  - Momentary cell locking (PCI and EARFCN/ARFCN) with confirmation dialogs before every modem write.
 - **Real-Time System Notifications**:
-  - Immediate background notifications when the active cellular band changes.
-  - Alerts when the public WAN IP address changes.
-  - Gateway disconnect and offline detection.
+  - Immediate background notifications when the active cellular band changes, WAN IP changes, or the ODU goes offline.
 - **Homescreen Widgets (Jetpack Glance)**:
-  - `OduCompactWidget` (2x2): High-glanceability 5G RSRP and SINR metrics.
-  - `OduDetailedWidget` (4x2): Dual 5G/4G indicators, active band tags, and tower timestamps.
-- **Demo Mode Simulator**:
-  - Built-in offline simulator to test all UI components and widget states without requiring physical hardware connection.
+  - `OduCompactWidget` (2x2): Stacked 5G NR and 4G LTE network detail cards with RSRP, signal quality dot, band pill, and compact `SNR · RSRQ · PCI` metadata.
+  - `OduDetailedWidget` (4x4): 2x2 bento grid with 5G NR, 4G LTE, Packet Integrity (loss %, drops, errors, RX/TX split), and Traffic & Gateway (DL/UL speed, daily quota, WAN IP, CPU temp), synchronized with the app's `System` / `Bone` / `Charcoal` theme.
 
 ---
 
-## Carrier Band Presets
+## Radio & Band Lock Controls
 
-The 4G LTE band lock card keeps four one-tap presets, so a carrier change does not
-require rebuilding a bitmask by hand. Each preset only selects the bands; it does
-not lock a cell, and it does not touch 5G.
+The Radio tab reads current modem state directly from the router and lets you write band and cell locks without rigid presets:
 
-| Preset | 4G LTE bands |
-| --- | --- |
-| Telkomsel | B1, B3, B8, B40 |
-| XL Axiata | B1, B3, B8 |
-| Indosat | B1, B3, B8 |
-| Smartfren | B28, B40 |
-
-Presets live in `RadioControlScreen.kt` (`operatorProfiles`) and are converted with
-`FrequencyConverter.calculate4gBandMask`, which sets bit `n-1` for band `n`. The
-"Custom" chip row and the "Auto / All" button remain available for any other
-combination or to clear the lock. Every lock action goes through a confirmation
-dialog first, because a wrong band mask drops the link until it is reset.
+- **Free-form band lists** (`RadioInput.kt`): enter comma-separated band numbers for 4G LTE (converted with `FrequencyConverter.calculate4gBandMask`, setting bit `n-1` for band `n`) and 5G NR (`n`-prefixed or numeric).
+- **Momentary cell locking**: lock onto a specific 4G (`PCI` + `EARFCN`) or 5G (`PCI` + `ARFCN` + `Band`) cell, or unlock back to automatic selection.
+- **Confirmation before every write**: every mode, band, or cell change opens a confirmation dialog showing the exact values before sending the ubus command, preventing accidental link drops.
 
 ---
 
-## Interface: Retro Field Instrument
+## Interface: Utilitarian Minimalist UI
 
-The UI is deliberately styled as a 1970s bench instrument rather than a generic
-Material app: cream shell, charcoal plate, burnt-orange accent, stamped 3dp corners,
-bevelled hairlines instead of elevation, and seven-segment numerals drawn as real
-canvas geometry (no font file required, so no missing glyphs).
+The UI uses a warm monochrome editorial design system rather than a generic Material template:
 
-- **Two skins**: `Cream` (default) and `Charcoal`, selectable in Settings. Both map
-  the same token names, so every screen and both widgets look like one product.
-- **No overlays, no filters.** There are no scanlines, no texture and no tint across the
-  screen; the only ruled lines in the app are the chart grid inside the chart canvas.
-- **Motion**: state changes only. One easing curve and one duration set, no ambient
-  loops, no digit rolling. The app honours the system "Remove animations" setting and
-  battery saver by dropping to instant transitions.
-- **Widgets** cannot animate, so they carry the identity statically through the same
-  palette and flat plates.
+- **Warm monochrome + spot pastels**: `Bone` (`#F7F6F3` canvas, `#FFFFFF` cards, `#111111` ink) and `Charcoal` (`#121212` canvas, `#1A1A1A` cards, `#F2F1EE` ink), `1dp` hairline borders (`12dp` cards, `8dp` controls), zero elevation or gradients, and washed-out pastel semantic accents (`PaleGreen`, `PaleYellow`, `PaleRed`, `PaleBlue`).
+- **System-synchronized theming**: three selectable modes in Settings — `System` (default, follows Android light/dark mode), `Bone`, and `Charcoal` — synchronized across all app screens and both Glance widgets.
+- **Single-page editorial Settings**: Router credentials, Appearance, Home screen widget toggles, and Notifications & History in one scrollable page, with a confirmation dialog before clearing local chart history.
+- **Adaptive launcher icon**: warm bone canvas, white paper tile with hairline border, charcoal/green signal bars, and Android 13+ monochrome themed icon support.
+- **Motion discipline**: state changes only, honoring Android's "Remove animations" setting and battery saver.
 
-All user-facing copy lives in `res/values/strings*.xml` and is written in English by
-default. No text is hardcoded in composables.
+All user-facing copy lives in `res/values/strings*.xml` and is written in English by default. No text is hardcoded in composables.
 
 ---
 
@@ -216,14 +202,15 @@ ZTE-MC7500/
 ├── app/
 │   ├── src/main/java/com/example/odumonitor/
 │   │   ├── data/         # Data models, OkHttp API service, and repository
-│   │   ├── receiver/     # System and widget broadcast receivers
+│   │   ├── notification/ # Notification channel and background alert manager
 │   │   ├── service/      # Foreground monitor service
 │   │   ├── ui/           # Compose UI: theme, dashboard, radio, settings, common
-│   │   ├── util/         # 3GPP frequency converter and formatters
-│   │   ├── widget/       # Glance homescreen widgets
+│   │   ├── util/         # 3GPP frequency converter
+│   │   ├── widget/       # Glance homescreen widgets (2x2 & 4x4)
 │   │   └── worker/       # WorkManager background sync workers
 │   └── build.gradle.kts  # Application module build and release logic
 ├── docs/
+│   ├── screenshots/      # App screenshots embedded in README
 │   ├── API.md            # Complete ubus JSON-RPC API specification
 │   └── REFERENCE-SCRIPT.md  # Vendor script to Kotlin symbol map
 ├── CONTRIBUTING.md       # Contribution guidelines

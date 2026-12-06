@@ -8,7 +8,7 @@ Thank you for your interest in contributing to this project. We welcome bug repo
 - JDK 17 (Eclipse Temurin or OpenJDK)
 - Android SDK with API 34 platform installed
 - Android Studio Iguana (2023.2.1) or newer, or the command-line Gradle wrapper
-- Physical ZTE MC7500 Outdoor Unit (ODU) or use the built-in Demo Simulator mode
+- Physical ZTE MC7500 Outdoor Unit (ODU) on the local network (unit tests run offline without hardware)
 
 ### Building from Source
 

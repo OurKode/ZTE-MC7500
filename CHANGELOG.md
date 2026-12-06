@@ -2,6 +2,20 @@
 
 All notable changes to **ZTE MC7500 ODU Monitor** are documented in this file.
 
+## [Unreleased]
+
+### Added
+- **Packet integrity monitoring**: tracks daily `RX`/`TX` packet drops, errors, loss percentage, and status severity on the Monitor tab.
+- **Customizable Monitor cards**: drag cards by the grip handle to reorder them and collapse/expand individual cards to live one-line summaries (persisted across restarts).
+- **Free-form Radio controls**: rebuilt Radio tab with comma-separated 4G/5G band list inputs and momentary PCI/EARFCN/ARFCN cell locking.
+- **System-based theming**: added `System` theme mode (default on new installs, following Android light/dark mode) alongside `Bone` and `Charcoal`, synchronized across the app and both Glance widgets.
+- **4x4 Detailed Widget bento cards**: added Packet Integrity and Traffic & Gateway cards to `OduDetailedWidget`, with individual visibility toggles in Settings.
+- **Clear history confirmation**: added a confirmation dialog before deleting local SQLite signal samples.
+
+### Changed
+- **Utilitarian minimalist editorial UI**: redesigned Dashboard, Radio, single-page Settings, adaptive launcher icon, and both 2x2 (`OduCompactWidget`) and 4x4 (`OduDetailedWidget`) Glance widgets with warm monochrome surfaces, `1dp` hairline borders, and pastel status badges.
+- **Notification toggle dependency**: alert sub-toggles in Settings now disable cleanly when the foreground monitoring service is turned off.
+
 ## [1.4.0] - 2026-11-16
 
 ### Added
