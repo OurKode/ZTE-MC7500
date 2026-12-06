@@ -2,7 +2,7 @@
 
 All notable changes to **ZTE MC7500 ODU Monitor** are documented in this file.
 
-## [Unreleased]
+## [1.5.0] - 2026-12-06
 
 ### Added
 - **Packet integrity monitoring**: tracks daily `RX`/`TX` packet drops, errors, loss percentage, and status severity on the Monitor tab.
