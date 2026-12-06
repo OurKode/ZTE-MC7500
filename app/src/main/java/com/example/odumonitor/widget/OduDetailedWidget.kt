@@ -78,7 +78,7 @@ fun DetailedWidgetContent(
         modifier = GlanceModifier
             .fillMaxSize()
             .background(WidgetPalette.shell)
-            .cornerRadius(3.dp)
+            .cornerRadius(12.dp)
             .padding(12.dp)
             .clickable(actionStartActivity(launchIntent))
     ) {
@@ -123,7 +123,7 @@ fun DetailedWidgetContent(
 
                 Box(
                     modifier = GlanceModifier
-                        .cornerRadius(2.dp)
+                        .cornerRadius(6.dp)
                         .padding(6.dp)
                         .clickable(actionRunCallback<RefreshDetailedWidgetAction>())
                 ) {
@@ -146,7 +146,7 @@ fun DetailedWidgetContent(
                         .fillMaxWidth()
                         .defaultWeight()
                         .background(WidgetPalette.inset)
-                        .cornerRadius(3.dp)
+                        .cornerRadius(8.dp)
                         .padding(12.dp),
                     contentAlignment = Alignment.CenterStart
                 ) {
@@ -216,7 +216,7 @@ private fun SignalPlate(
         modifier = modifier
             .fillMaxHeight()
             .background(WidgetPalette.plate)
-            .cornerRadius(3.dp)
+            .cornerRadius(12.dp)
             .padding(8.dp)
     ) {
         Column {

@@ -70,7 +70,7 @@ fun CompactWidgetContent(signal: OduSignalState, text: WidgetText, launchIntent:
         modifier = GlanceModifier
             .fillMaxSize()
             .background(WidgetPalette.shell)
-            .cornerRadius(3.dp)
+            .cornerRadius(12.dp)
             .padding(10.dp)
             .clickable(actionStartActivity(launchIntent))
     ) {
@@ -105,7 +105,7 @@ fun CompactWidgetContent(signal: OduSignalState, text: WidgetText, launchIntent:
 
                 Box(
                     modifier = GlanceModifier
-                        .cornerRadius(2.dp)
+                        .cornerRadius(6.dp)
                         .padding(6.dp)
                         .clickable(actionRunCallback<RefreshCompactWidgetAction>())
                 ) {

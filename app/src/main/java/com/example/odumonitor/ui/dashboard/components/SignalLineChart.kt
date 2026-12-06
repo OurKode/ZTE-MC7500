@@ -8,26 +8,21 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.odumonitor.R
-import com.example.odumonitor.data.local.AppearanceConfig
 import com.example.odumonitor.data.local.ChartTimeRange
 import com.example.odumonitor.data.local.RetroSkin
 import com.example.odumonitor.data.model.OduSignalState
 import com.example.odumonitor.ui.common.ChartMetric
 import com.example.odumonitor.ui.common.TimedMetricPoint
 import com.example.odumonitor.ui.theme.LocalRetroSkin
+import com.example.odumonitor.ui.theme.MonoLabel
 import com.example.odumonitor.ui.theme.PlateLabel
-import com.example.odumonitor.ui.theme.UnitLabel
 import com.example.odumonitor.ui.theme.getRsrqColor
 import com.example.odumonitor.ui.theme.getRsrpColor
 import com.example.odumonitor.ui.theme.getSinrColor
@@ -86,7 +81,7 @@ fun SignalLineChart(
                 } else {
                     stringResource(R.string.chart_collecting)
                 },
-                style = UnitLabel,
+                style = MonoLabel,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
             )
         }
@@ -123,19 +118,19 @@ fun SignalLineChart(
         ) {
             Text(
                 text = "-${chartTimeRange.shortLabel.uppercase()}",
-                style = UnitLabel,
+                style = MonoLabel,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
             )
             val scaleMinStr = if (metric == ChartMetric.SINR) String.format(Locale.US, "%.1f", yMin) else yMin.toInt().toString()
             val scaleMaxStr = if (metric == ChartMetric.SINR) String.format(Locale.US, "%.1f", yMax) else yMax.toInt().toString()
             Text(
                 text = stringResource(R.string.chart_scale, "$scaleMinStr ${metric.unit}", scaleMaxStr),
-                style = UnitLabel,
+                style = MonoLabel,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
             )
             Text(
                 text = "0s",
-                style = UnitLabel,
+                style = MonoLabel,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
             )
         }
@@ -199,14 +194,7 @@ fun SignalLineChart(
 
                 drawPath(
                     path = fillPath,
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            metricColor.copy(alpha = 0.14f),
-                            metricColor.copy(alpha = 0.0f)
-                        ),
-                        startY = 0f,
-                        endY = height
-                    )
+                    color = metricColor.copy(alpha = 0.06f)
                 )
 
                 drawPath(
@@ -256,7 +244,7 @@ fun SignalLineChart(
                     avgFormatted,
                     "${maxVal.toInt()} ${metric.unit}"
                 ),
-                style = UnitLabel,
+                style = MonoLabel,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
             )
         }

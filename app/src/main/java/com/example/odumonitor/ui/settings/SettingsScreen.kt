@@ -4,7 +4,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -90,15 +89,15 @@ fun SettingsScreen(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-            shape = RoundedCornerShape(3.dp),
+            shape = MaterialTheme.shapes.medium,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 when (selectedSubTab) {
                     0 -> {
                         Text(
-                            text = stringResource(R.string.settings_router_credentials_title).uppercase(),
-                            style = PlateLabel,
+                            text = stringResource(R.string.settings_router_credentials_title),
+                            style = MaterialTheme.typography.headlineMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
@@ -196,7 +195,7 @@ fun SettingsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp),
-                            shape = RoundedCornerShape(10.dp)
+                            shape = MaterialTheme.shapes.small
                         ) {
                             if (isTestingLogin) {
                                 CircularProgressIndicator(
@@ -221,7 +220,7 @@ fun SettingsScreen(
                             val isSuccess = loginStatusSuccess == true
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(10.dp),
+                                shape = MaterialTheme.shapes.small,
                                 color = if (isSuccess) okColor.copy(alpha = 0.14f) else MaterialTheme.colorScheme.errorContainer
                             ) {
                                 Text(
@@ -238,8 +237,8 @@ fun SettingsScreen(
                     1 -> {
                         // SUBTAB 1: APPEARANCE / RETRO SKIN
                         Text(
-                            text = stringResource(R.string.settings_appearance_title).uppercase(),
-                            style = PlateLabel,
+                            text = stringResource(R.string.settings_appearance_title),
+                            style = MaterialTheme.typography.headlineMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
@@ -276,8 +275,6 @@ fun SettingsScreen(
                         Spacer(modifier = Modifier.height(14.dp))
 
                         // 2. Chart element visibility
-
-                        // 3. Chart element visibility
                         Text(
                             text = stringResource(R.string.settings_chart_elements_title).uppercase(),
                             style = PlateLabel,
@@ -324,8 +321,8 @@ fun SettingsScreen(
 
                     2 -> {
                         Text(
-                            text = stringResource(R.string.settings_widget_title).uppercase(),
-                            style = PlateLabel,
+                            text = stringResource(R.string.settings_widget_title),
+                            style = MaterialTheme.typography.headlineMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
@@ -416,8 +413,8 @@ fun SettingsScreen(
 
                     3 -> {
                         Text(
-                            text = stringResource(R.string.settings_notifications_title).uppercase(),
-                            style = PlateLabel,
+                            text = stringResource(R.string.settings_notifications_title),
+                            style = MaterialTheme.typography.headlineMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
@@ -500,7 +497,7 @@ fun SettingsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp),
-                            shape = RoundedCornerShape(10.dp),
+                            shape = MaterialTheme.shapes.small,
                             colors = ButtonDefaults.outlinedButtonColors(
                                 contentColor = MaterialTheme.colorScheme.error
                             )

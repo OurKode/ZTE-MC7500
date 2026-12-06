@@ -8,9 +8,11 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -23,9 +25,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.odumonitor.R
 import com.example.odumonitor.data.local.AppearanceConfig
@@ -37,10 +39,14 @@ import com.example.odumonitor.data.local.RouterCredentials
 import com.example.odumonitor.data.local.WidgetConfig
 import com.example.odumonitor.ui.common.ChartMetric
 import com.example.odumonitor.ui.common.DashboardNavTab
+import com.example.odumonitor.ui.common.packetIntegrity
 import com.example.odumonitor.ui.dashboard.components.*
 import com.example.odumonitor.ui.radio.RadioControlScreen
 import com.example.odumonitor.ui.settings.SettingsScreen
 import com.example.odumonitor.ui.theme.*
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -76,73 +82,27 @@ fun DashboardScreen(
     val selected4gMetric = ChartMetric.entries.firstOrNull { it.name == uiState.selected4gMetric } ?: ChartMetric.SINR
 
     val isConnected = uiState.signalState.isConnected && uiState.signalState.errorMessage == null
-    val night = LocalRetroSkin.current == RetroSkin.CHARCOAL
     val motion = LocalMotionScale.current
     val monitorLabel = stringResource(R.string.nav_monitor)
     val radioLabel = stringResource(R.string.nav_radio)
     val settingsLabel = stringResource(R.string.nav_settings)
-    val onlineColor = signalColor(0, night)
+
+    val openSettings: () -> Unit = {
+        settingsSubTab = 0
+        onSelectTab(DashboardNavTab.SETTINGS.ordinal)
+    }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val isExpandedWidth = maxWidth >= 600.dp
-        val horizontalPad = if (isExpandedWidth) 24.dp else 14.dp
+        val horizontalPad = if (isExpandedWidth) 32.dp else 18.dp
 
         val topBarContent: @Composable () -> Unit = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surface)
-                        .statusBarsPadding()
-                        .padding(horizontal = horizontalPad, vertical = 10.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            InstrumentWordmark(barHeight = 15.dp)
-                            Spacer(Modifier.height(3.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                SignalLed(level = if (isConnected) 0 else 2, size = 5.dp)
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = if (isConnected) {
-                                        stringResource(R.string.header_connected, uiState.routerCredentials.host)
-                                    } else {
-                                        stringResource(R.string.header_disconnected, uiState.routerCredentials.host)
-                                    },
-                                    style = UnitLabel,
-                                    color = if (isConnected) onlineColor else MaterialTheme.colorScheme.error,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(MaterialTheme.shapes.small)
-                                .clickable(onClick = onRefresh),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (uiState.isRefreshing) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Default.Refresh,
-                                    contentDescription = stringResource(R.string.action_refresh),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-                InstrumentDivider()
-            }
+            DashboardTopBar(
+                isConnected = isConnected,
+                isRefreshing = uiState.isRefreshing,
+                onRefresh = onRefresh,
+                horizontalPad = horizontalPad
+            )
         }
 
         val screenContent: @Composable (PaddingValues) -> Unit = { innerPadding ->
@@ -172,255 +132,88 @@ fun DashboardScreen(
                     },
                     label = "nav-tab"
                 ) { tab ->
-                when (tab) {
-                    DashboardNavTab.MONITOR -> {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .verticalScroll(rememberScrollState())
-                                .padding(horizontal = horizontalPad, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            ConnectionStatusBanner(
-                                signal = uiState.signalState,
-                                routerHost = uiState.routerCredentials.host,
-                                pollingInterval = uiState.pollingIntervalMs,
-                                chartTimeRange = uiState.chartTimeRange,
-                                isRefreshing = uiState.isRefreshing,
+                    when (tab) {
+                        DashboardNavTab.MONITOR -> {
+                            MonitorContent(
+                                uiState = uiState,
+                                isExpandedWidth = isExpandedWidth,
+                                horizontalPad = horizontalPad,
+                                isConnected = isConnected,
+                                selected5gMetric = selected5gMetric,
+                                selected4gMetric = selected4gMetric,
+                                onRefresh = onRefresh,
                                 onPollingIntervalSelected = onPollingIntervalSelected,
                                 onChartTimeRangeSelected = onChartTimeRangeSelected,
-                                onRefresh = onRefresh,
-                                onOpenRouterSettings = {
-                                    settingsSubTab = 0
-                                    onSelectTab(DashboardNavTab.SETTINGS.ordinal)
-                                }
+                                onSelect5gMetric = onSelect5gMetric,
+                                onSelect4gMetric = onSelect4gMetric,
+                                onOpenSettings = openSettings
                             )
+                        }
 
-                            if (isExpandedWidth) {
-                                // 2-Column Adaptive Layout on Tablet/Landscape
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    // Column 1: Traffic + Carrier Aggregation
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                                    ) {
-                                        RouterTrafficCard(
-                                            signal = uiState.signalState,
-                                            history = uiState.signalHistory,
-                                            chartTimeRange = uiState.chartTimeRange,
-                                            isExpandedWidth = true,
-                                            onOpenSettings = {
-                                                settingsSubTab = 0
-                                                onSelectTab(DashboardNavTab.SETTINGS.ordinal)
-                                            },
-                                            appearanceConfig = uiState.appearanceConfig
-                                        )
+                        DashboardNavTab.RADIO -> {
+                            RadioControlScreen(
+                                signalState = uiState.signalState,
+                                horizontalPad = horizontalPad,
+                                isExecutingRadioCommand = uiState.isExecutingRadioCommand,
+                                radioCommandMessage = uiState.radioCommandMessage,
+                                custom4gBands = uiState.custom4gBands,
+                                custom5gBands = uiState.custom5gBands,
+                                onUpdateCustom4gBands = onUpdateCustom4gBands,
+                                onUpdateCustom5gBands = onUpdateCustom5gBands,
+                                onSetNetworkSelect = onSetNetworkSelect,
+                                onSet4gBandLock = onSet4gBandLock,
+                                onSet5gBandLock = onSet5gBandLock,
+                                onLock4gCell = onLock4gCell,
+                                onUnlock4gCell = onUnlock4gCell,
+                                onLock5gCell = onLock5gCell,
+                                onUnlock5gCell = onUnlock5gCell,
+                                onClearRadioMessage = onClearRadioMessage,
+                                onGoToRouterLogin = openSettings
+                            )
+                        }
 
-                                        if (uiState.appearanceConfig.showCarrierAggregationCard) {
-                                            CarrierAggregationCard(signal = uiState.signalState)
-                                        }
-                                    }
-
-                                    // Column 2: 5G & 4G RF Tech Cards
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                                    ) {
-                                        SignalTechCard(
-                                            title = stringResource(R.string.tech_5g),
-                                            isConnected = isConnected,
-                                            band = uiState.signalState.nrBand,
-                                            rsrp = uiState.signalState.nrRsrp,
-                                            sinr = uiState.signalState.nrSinr,
-                                            rsrq = uiState.signalState.nrRsrq,
-                                            pci = uiState.signalState.nrPci,
-                                            cellId = uiState.signalState.nrCellId,
-                                            earfcnOrArfcn = uiState.signalState.nrArfcn,
-                                            dlFreqMhz = uiState.signalState.nrDlFreqMhz,
-                                            bandwidth = uiState.signalState.nrBandwidth,
-                                            history = uiState.signalHistory,
-                                            chartTimeRange = uiState.chartTimeRange,
-                                            selectedMetric = selected5gMetric,
-                                            onMetricSelected = { onSelect5gMetric(it.name) },
-                                            is5g = true,
-                                            appearanceConfig = uiState.appearanceConfig
-                                        )
-
-                                        SignalTechCard(
-                                            title = stringResource(R.string.tech_4g),
-                                            isConnected = isConnected,
-                                            band = uiState.signalState.lteBand,
-                                            rsrp = uiState.signalState.lteRsrp,
-                                            sinr = uiState.signalState.lteSinr,
-                                            rsrq = uiState.signalState.lteRsrq,
-                                            pci = uiState.signalState.ltePci,
-                                            cellId = uiState.signalState.lteCellId,
-                                            earfcnOrArfcn = uiState.signalState.lteEarfcn,
-                                            dlFreqMhz = uiState.signalState.lteDlFreqMhz,
-                                            bandwidth = uiState.signalState.lteBandwidth,
-                                            history = uiState.signalHistory,
-                                            chartTimeRange = uiState.chartTimeRange,
-                                            selectedMetric = selected4gMetric,
-                                            onMetricSelected = { onSelect4gMetric(it.name) },
-                                            is5g = false,
-                                            appearanceConfig = uiState.appearanceConfig
-                                        )
-                                    }
-                                }
-                            } else {
-                                // Single-Column Reflowing Stack on Phone
-                                RouterTrafficCard(
-                                    signal = uiState.signalState,
-                                    history = uiState.signalHistory,
-                                    chartTimeRange = uiState.chartTimeRange,
-                                    isExpandedWidth = false,
-                                    onOpenSettings = {
-                                        settingsSubTab = 0
-                                        onSelectTab(DashboardNavTab.SETTINGS.ordinal)
-                                    },
-                                    appearanceConfig = uiState.appearanceConfig
-                                )
-
-                                SignalTechCard(
-                                    title = stringResource(R.string.tech_5g),
-                                    isConnected = isConnected,
-                                    band = uiState.signalState.nrBand,
-                                    rsrp = uiState.signalState.nrRsrp,
-                                    sinr = uiState.signalState.nrSinr,
-                                    rsrq = uiState.signalState.nrRsrq,
-                                    pci = uiState.signalState.nrPci,
-                                    cellId = uiState.signalState.nrCellId,
-                                    earfcnOrArfcn = uiState.signalState.nrArfcn,
-                                    dlFreqMhz = uiState.signalState.nrDlFreqMhz,
-                                    bandwidth = uiState.signalState.nrBandwidth,
-                                    history = uiState.signalHistory,
-                                    chartTimeRange = uiState.chartTimeRange,
-                                    selectedMetric = selected5gMetric,
-                                    onMetricSelected = { onSelect5gMetric(it.name) },
-                                    is5g = true,
-                                    appearanceConfig = uiState.appearanceConfig
-                                )
-
-                                SignalTechCard(
-                                    title = stringResource(R.string.tech_4g),
-                                    isConnected = isConnected,
-                                    band = uiState.signalState.lteBand,
-                                    rsrp = uiState.signalState.lteRsrp,
-                                    sinr = uiState.signalState.lteSinr,
-                                    rsrq = uiState.signalState.lteRsrq,
-                                    pci = uiState.signalState.ltePci,
-                                    cellId = uiState.signalState.lteCellId,
-                                    earfcnOrArfcn = uiState.signalState.lteEarfcn,
-                                    dlFreqMhz = uiState.signalState.lteDlFreqMhz,
-                                    bandwidth = uiState.signalState.lteBandwidth,
-                                    history = uiState.signalHistory,
-                                    chartTimeRange = uiState.chartTimeRange,
-                                    selectedMetric = selected4gMetric,
-                                    onMetricSelected = { onSelect4gMetric(it.name) },
-                                    is5g = false,
-                                    appearanceConfig = uiState.appearanceConfig
-                                )
-
-                                if (uiState.appearanceConfig.showCarrierAggregationCard) {
-                                    CarrierAggregationCard(signal = uiState.signalState)
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(16.dp))
+                        DashboardNavTab.SETTINGS -> {
+                            SettingsScreen(
+                                selectedSubTab = settingsSubTab,
+                                horizontalPad = horizontalPad,
+                                onSubTabSelected = { settingsSubTab = it },
+                                config = uiState.widgetConfig,
+                                appearanceConfig = uiState.appearanceConfig,
+                                routerCreds = uiState.routerCredentials,
+                                notifConfig = uiState.notificationConfig,
+                                historyRetention = uiState.historyRetention,
+                                isTestingLogin = uiState.isTestingLogin,
+                                loginStatusMessage = uiState.loginStatusMessage,
+                                loginStatusSuccess = uiState.loginStatusSuccess,
+                                onConfigChanged = onWidgetConfigChanged,
+                                onAppearanceConfigChanged = onAppearanceConfigChanged,
+                                onRouterCredentialsChanged = onRouterCredentialsChanged,
+                                onTestLogin = onTestRouterLogin,
+                                onNotificationConfigChanged = onNotificationConfigChanged,
+                                onHistoryRetentionChanged = onUpdateHistoryRetention,
+                                onClearHistory = onClearHistory
+                            )
                         }
                     }
-
-                    DashboardNavTab.RADIO -> {
-                        RadioControlScreen(
-                            signalState = uiState.signalState,
-                            horizontalPad = horizontalPad,
-                            isExecutingRadioCommand = uiState.isExecutingRadioCommand,
-                            radioCommandMessage = uiState.radioCommandMessage,
-                            custom4gBands = uiState.custom4gBands,
-                            custom5gBands = uiState.custom5gBands,
-                            onUpdateCustom4gBands = onUpdateCustom4gBands,
-                            onUpdateCustom5gBands = onUpdateCustom5gBands,
-                            onSetNetworkSelect = onSetNetworkSelect,
-                            onSet4gBandLock = onSet4gBandLock,
-                            onSet5gBandLock = onSet5gBandLock,
-                            onLock4gCell = onLock4gCell,
-                            onUnlock4gCell = onUnlock4gCell,
-                            onLock5gCell = onLock5gCell,
-                            onUnlock5gCell = onUnlock5gCell,
-                            onClearRadioMessage = onClearRadioMessage,
-                            onGoToRouterLogin = {
-                                settingsSubTab = 0
-                                onSelectTab(DashboardNavTab.SETTINGS.ordinal)
-                            }
-                        )
-                    }
-
-                    DashboardNavTab.SETTINGS -> {
-                        SettingsScreen(
-                            selectedSubTab = settingsSubTab,
-                            horizontalPad = horizontalPad,
-                            onSubTabSelected = { settingsSubTab = it },
-                            config = uiState.widgetConfig,
-                            appearanceConfig = uiState.appearanceConfig,
-                            routerCreds = uiState.routerCredentials,
-                            notifConfig = uiState.notificationConfig,
-                            historyRetention = uiState.historyRetention,
-                            isTestingLogin = uiState.isTestingLogin,
-                            loginStatusMessage = uiState.loginStatusMessage,
-                            loginStatusSuccess = uiState.loginStatusSuccess,
-                            onConfigChanged = onWidgetConfigChanged,
-                            onAppearanceConfigChanged = onAppearanceConfigChanged,
-                            onRouterCredentialsChanged = onRouterCredentialsChanged,
-                            onTestLogin = onTestRouterLogin,
-                            onNotificationConfigChanged = onNotificationConfigChanged,
-                            onHistoryRetentionChanged = onUpdateHistoryRetention,
-                            onClearHistory = onClearHistory
-                        )
-                    }
-                }
                 }
             }
         }
 
         if (isExpandedWidth) {
-            // Tablet / Landscape Adaptive Layout with NavigationRail
             Row(modifier = Modifier.fillMaxSize()) {
-                NavigationRail(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    header = {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Icon(
-                            imageVector = Icons.Default.Router,
-                            contentDescription = "ZTE MC7500",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(28.dp)
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                    }
-                ) {
-                    InstrumentNavRailItem(
-                        selected = activeNavTab == DashboardNavTab.MONITOR,
-                        onClick = { onSelectTab(DashboardNavTab.MONITOR.ordinal) },
-                        icon = Icons.Default.SignalCellularAlt,
-                        label = monitorLabel
-                    )
-                    InstrumentNavRailItem(
-                        selected = activeNavTab == DashboardNavTab.RADIO,
-                        onClick = { onSelectTab(DashboardNavTab.RADIO.ordinal) },
-                        icon = Icons.Default.SettingsInputAntenna,
-                        label = radioLabel
-                    )
-                    InstrumentNavRailItem(
-                        selected = activeNavTab == DashboardNavTab.SETTINGS,
-                        onClick = { onSelectTab(DashboardNavTab.SETTINGS.ordinal) },
-                        icon = Icons.Default.Tune,
-                        label = settingsLabel
-                    )
-                }
-
+                SideNavigationRail(
+                    activeTab = activeNavTab,
+                    monitorLabel = monitorLabel,
+                    radioLabel = radioLabel,
+                    settingsLabel = settingsLabel,
+                    onSelectTab = onSelectTab
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .width(1.dp)
+                        .background(MaterialTheme.colorScheme.outline)
+                )
                 Scaffold(
                     topBar = topBarContent,
                     containerColor = MaterialTheme.colorScheme.background
@@ -429,108 +222,477 @@ fun DashboardScreen(
                 }
             }
         } else {
-            // Standard Phone Portrait Layout with NavigationBar
             Scaffold(
                 topBar = topBarContent,
                 bottomBar = {
-                    NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer
-                    ) {
-                        InstrumentNavBarItem(
-                            selected = activeNavTab == DashboardNavTab.MONITOR,
-                            onClick = { onSelectTab(DashboardNavTab.MONITOR.ordinal) },
-                            icon = Icons.Default.SignalCellularAlt,
-                            label = monitorLabel
-                        )
-                        InstrumentNavBarItem(
-                            selected = activeNavTab == DashboardNavTab.RADIO,
-                            onClick = { onSelectTab(DashboardNavTab.RADIO.ordinal) },
-                            icon = Icons.Default.SettingsInputAntenna,
-                            label = radioLabel
-                        )
-                        InstrumentNavBarItem(
-                            selected = activeNavTab == DashboardNavTab.SETTINGS,
-                            onClick = { onSelectTab(DashboardNavTab.SETTINGS.ordinal) },
-                            icon = Icons.Default.Tune,
-                            label = settingsLabel
-                        )
-                    }
+                    BottomNavigationBar(
+                        activeTab = activeNavTab,
+                        monitorLabel = monitorLabel,
+                        radioLabel = radioLabel,
+                        settingsLabel = settingsLabel,
+                        onSelectTab = onSelectTab
+                    )
                 },
                 containerColor = MaterialTheme.colorScheme.background
             ) { innerPadding ->
                 screenContent(innerPadding)
             }
         }
-
-        // The screen is a plate. No overlay, no scanlines, no filter.
     }
 }
-/**
- * Navigation without the Material pill. The indicator is a 2dp lit rule under
- * the label, which is how a switch bank marks the selected position, and the
- * space for it is always reserved so nothing shifts when the tab changes.
- */
+
 @Composable
-private fun RowScope.InstrumentNavBarItem(
-    selected: Boolean,
-    onClick: () -> Unit,
-    icon: ImageVector,
-    label: String
+private fun MonitorContent(
+    uiState: DashboardUiState,
+    isExpandedWidth: Boolean,
+    horizontalPad: Dp,
+    isConnected: Boolean,
+    selected5gMetric: ChartMetric,
+    selected4gMetric: ChartMetric,
+    onRefresh: () -> Unit,
+    onPollingIntervalSelected: (Long) -> Unit,
+    onChartTimeRangeSelected: (ChartTimeRange) -> Unit,
+    onSelect5gMetric: (String) -> Unit,
+    onSelect4gMetric: (String) -> Unit,
+    onOpenSettings: () -> Unit
 ) {
-    NavigationBarItem(
-        selected = selected,
-        onClick = onClick,
-        icon = { Icon(imageVector = icon, contentDescription = label) },
-        label = { InstrumentNavLabel(label = label, selected = selected) },
-        colors = NavigationBarItemDefaults.colors(
-            indicatorColor = Color.Transparent,
-            selectedIconColor = MaterialTheme.colorScheme.primary,
-            selectedTextColor = MaterialTheme.colorScheme.primary,
-            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+    val signal = uiState.signalState
+    val packets = signal.packetIntegrity()
+    val stamp = remember(signal.lastUpdated) {
+        SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(signal.lastUpdated))
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = horizontalPad, vertical = 20.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 1180.dp)
+                .fillMaxWidth()
+                .align(Alignment.CenterHorizontally)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.nav_monitor),
+                        style = EditorialDisplay,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = stringResource(R.string.monitor_intro),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    text = stringResource(R.string.status_updated, stamp),
+                    style = MonoLabel,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+            }
+
+            Spacer(Modifier.height(18.dp))
+
+            ConnectionStatusBanner(
+                signal = signal,
+                routerHost = uiState.routerCredentials.host,
+                pollingInterval = uiState.pollingIntervalMs,
+                chartTimeRange = uiState.chartTimeRange,
+                isRefreshing = uiState.isRefreshing,
+                onPollingIntervalSelected = onPollingIntervalSelected,
+                onChartTimeRangeSelected = onChartTimeRangeSelected,
+                onRefresh = onRefresh,
+                onOpenRouterSettings = onOpenSettings
+            )
+
+            if (isConnected && packets.hasTrouble) {
+                Spacer(Modifier.height(12.dp))
+                PacketAlertStrip(signal = signal, isConnected = true)
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            if (isExpandedWidth) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Box(modifier = Modifier.weight(1.3f)) {
+                        RouterTrafficCard(
+                            signal = signal,
+                            history = uiState.signalHistory,
+                            chartTimeRange = uiState.chartTimeRange,
+                            onOpenSettings = onOpenSettings,
+                            appearanceConfig = uiState.appearanceConfig
+                        )
+                    }
+                    Box(modifier = Modifier.weight(1f)) {
+                        PacketIntegrityCard(
+                            signal = signal,
+                            isConnected = isConnected,
+                            isExpandedWidth = false
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(16.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Box(modifier = Modifier.weight(1f)) {
+                        RadioTechCard(
+                            is5g = true,
+                            uiState = uiState,
+                            isConnected = isConnected,
+                            selectedMetric = selected5gMetric,
+                            onSelectMetric = onSelect5gMetric
+                        )
+                    }
+                    Box(modifier = Modifier.weight(1f)) {
+                        RadioTechCard(
+                            is5g = false,
+                            uiState = uiState,
+                            isConnected = isConnected,
+                            selectedMetric = selected4gMetric,
+                            onSelectMetric = onSelect4gMetric
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(16.dp))
+
+                if (uiState.appearanceConfig.showCarrierAggregationCard) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Box(modifier = Modifier.weight(1.3f)) {
+                            GatewayDetailsCard(
+                                signal = signal,
+                                isConnected = isConnected,
+                                isExpandedWidth = false
+                            )
+                        }
+                        Box(modifier = Modifier.weight(0.7f)) {
+                            CarrierAggregationCard(signal = signal)
+                        }
+                    }
+                } else {
+                    GatewayDetailsCard(
+                        signal = signal,
+                        isConnected = isConnected,
+                        isExpandedWidth = true
+                    )
+                }
+            } else {
+                RouterTrafficCard(
+                    signal = signal,
+                    history = uiState.signalHistory,
+                    chartTimeRange = uiState.chartTimeRange,
+                    onOpenSettings = onOpenSettings,
+                    appearanceConfig = uiState.appearanceConfig
+                )
+
+                Spacer(Modifier.height(16.dp))
+
+                PacketIntegrityCard(
+                    signal = signal,
+                    isConnected = isConnected,
+                    isExpandedWidth = false
+                )
+
+                Spacer(Modifier.height(16.dp))
+
+                RadioTechCard(
+                    is5g = true,
+                    uiState = uiState,
+                    isConnected = isConnected,
+                    selectedMetric = selected5gMetric,
+                    onSelectMetric = onSelect5gMetric
+                )
+
+                Spacer(Modifier.height(16.dp))
+
+                RadioTechCard(
+                    is5g = false,
+                    uiState = uiState,
+                    isConnected = isConnected,
+                    selectedMetric = selected4gMetric,
+                    onSelectMetric = onSelect4gMetric
+                )
+
+                if (uiState.appearanceConfig.showCarrierAggregationCard) {
+                    Spacer(Modifier.height(16.dp))
+                    CarrierAggregationCard(signal = signal)
+                }
+
+                Spacer(Modifier.height(16.dp))
+
+                GatewayDetailsCard(
+                    signal = signal,
+                    isConnected = isConnected,
+                    isExpandedWidth = false
+                )
+            }
+
+            Spacer(modifier = Modifier.height(28.dp))
+        }
+    }
+}
+
+@Composable
+private fun RadioTechCard(
+    is5g: Boolean,
+    uiState: DashboardUiState,
+    isConnected: Boolean,
+    selectedMetric: ChartMetric,
+    onSelectMetric: (String) -> Unit
+) {
+    val state = uiState.signalState
+    SignalTechCard(
+        title = stringResource(if (is5g) R.string.tech_5g else R.string.tech_4g),
+        isConnected = isConnected,
+        band = if (is5g) state.nrBand else state.lteBand,
+        rsrp = if (is5g) state.nrRsrp else state.lteRsrp,
+        sinr = if (is5g) state.nrSinr else state.lteSinr,
+        rsrq = if (is5g) state.nrRsrq else state.lteRsrq,
+        pci = if (is5g) state.nrPci else state.ltePci,
+        cellId = if (is5g) state.nrCellId else state.lteCellId,
+        earfcnOrArfcn = if (is5g) state.nrArfcn else state.lteEarfcn,
+        dlFreqMhz = if (is5g) state.nrDlFreqMhz else state.lteDlFreqMhz,
+        bandwidth = if (is5g) state.nrBandwidth else state.lteBandwidth,
+        history = uiState.signalHistory,
+        chartTimeRange = uiState.chartTimeRange,
+        selectedMetric = selectedMetric,
+        onMetricSelected = { onSelectMetric(it.name) },
+        is5g = is5g,
+        appearanceConfig = uiState.appearanceConfig
     )
 }
 
 @Composable
-private fun InstrumentNavRailItem(
-    selected: Boolean,
-    onClick: () -> Unit,
-    icon: ImageVector,
-    label: String
+private fun DashboardTopBar(
+    isConnected: Boolean,
+    isRefreshing: Boolean,
+    onRefresh: () -> Unit,
+    horizontalPad: Dp
 ) {
-    NavigationRailItem(
-        selected = selected,
-        onClick = onClick,
-        icon = { Icon(imageVector = icon, contentDescription = label) },
-        label = { InstrumentNavLabel(label = label, selected = selected) },
-        colors = NavigationRailItemDefaults.colors(
-            indicatorColor = Color.Transparent,
-            selectedIconColor = MaterialTheme.colorScheme.primary,
-            selectedTextColor = MaterialTheme.colorScheme.primary,
-            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    )
+    val night = LocalRetroSkin.current == RetroSkin.CHARCOAL
+    val level = if (isConnected) 0 else 2
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.background)
+                .statusBarsPadding()
+                .padding(horizontal = horizontalPad, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            InstrumentWordmark(barHeight = 14.dp)
+
+            Spacer(modifier = Modifier.weight(1f))
+
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(signalContainer(level, night))
+                    .border(
+                        1.dp,
+                        signalColor(level, night).copy(alpha = 0.22f),
+                        RoundedCornerShape(999.dp)
+                    )
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SignalLed(level = level, size = 5.dp)
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = stringResource(if (isConnected) R.string.status_online else R.string.status_offline),
+                    style = MonoLabel,
+                    color = signalColor(level, night)
+                )
+            }
+
+            Spacer(Modifier.width(10.dp))
+
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(MaterialTheme.shapes.small)
+                    .border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.small)
+                    .clickable(enabled = !isRefreshing, onClick = onRefresh),
+                contentAlignment = Alignment.Center
+            ) {
+                if (isRefreshing) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 1.5.dp,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Default.Refresh,
+                        contentDescription = stringResource(R.string.action_refresh),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
+        InstrumentDivider()
+    }
 }
 
 @Composable
-private fun InstrumentNavLabel(label: String, selected: Boolean) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            text = label,
-            style = UnitLabel,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Spacer(Modifier.height(3.dp))
+private fun BottomNavigationBar(
+    activeTab: DashboardNavTab,
+    monitorLabel: String,
+    radioLabel: String,
+    settingsLabel: String,
+    onSelectTab: (Int) -> Unit
+) {
+    Column(modifier = Modifier.background(MaterialTheme.colorScheme.background)) {
+        InstrumentDivider()
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .height(62.dp)
+        ) {
+            BottomNavItem(
+                selected = activeTab == DashboardNavTab.MONITOR,
+                onClick = { onSelectTab(DashboardNavTab.MONITOR.ordinal) },
+                icon = Icons.Default.SignalCellularAlt,
+                label = monitorLabel,
+                modifier = Modifier.weight(1f)
+            )
+            BottomNavItem(
+                selected = activeTab == DashboardNavTab.RADIO,
+                onClick = { onSelectTab(DashboardNavTab.RADIO.ordinal) },
+                icon = Icons.Default.SettingsInputAntenna,
+                label = radioLabel,
+                modifier = Modifier.weight(1f)
+            )
+            BottomNavItem(
+                selected = activeTab == DashboardNavTab.SETTINGS,
+                onClick = { onSelectTab(DashboardNavTab.SETTINGS.ordinal) },
+                icon = Icons.Default.Tune,
+                label = settingsLabel,
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun BottomNavItem(
+    selected: Boolean,
+    onClick: () -> Unit,
+    icon: ImageVector,
+    label: String,
+    modifier: Modifier = Modifier
+) {
+    val tint = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+    Column(
+        modifier = modifier
+            .fillMaxHeight()
+            .clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(imageVector = icon, contentDescription = label, tint = tint, modifier = Modifier.size(19.dp))
+        Spacer(Modifier.height(5.dp))
+        Text(text = label, style = UnitLabel, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(4.dp))
         Box(
             Modifier
-                .width(18.dp)
+                .width(16.dp)
                 .height(2.dp)
-                .background(
-                    if (selected) MaterialTheme.colorScheme.primary else Color.Transparent
-                )
+                .background(if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent)
+        )
+    }
+}
+
+@Composable
+private fun SideNavigationRail(
+    activeTab: DashboardNavTab,
+    monitorLabel: String,
+    radioLabel: String,
+    settingsLabel: String,
+    onSelectTab: (Int) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .width(92.dp)
+            .fillMaxHeight()
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(vertical = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        RailNavItem(
+            selected = activeTab == DashboardNavTab.MONITOR,
+            onClick = { onSelectTab(DashboardNavTab.MONITOR.ordinal) },
+            icon = Icons.Default.SignalCellularAlt,
+            label = monitorLabel
+        )
+        Spacer(Modifier.height(8.dp))
+        RailNavItem(
+            selected = activeTab == DashboardNavTab.RADIO,
+            onClick = { onSelectTab(DashboardNavTab.RADIO.ordinal) },
+            icon = Icons.Default.SettingsInputAntenna,
+            label = radioLabel
+        )
+        Spacer(Modifier.height(8.dp))
+        RailNavItem(
+            selected = activeTab == DashboardNavTab.SETTINGS,
+            onClick = { onSelectTab(DashboardNavTab.SETTINGS.ordinal) },
+            icon = Icons.Default.Tune,
+            label = settingsLabel
+        )
+    }
+}
+
+@Composable
+private fun RailNavItem(
+    selected: Boolean,
+    onClick: () -> Unit,
+    icon: ImageVector,
+    label: String
+) {
+    val tint = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+    Column(
+        modifier = Modifier
+            .width(72.dp)
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(onClick = onClick)
+            .padding(vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Icon(imageVector = icon, contentDescription = label, tint = tint, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.height(6.dp))
+        Text(text = label, style = UnitLabel, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(5.dp))
+        Box(
+            Modifier
+                .width(16.dp)
+                .height(2.dp)
+                .background(if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent)
         )
     }
 }

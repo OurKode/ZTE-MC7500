@@ -8,29 +8,24 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.odumonitor.R
-import com.example.odumonitor.data.local.AppearanceConfig
 import com.example.odumonitor.data.local.ChartTimeRange
 import com.example.odumonitor.data.local.RetroSkin
 import com.example.odumonitor.data.model.OduSignalState
 import com.example.odumonitor.ui.common.TimedMetricPoint
 import com.example.odumonitor.ui.common.formatSpeed
 import com.example.odumonitor.ui.theme.LocalRetroSkin
+import com.example.odumonitor.ui.theme.MonoLabel
+import com.example.odumonitor.ui.theme.PaleBlue
+import com.example.odumonitor.ui.theme.PaleBlueInk
 import com.example.odumonitor.ui.theme.PlateLabel
-import com.example.odumonitor.ui.theme.UnitLabel
-import com.example.odumonitor.ui.theme.SignalExcellent
-import com.example.odumonitor.ui.theme.SignalExcellentLight
 
 @Composable
 fun ThroughputTrendChart(
@@ -40,8 +35,8 @@ fun ThroughputTrendChart(
     modifier: Modifier = Modifier
 ) {
     val isDark = LocalRetroSkin.current == RetroSkin.CHARCOAL
-    val dlColor = MaterialTheme.colorScheme.primary
-    val ulColor = if (isDark) SignalExcellent else SignalExcellentLight
+    val dlColor = MaterialTheme.colorScheme.onSurface
+    val ulColor = if (isDark) PaleBlue else PaleBlueInk
     val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
 
     val dlPoints = if (isConnected) history.map { TimedMetricPoint(it.lastUpdated, it.downloadSpeedBps.toFloat()) } else emptyList()
@@ -71,17 +66,17 @@ fun ThroughputTrendChart(
         ) {
             Text(
                 text = "-${chartTimeRange.shortLabel.uppercase()}",
-                style = UnitLabel,
+                style = MonoLabel,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
             )
             Text(
                 text = stringResource(R.string.chart_scale, "0", formatSpeed(maxVal.toLong())),
-                style = UnitLabel,
+                style = MonoLabel,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
             )
             Text(
                 text = "0s",
-                style = UnitLabel,
+                style = MonoLabel,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
             )
         }
@@ -103,7 +98,7 @@ fun ThroughputTrendChart(
                         } else {
                             stringResource(R.string.chart_collecting_samples)
                         },
-                        style = UnitLabel,
+                        style = MonoLabel,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
                     )
                 }
@@ -164,9 +159,7 @@ fun ThroughputTrendChart(
 
                         drawPath(
                             path = fillPath,
-                            brush = Brush.verticalGradient(
-                                colors = listOf(color.copy(alpha = 0.14f), color.copy(alpha = 0.0f))
-                            )
+                            color = color.copy(alpha = 0.05f)
                         )
 
                         drawPath(
@@ -208,7 +201,7 @@ fun ThroughputTrendChart(
                     if (isConnected) formatSpeed(avgDl) else "--",
                     if (isConnected) formatSpeed(actualMax.toLong()) else "--"
                 ),
-                style = UnitLabel,
+                style = MonoLabel,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
             )
         }

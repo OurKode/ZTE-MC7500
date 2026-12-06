@@ -4,7 +4,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -12,7 +11,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.odumonitor.R
@@ -25,8 +23,8 @@ import java.util.Locale
 
 /**
  * The top plate: who we are talking to, how often, and over what window.
- * When the link is down this same plate becomes the alarm, because a meter does
- * not grow a second face when it fails, it lights the one it has.
+ * When the link is down the same plate becomes the alarm, because an interface
+ * should not grow a second face when it fails.
  */
 @Composable
 fun ConnectionStatusBanner(
@@ -47,52 +45,63 @@ fun ConnectionStatusBanner(
         InstrumentPlate(
             modifier = Modifier.fillMaxWidth(),
             color = MaterialTheme.colorScheme.errorContainer,
-            borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.55f)
+            borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.28f)
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(14.dp)
+                    .padding(18.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
+                    Box(
+                        modifier = Modifier
+                            .size(24.dp)
+                            .clip(MaterialTheme.shapes.small)
+                            .background(MaterialTheme.colorScheme.error.copy(alpha = 0.12f)),
+                        contentAlignment = Alignment.Center
                     ) {
-                        SignalLed(level = 2, size = 7.dp)
-                        Spacer(Modifier.width(10.dp))
                         Text(
-                            text = stringResource(R.string.status_link_lost),
-                            style = PlateLabel,
-                            color = MaterialTheme.colorScheme.onErrorContainer
+                            text = "!",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.error
                         )
                     }
-
+                    Spacer(Modifier.width(10.dp))
                     Text(
-                        text = "$routerHost  $stamp",
-                        style = UnitLabel,
-                        color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f)
+                        text = stringResource(R.string.status_link_lost),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onErrorContainer
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        text = stamp,
+                        style = MonoLabel,
+                        color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.75f)
                     )
                 }
 
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(10.dp))
 
                 Text(
-                    text = signal.errorMessage
-                        ?: stringResource(R.string.status_link_lost_detail),
-                    style = MaterialTheme.typography.bodySmall,
+                    text = signal.errorMessage ?: stringResource(R.string.status_link_lost_detail),
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.9f)
                 )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = routerHost,
+                    style = MonoLabel,
+                    color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.7f)
+                )
 
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(16.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Button(
                         onClick = onRefresh,
@@ -122,7 +131,7 @@ fun ConnectionStatusBanner(
                         colors = ButtonDefaults.outlinedButtonColors(
                             contentColor = MaterialTheme.colorScheme.onErrorContainer
                         ),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f)),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.32f)),
                         shape = MaterialTheme.shapes.small
                     ) {
                         Text(stringResource(R.string.action_router_ip), style = MaterialTheme.typography.labelLarge)
@@ -142,89 +151,109 @@ fun ConnectionStatusBanner(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .padding(horizontal = 18.dp, vertical = 16.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        SignalLed(level = 0)
-                        Spacer(Modifier.width(8.dp))
+                    SignalLed(level = 0, size = 7.dp)
+                    Spacer(Modifier.width(9.dp))
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = signal.provider,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
+                            style = EditorialTitle,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
+                            overflow = TextOverflow.Ellipsis
                         )
-                        Spacer(Modifier.width(8.dp))
-                        InstrumentTag(text = "${signal.connectionType}  ${signal.signalBar}/5")
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = routerHost,
+                            style = MonoLabel,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
 
-                    Spacer(Modifier.width(10.dp))
+                    Spacer(Modifier.width(12.dp))
 
+                    InstrumentTag(
+                        text = "${signal.connectionType}  ${signal.signalBar}/5",
+                        selected = true
+                    )
+                }
+
+                Spacer(Modifier.height(14.dp))
+                InstrumentDivider()
+                Spacer(Modifier.height(10.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Box(
                         modifier = Modifier
-                            .heightIn(min = 48.dp)
+                            .heightIn(min = 40.dp)
                             .clip(MaterialTheme.shapes.small)
                             .clickable { onPollingIntervalSelected(nextInterval) }
-                            .padding(horizontal = 4.dp),
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .padding(horizontal = 10.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = stringResource(R.string.status_refresh, intervalLabel),
-                            style = PlateLabel,
+                            style = MonoLabel,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     }
+
+                    Spacer(Modifier.weight(1f))
+
+                    Text(
+                        text = stringResource(R.string.status_range),
+                        style = PlateLabel,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
 
                 Spacer(Modifier.height(8.dp))
-                InstrumentDivider()
-                Spacer(Modifier.height(6.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     ChartTimeRange.entries.forEach { rangeOption ->
                         val isSelected = chartTimeRange == rangeOption
-                        Box(
+                        Column(
                             modifier = Modifier
                                 .weight(1f)
-                                .heightIn(min = 44.dp)
+                                .heightIn(min = 40.dp)
                                 .clip(MaterialTheme.shapes.small)
                                 .clickable { onChartTimeRangeSelected(rangeOption) },
-                            contentAlignment = Alignment.Center
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
                         ) {
                             Text(
                                 text = rangeOption.shortLabel.uppercase(),
-                                style = if (isSelected) {
-                                    MaterialTheme.typography.labelMedium.copy(
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
+                                style = MonoLabel,
+                                color = if (isSelected) {
+                                    MaterialTheme.colorScheme.onSurface
                                 } else {
-                                    UnitLabel.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    MaterialTheme.colorScheme.onSurfaceVariant
                                 }
                             )
-                            if (isSelected) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.BottomCenter)
-                                        .fillMaxWidth(0.55f)
-                                        .height(2.dp)
-                                        .background(MaterialTheme.colorScheme.primary)
-                                )
-                            }
+                            Spacer(Modifier.height(4.dp))
+                            Box(
+                                Modifier
+                                    .width(14.dp)
+                                    .height(2.dp)
+                                    .background(
+                                        if (isSelected) MaterialTheme.colorScheme.onSurface
+                                        else Color.Transparent
+                                    )
+                            )
                         }
                     }
                 }

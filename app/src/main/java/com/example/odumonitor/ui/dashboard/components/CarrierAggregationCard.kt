@@ -1,6 +1,5 @@
 package com.example.odumonitor.ui.dashboard.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -17,72 +16,61 @@ import com.example.odumonitor.ui.theme.*
 @Composable
 fun CarrierAggregationCard(signal: OduSignalState) {
     val night = LocalRetroSkin.current == RetroSkin.CHARCOAL
-    val activeColor = signalColor(0, night)
     val isConnected = signal.isConnected
     val isActive = isConnected && signal.isCaActive
 
     InstrumentPlate(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(18.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.Top
             ) {
-                Text(
-                    text = stringResource(R.string.ca_title),
-                    style = PlateLabel,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f)
-                )
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    SignalLed(level = when {
-                        !isConnected -> 2
-                        isActive -> 0
-                        else -> 1
-                    }, size = 6.dp)
-                    Spacer(Modifier.width(6.dp))
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = when {
-                            !isConnected -> stringResource(R.string.traffic_state_offline)
-                            isActive -> stringResource(R.string.ca_active)
-                            else -> stringResource(R.string.ca_inactive)
-                        },
+                        text = stringResource(R.string.ca_title),
+                        style = EditorialTitle,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = stringResource(R.string.ca_neighbor_cells),
                         style = UnitLabel,
-                        color = if (isActive) activeColor else MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-            }
 
-            if (isActive && signal.caDetails != "-") {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = signal.caDetails,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface
+                InstrumentTag(
+                    text = when {
+                        !isConnected -> stringResource(R.string.traffic_state_offline)
+                        isActive -> stringResource(R.string.ca_active)
+                        else -> stringResource(R.string.ca_inactive)
+                    },
+                    selected = isActive
                 )
             }
 
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(16.dp))
             InstrumentDivider()
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(14.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = stringResource(R.string.ca_neighbor_cells),
-                    style = UnitLabel,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = if (isConnected) "${signal.neighborCells}" else "-",
-                    style = GridValue,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            Text(
+                text = if (isActive && signal.caDetails != "-") {
+                    signal.caDetails
+                } else {
+                    stringResource(R.string.ca_inactive_detail)
+                },
+                style = MonoLabel,
+                color = if (isActive) signalColor(0, night) else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Spacer(Modifier.height(12.dp))
+
+            Text(
+                text = if (isConnected) signal.neighborCells else "-",
+                style = MonoLabel,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

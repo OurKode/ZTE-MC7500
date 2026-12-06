@@ -3,7 +3,6 @@ package com.example.odumonitor.ui.radio
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -100,7 +99,7 @@ fun RadioControlScreen(
         if (!radioCommandMessage.isNullOrBlank()) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(3.dp),
+                shape = MaterialTheme.shapes.medium,
                 colors = CardDefaults.cardColors(
                     containerColor = if (isExecutingRadioCommand) {
                         MaterialTheme.colorScheme.primaryContainer
@@ -158,7 +157,7 @@ fun RadioControlScreen(
         if (!signalState.isConnected || !signalState.isRouterLoggedIn) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(3.dp),
+                shape = MaterialTheme.shapes.medium,
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.errorContainer
                 ),
@@ -208,7 +207,7 @@ fun RadioControlScreen(
             // Card 1: Network mode (bearer)
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(3.dp),
+                shape = MaterialTheme.shapes.medium,
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surface
                 ),
@@ -217,9 +216,9 @@ fun RadioControlScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
-                        text = stringResource(R.string.radio_section_network_mode).uppercase(),
-                        style = PlateLabel,
-                        color = MaterialTheme.colorScheme.primary
+                        text = stringResource(R.string.radio_section_network_mode),
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
@@ -270,7 +269,7 @@ fun RadioControlScreen(
             // Card 2: 4G LTE band lock
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(3.dp),
+                shape = MaterialTheme.shapes.medium,
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surface
                 ),
@@ -279,9 +278,9 @@ fun RadioControlScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
-                        text = stringResource(R.string.radio_section_4g_band).uppercase(),
-                        style = PlateLabel,
-                        color = MaterialTheme.colorScheme.primary
+                        text = stringResource(R.string.radio_section_4g_band),
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     val active4g = signalState.lteBandLock?.toLongOrNull()?.let {
@@ -332,7 +331,7 @@ fun RadioControlScreen(
                                         modifier = Modifier
                                             .weight(1f)
                                             .heightIn(min = 48.dp),
-                                        shape = RoundedCornerShape(10.dp)
+                                        shape = MaterialTheme.shapes.small
                                     ) {
                                         Text(
                                             text = btnText,
@@ -381,7 +380,7 @@ fun RadioControlScreen(
                                         modifier = Modifier
                                             .weight(1f)
                                             .heightIn(min = 48.dp),
-                                        shape = RoundedCornerShape(10.dp)
+                                        shape = MaterialTheme.shapes.small
                                     ) {
                                         Text(text = lbl, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                                     }
@@ -447,7 +446,7 @@ fun RadioControlScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp),
-                        shape = RoundedCornerShape(10.dp)
+                        shape = MaterialTheme.shapes.small
                     ) {
                         Text(
                             text = stringResource(R.string.radio_apply_selection, custom4gLabel),
@@ -468,7 +467,7 @@ fun RadioControlScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp),
-                        shape = RoundedCornerShape(10.dp)
+                        shape = MaterialTheme.shapes.small
                     ) {
                         Icon(imageVector = Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
@@ -483,7 +482,7 @@ fun RadioControlScreen(
             // Card 3: 5G NR band lock (SA)
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(3.dp),
+                shape = MaterialTheme.shapes.medium,
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surface
                 ),
@@ -492,9 +491,9 @@ fun RadioControlScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
-                        text = stringResource(R.string.radio_section_5g_band).uppercase(),
-                        style = PlateLabel,
-                        color = MaterialTheme.colorScheme.primary
+                        text = stringResource(R.string.radio_section_5g_band),
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
@@ -523,7 +522,7 @@ fun RadioControlScreen(
                                         modifier = Modifier
                                             .weight(1f)
                                             .heightIn(min = 48.dp),
-                                        shape = RoundedCornerShape(10.dp)
+                                        shape = MaterialTheme.shapes.small
                                     ) {
                                         Text(
                                             text = stringResource(R.string.radio_band_n, b),
@@ -593,7 +592,7 @@ fun RadioControlScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp),
-                        shape = RoundedCornerShape(10.dp)
+                        shape = MaterialTheme.shapes.small
                     ) {
                         Text(
                             text = stringResource(R.string.radio_apply_selection, custom5gLabel),
@@ -615,7 +614,7 @@ fun RadioControlScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp),
-                        shape = RoundedCornerShape(10.dp)
+                        shape = MaterialTheme.shapes.small
                     ) {
                         Icon(imageVector = Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
@@ -630,7 +629,7 @@ fun RadioControlScreen(
             // Card 4: Cell lock (PCI and channel)
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(3.dp),
+                shape = MaterialTheme.shapes.medium,
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surface
                 ),
@@ -640,8 +639,8 @@ fun RadioControlScreen(
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
                         text = stringResource(R.string.radio_section_cell_lock),
-                        style = PlateLabel,
-                        color = MaterialTheme.colorScheme.primary
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
@@ -655,7 +654,7 @@ fun RadioControlScreen(
                     val is4gCellLocked = !lock4gRaw.isNullOrBlank() && lock4gRaw != "0,0"
                     OutlinedCard(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(3.dp),
+                        shape = MaterialTheme.shapes.medium,
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.surface
                         ),
@@ -705,7 +704,7 @@ fun RadioControlScreen(
                                     modifier = Modifier
                                         .weight(1f)
                                         .heightIn(min = 48.dp),
-                                    shape = RoundedCornerShape(10.dp)
+                                    shape = MaterialTheme.shapes.small
                                 ) {
                                     Text(
                                         text = if (canLock4g) {
@@ -728,7 +727,7 @@ fun RadioControlScreen(
                                     modifier = Modifier
                                         .weight(1f)
                                         .heightIn(min = 48.dp),
-                                    shape = RoundedCornerShape(10.dp)
+                                    shape = MaterialTheme.shapes.small
                                 ) {
                                     Text(
                                         text = stringResource(R.string.radio_unlock),
@@ -746,7 +745,7 @@ fun RadioControlScreen(
                     val is5gCellLocked = !lock5gRaw.isNullOrBlank() && lock5gRaw != "0,0,0"
                     OutlinedCard(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(3.dp),
+                        shape = MaterialTheme.shapes.medium,
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.surface
                         ),
@@ -802,7 +801,7 @@ fun RadioControlScreen(
                                     modifier = Modifier
                                         .weight(1f)
                                         .heightIn(min = 48.dp),
-                                    shape = RoundedCornerShape(10.dp)
+                                    shape = MaterialTheme.shapes.small
                                 ) {
                                     Text(
                                         text = if (canLock5g) {
@@ -825,7 +824,7 @@ fun RadioControlScreen(
                                     modifier = Modifier
                                         .weight(1f)
                                         .heightIn(min = 48.dp),
-                                    shape = RoundedCornerShape(10.dp)
+                                    shape = MaterialTheme.shapes.small
                                 ) {
                                     Text(
                                         text = stringResource(R.string.radio_unlock),

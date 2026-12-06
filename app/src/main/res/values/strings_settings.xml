@@ -19,9 +19,9 @@
 
     <!-- Display sub-tab -->
     <string name="settings_appearance_title">Appearance</string>
-    <string name="settings_appearance_desc">Skin and chart elements</string>
-    <string name="settings_skin_label">Skin</string>
-    <string name="settings_skin_cream">Cream</string>
+    <string name="settings_appearance_desc">Palette and chart elements</string>
+    <string name="settings_skin_label">Palette</string>
+    <string name="settings_skin_cream">Bone</string>
     <string name="settings_skin_charcoal">Charcoal</string>
     <string name="settings_chart_elements_title">Chart elements</string>
     <string name="settings_chart_traffic">Traffic chart (download and upload)</string>

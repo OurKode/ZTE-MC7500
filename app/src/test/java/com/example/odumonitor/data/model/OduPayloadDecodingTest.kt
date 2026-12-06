@@ -40,6 +40,8 @@ class OduPayloadDecodingTest {
         assertEquals(65322L, t.dayTime)
         assertEquals(34L, t.dayRxErrorPackets)
         assertEquals(26L, t.dayTxDropPackets)
+        assertEquals(13157478L, t.dayTxPackets)
+        assertEquals(37087839L, t.dayRxPackets)
         assertEquals(43620316349L, t.monthTxBytes)
         assertEquals(51780098115L, t.totalTxBytes)
         assertEquals(552330L, t.realMaxTxSpeed)

@@ -10,12 +10,11 @@ import androidx.compose.ui.unit.sp
 import com.example.odumonitor.R
 
 /**
- * Barlow: a low-contrast grotesque derived from 1930s California license-plate
- * lettering. It was drawn for legibility at a distance on small stamped plates,
- * which is exactly the job of labels on a field instrument.
- *
- * Numbers use tabular figures everywhere (tnum), so a value ticking from 17.8 to
- * 18.1 does not shift every glyph beside it.
+ * Two voices, one page. Barlow carries the interface and every number: it was
+ * drawn for small stamped labels and holds tabular figures, so a value ticking
+ * from 17.8 to 18.1 does not shift the glyphs beside it. The serif is reserved
+ * for card and page titles, where it gives the dashboard an editorial spine
+ * instead of another wall of UI type.
  */
 val InstrumentFamily = FontFamily(
     Font(R.font.barlow_regular, FontWeight.Normal),
@@ -24,6 +23,9 @@ val InstrumentFamily = FontFamily(
     Font(R.font.barlow_bold, FontWeight.Bold)
 )
 
+private val EditorialFamily = FontFamily.Serif
+private val MonoFamily = FontFamily.Monospace
+
 private val tnum = "tnum"
 
 private fun base(
@@ -31,9 +33,10 @@ private fun base(
     weight: FontWeight,
     lineHeight: Int,
     tracking: Float = 0f,
-    tabular: Boolean = false
+    tabular: Boolean = false,
+    family: FontFamily = InstrumentFamily
 ) = TextStyle(
-    fontFamily = InstrumentFamily,
+    fontFamily = family,
     fontWeight = weight,
     fontSize = size.sp,
     lineHeight = lineHeight.sp,
@@ -45,35 +48,45 @@ private fun base(
     )
 )
 
-/** Hero reading, the number you walked over to the meter to look at. */
-val HeroNumeral = base(46, FontWeight.Bold, 52, tabular = true)
+/** The number you walk over to the screen to read. */
+val HeroNumeral = base(42, FontWeight.SemiBold, 46, tracking = -0.8f, tabular = true)
 
 /** Secondary reading, same anatomy one rank down. */
-val SubNumeral = base(26, FontWeight.SemiBold, 30, tabular = true)
+val SubNumeral = base(24, FontWeight.SemiBold, 28, tabular = true)
 
-/** Micro-label above a plate. Uppercase by content, not by transform. */
-val PlateLabel = base(10, FontWeight.SemiBold, 12, tracking = 0.9f)
+/** Page and card titles. Editorial, tight, never uppercase. */
+val EditorialDisplay = base(34, FontWeight.Normal, 39, tracking = -0.7f, family = EditorialFamily)
+val EditorialTitle = base(21, FontWeight.Medium, 27, tracking = -0.3f, family = EditorialFamily)
 
-/** Value inside the metric grid. */
-val GridValue = base(13, FontWeight.SemiBold, 16, tabular = true)
+/** Uppercase micro-label above a value. */
+val PlateLabel = base(10, FontWeight.SemiBold, 12, tracking = 1.1f)
+
+/** Value inside a metric grid. */
+val GridValue = base(13, FontWeight.Medium, 17, tabular = true)
+
+/** Single metric readout inside a bento cell. */
+val MetricValue = base(20, FontWeight.SemiBold, 24, tracking = -0.3f, tabular = true)
 
 /** Unit or qualifier riding beside a number. */
-val UnitLabel = base(9, FontWeight.Medium, 11, tracking = 0.4f)
+val UnitLabel = base(10, FontWeight.Normal, 13, tracking = 0.2f)
+
+/** Addresses, IDs and axis ticks. */
+val MonoLabel = base(10, FontWeight.Medium, 13, tracking = 0.4f, family = MonoFamily)
 
 val RetroTypography = Typography(
     displayLarge = HeroNumeral,
-    displayMedium = base(40, FontWeight.Bold, 44, tabular = true),
-    displaySmall = SubNumeral,
-    headlineLarge = base(26, FontWeight.SemiBold, 30),
-    headlineMedium = base(20, FontWeight.SemiBold, 24),
-    headlineSmall = base(17, FontWeight.SemiBold, 21),
-    titleLarge = base(16, FontWeight.SemiBold, 20),
-    titleMedium = base(13, FontWeight.SemiBold, 17, tabular = true),
-    titleSmall = base(12, FontWeight.Medium, 15),
-    bodyLarge = base(14, FontWeight.Normal, 19),
-    bodyMedium = base(13, FontWeight.Normal, 18),
-    bodySmall = base(12, FontWeight.Normal, 16),
-    labelLarge = base(12, FontWeight.SemiBold, 15, tracking = 0.5f),
+    displayMedium = base(36, FontWeight.SemiBold, 40, tracking = -0.6f, tabular = true),
+    displaySmall = EditorialDisplay,
+    headlineLarge = EditorialDisplay,
+    headlineMedium = EditorialTitle,
+    headlineSmall = base(17, FontWeight.SemiBold, 22, tracking = -0.2f),
+    titleLarge = base(16, FontWeight.SemiBold, 21, tracking = -0.1f),
+    titleMedium = base(13, FontWeight.SemiBold, 18, tabular = true),
+    titleSmall = base(12, FontWeight.Medium, 16),
+    bodyLarge = base(14, FontWeight.Normal, 21),
+    bodyMedium = base(13, FontWeight.Normal, 19),
+    bodySmall = base(12, FontWeight.Normal, 18),
+    labelLarge = base(12, FontWeight.SemiBold, 16, tracking = 0.3f),
     labelMedium = PlateLabel,
     labelSmall = UnitLabel
 )

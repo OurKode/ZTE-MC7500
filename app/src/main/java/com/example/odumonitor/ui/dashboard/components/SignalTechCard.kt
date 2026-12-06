@@ -8,10 +8,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.odumonitor.R
 import com.example.odumonitor.data.local.AppearanceConfig
@@ -22,9 +22,8 @@ import com.example.odumonitor.ui.common.ChartMetric
 import com.example.odumonitor.ui.theme.*
 
 /**
- * One radio technology, one plate. The active metric is underlined rather than
- * filled, because the trace below belongs to it and a filled block would read as
- * a pressed button instead of a selected source.
+ * One radio technology, one card. The active metric is marked with an ink rule,
+ * because the trace below belongs to it; values keep their semantic colour.
  */
 @Composable
 fun SignalTechCard(
@@ -51,17 +50,25 @@ fun SignalTechCard(
     val isChartVisible = if (is5g) appearanceConfig.show5gChart else appearanceConfig.show4gChart
 
     InstrumentPlate(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(18.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.Top
             ) {
-                Text(
-                    text = title,
-                    style = PlateLabel,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = EditorialTitle,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = stringResource(if (is5g) R.string.tech_5g_detail else R.string.tech_4g_detail),
+                        style = UnitLabel,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
 
                 val cleanBand = when {
                     band.startsWith("LTE BAND ", ignoreCase = true) -> "B" + band.substringAfter("LTE BAND ", "").trim()
@@ -78,21 +85,22 @@ fun SignalTechCard(
                     else -> stringResource(R.string.tech_no_signal)
                 }
 
-                Text(
+                Spacer(Modifier.width(10.dp))
+                InstrumentTag(
                     text = displayBand,
-                    style = UnitLabel,
-                    color = if (isConnected) MaterialTheme.colorScheme.onSurface
-                    else MaterialTheme.colorScheme.error
+                    selected = false,
+                    modifier = Modifier.widthIn(max = 168.dp)
                 )
             }
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(16.dp))
             InstrumentDivider()
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(14.dp))
 
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 MetricColumnItem(
@@ -105,6 +113,8 @@ fun SignalTechCard(
                     modifier = Modifier.weight(1f)
                 )
 
+                MetricSeparator()
+
                 MetricColumnItem(
                     label = stringResource(R.string.tech_sinr),
                     valueText = if (hasValidSignal) "$sinr" else "--",
@@ -114,6 +124,8 @@ fun SignalTechCard(
                     onClick = { onMetricSelected(ChartMetric.SINR) },
                     modifier = Modifier.weight(1f)
                 )
+
+                MetricSeparator()
 
                 MetricColumnItem(
                     label = stringResource(R.string.tech_rsrq),
@@ -127,9 +139,9 @@ fun SignalTechCard(
             }
 
             if (isChartVisible) {
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(14.dp))
                 InstrumentDivider()
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(12.dp))
 
                 SignalLineChart(
                     history = history,
@@ -140,9 +152,9 @@ fun SignalTechCard(
                 )
             }
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(14.dp))
             InstrumentDivider()
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -154,8 +166,11 @@ fun SignalTechCard(
                 val bwText = if (isConnected && bandwidth != null) "  $bandwidth" else ""
                 Text(
                     text = "$chanText$bwText",
-                    style = UnitLabel,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = MonoLabel,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
                 Text(
                     text = if (isConnected) {
@@ -165,8 +180,9 @@ fun SignalTechCard(
                     } else {
                         "${stringResource(R.string.tech_pci)} -  ${stringResource(R.string.tech_cell_id)} -"
                     },
-                    style = UnitLabel,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = MonoLabel,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
                 )
             }
         }
@@ -174,61 +190,64 @@ fun SignalTechCard(
 }
 
 @Composable
+private fun MetricSeparator() {
+    Box(
+        modifier = Modifier
+            .width(1.dp)
+            .fillMaxHeight()
+            .padding(vertical = 4.dp)
+            .background(MaterialTheme.colorScheme.outlineVariant)
+    )
+}
+
+@Composable
 fun MetricColumnItem(
     label: String,
     valueText: String,
-    unitText: String = "",
     valueColor: Color,
+    modifier: Modifier = Modifier,
+    unitText: String = "",
     isSelected: Boolean = false,
-    onClick: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
+    onClick: (() -> Unit)? = null
 ) {
-    Box(
+    Column(
         modifier = modifier
-            .heightIn(min = 54.dp)
-            .clip(MaterialTheme.shapes.small)
+            .heightIn(min = 74.dp)
             .let { if (onClick != null) it.clickable(onClick = onClick) else it }
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+        horizontalAlignment = Alignment.Start,
+        verticalArrangement = Arrangement.Center
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 5.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
+        Text(
+            text = label,
+            style = PlateLabel,
+            color = if (isSelected) MaterialTheme.colorScheme.onSurface
+            else MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(5.dp))
+        Row(verticalAlignment = Alignment.Bottom) {
             Text(
-                text = label,
-                style = UnitLabel,
-                color = if (isSelected) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onSurfaceVariant
+                text = valueText,
+                style = MetricValue,
+                fontWeight = FontWeight.SemiBold,
+                color = valueColor
             )
-            Spacer(Modifier.height(2.dp))
-            Row(verticalAlignment = Alignment.Bottom) {
+            if (unitText.isNotBlank()) {
+                Spacer(Modifier.width(3.dp))
                 Text(
-                    text = valueText,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = valueColor
-                )
-                if (unitText.isNotBlank()) {
-                    Spacer(Modifier.width(2.dp))
-                    Text(
-                        text = unitText,
-                        style = UnitLabel,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(bottom = 2.dp)
-                    )
-                }
-            }
-            if (isSelected) {
-                Spacer(Modifier.height(4.dp))
-                Box(
-                    Modifier
-                        .fillMaxWidth(0.5f)
-                        .height(2.dp)
-                        .background(MaterialTheme.colorScheme.primary)
+                    text = unitText,
+                    style = UnitLabel,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 3.dp)
                 )
             }
         }
+        Spacer(Modifier.height(7.dp))
+        Box(
+            Modifier
+                .fillMaxWidth(if (isSelected) 0.6f else 0f)
+                .height(2.dp)
+                .background(if (isSelected) MaterialTheme.colorScheme.onSurface else Color.Transparent)
+        )
     }
 }

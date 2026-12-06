@@ -174,6 +174,8 @@ class OduRepository(
             monthTxBytes = bundle.traffic?.monthTxBytes ?: 0L,
             totalRxBytes = bundle.traffic?.totalRxBytes ?: 0L,
             totalTxBytes = bundle.traffic?.totalTxBytes ?: 0L,
+            dayRxPackets = bundle.traffic?.dayRxPackets ?: 0L,
+            dayTxPackets = bundle.traffic?.dayTxPackets ?: 0L,
             dayRxErrorPackets = bundle.traffic?.dayRxErrorPackets ?: 0L,
             dayTxErrorPackets = bundle.traffic?.dayTxErrorPackets ?: 0L,
             dayRxDropPackets = bundle.traffic?.dayRxDropPackets ?: 0L,

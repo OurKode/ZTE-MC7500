@@ -19,93 +19,91 @@ import com.example.odumonitor.data.local.AppearanceConfig
 import com.example.odumonitor.data.local.RetroSkin
 
 /**
- * Cream: warm paper, ink, one burnt-orange accent.
- * Every M3 role is mapped deliberately so screens written against
- * MaterialTheme.colorScheme inherit the instrument look for free.
+ * Day: warm bone canvas, white paper cards, near-black ink. Primary is ink, so
+ * every selected control is a quiet typographic statement rather than a colour.
  */
 private val CreamScheme = lightColorScheme(
-    primary = CreamAccent,
+    primary = CreamInk,
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = CreamAccentContainer,
-    onPrimaryContainer = Color(0xFF3A1206),
+    primaryContainer = CreamInset,
+    onPrimaryContainer = CreamInk,
     secondary = CreamInk2,
     onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFE2DACA),
+    secondaryContainer = Color(0xFFF1F0EC),
     onSecondaryContainer = CreamInk,
-    tertiary = Color(0xFF3F5D52),
+    tertiary = PaleBlueInk,
     onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFD3E3DA),
-    onTertiaryContainer = Color(0xFF10241C),
+    tertiaryContainer = PaleBlue,
+    onTertiaryContainer = PaleBlueInk,
     background = CreamShell,
     onBackground = CreamInk,
     surface = CreamPlate,
     onSurface = CreamInk,
     surfaceVariant = CreamInset,
     onSurfaceVariant = CreamInk2,
-    surfaceContainerLowest = Color(0xFFFBF8F1),
-    surfaceContainerLow = Color(0xFFF5F0E6),
-    surfaceContainer = Color(0xFFEFE9DC),
-    surfaceContainerHigh = Color(0xFFE4DCCC),
-    surfaceContainerHighest = Color(0xFFDCD3C2),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFFBFAF8),
+    surfaceContainer = Color(0xFFF5F4F1),
+    surfaceContainerHigh = Color(0xFFF1F0EC),
+    surfaceContainerHighest = Color(0xFFEAE9E5),
     outline = CreamHairline,
     outlineVariant = CreamHairlineSoft,
     error = SignalPoorLight,
     onError = Color(0xFFFFFFFF),
-    errorContainer = Color(0xFFF5D6D3),
-    onErrorContainer = Color(0xFF410E0B),
+    errorContainer = PaleRed,
+    onErrorContainer = PaleRedInk,
     inverseSurface = CreamInk,
     inverseOnSurface = CreamPlate
 )
 
 /**
- * Charcoal: the same meter at night. Warm blacks, never grey, because a cold
- * grey night mode next to a cream day mode reads as two different products.
+ * Night: the same paper under a lamp. Warm near-black, off-white ink, no cold
+ * blue-grey surfaces.
  */
 private val CharcoalScheme = darkColorScheme(
-    primary = CharcoalAccent,
-    onPrimary = Color(0xFF2A1408),
-    primaryContainer = CharcoalAccentContainer,
-    onPrimaryContainer = Color(0xFFF7D8C6),
+    primary = CharcoalInk,
+    onPrimary = Color(0xFF111111),
+    primaryContainer = CharcoalInset,
+    onPrimaryContainer = CharcoalInk,
     secondary = CharcoalInk2,
-    onSecondary = Color(0xFF1A1610),
-    secondaryContainer = Color(0xFF332D24),
-    onSecondaryContainer = Color(0xFFE7DFD1),
-    tertiary = Color(0xFF8FA79A),
-    onTertiary = Color(0xFF12251C),
-    tertiaryContainer = Color(0xFF2A4136),
-    onTertiaryContainer = Color(0xFFD3E3DA),
+    onSecondary = Color(0xFF111111),
+    secondaryContainer = Color(0xFF2A2A2A),
+    onSecondaryContainer = CharcoalInk,
+    tertiary = PaleBlue,
+    onTertiary = Color(0xFF10232F),
+    tertiaryContainer = PaleBlueNight,
+    onTertiaryContainer = PaleBlue,
     background = CharcoalShell,
     onBackground = CharcoalInk,
     surface = CharcoalPlate,
     onSurface = CharcoalInk,
     surfaceVariant = CharcoalInset,
     onSurfaceVariant = CharcoalInk2,
-    surfaceContainerLowest = Color(0xFF0E0C0A),
-    surfaceContainerLow = Color(0xFF1A1712),
-    surfaceContainer = Color(0xFF221E18),
-    surfaceContainerHigh = Color(0xFF2A251E),
-    surfaceContainerHighest = Color(0xFF332D24),
+    surfaceContainerLowest = Color(0xFF0E0E0E),
+    surfaceContainerLow = Color(0xFF161616),
+    surfaceContainer = Color(0xFF1E1E1E),
+    surfaceContainerHigh = Color(0xFF252525),
+    surfaceContainerHighest = Color(0xFF2E2E2E),
     outline = CharcoalHairline,
     outlineVariant = CharcoalHairlineSoft,
     error = SignalPoor,
     onError = Color(0xFF2A0A08),
-    errorContainer = Color(0xFF4A1512),
-    onErrorContainer = Color(0xFFF7D5D2),
+    errorContainer = PaleRedNight,
+    onErrorContainer = SignalPoor,
     inverseSurface = CharcoalInk,
     inverseOnSurface = CharcoalShell
 )
 
 /**
- * Instrument corners are machined, not soft. Nothing here is a pill: a stamped
- * plate has a 3dp break at the edge and a dialog is a slightly larger panel,
- * not a bubble.
+ * Cards break at 12dp, controls at 6dp. Nothing is a pill except a status tag,
+ * where the shape is the signal.
  */
-private val InstrumentShapes = Shapes(
-    extraSmall = RoundedCornerShape(2.dp),
-    small = RoundedCornerShape(3.dp),
-    medium = RoundedCornerShape(3.dp),
-    large = RoundedCornerShape(3.dp),
-    extraLarge = RoundedCornerShape(3.dp)
+private val MinimalShapes = Shapes(
+    extraSmall = RoundedCornerShape(4.dp),
+    small = RoundedCornerShape(6.dp),
+    medium = RoundedCornerShape(12.dp),
+    large = RoundedCornerShape(12.dp),
+    extraLarge = RoundedCornerShape(16.dp)
 )
 
 val LocalRetroSkin = staticCompositionLocalOf { RetroSkin.CREAM }
@@ -142,7 +140,7 @@ fun OduMonitorTheme(
         MaterialTheme(
             colorScheme = colorScheme,
             typography = RetroTypography,
-            shapes = InstrumentShapes,
+            shapes = MinimalShapes,
             content = content
         )
     }

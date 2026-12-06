@@ -9,13 +9,43 @@
     <string name="action_retry">Try again</string>
     <string name="action_router_ip">Check router IP</string>
     <string name="action_refresh">Refresh telemetry</string>
-    <string name="header_connected">LINK OK  %1$s</string>
-    <string name="header_disconnected">LINK DOWN  %1$s</string>
+    <string name="status_online">ONLINE</string>
+    <string name="status_offline">OFFLINE</string>
+    <string name="status_updated">UPDATED %1$s</string>
+    <string name="status_range">WINDOW</string>
+    <string name="monitor_intro">Live link, radio and packet health</string>
+
+    <!-- Section titles -->
+    <string name="section_throughput">Throughput</string>
+    <string name="section_link_integrity">Link integrity</string>
+    <string name="section_gateway">Gateway</string>
+    <string name="gateway_subtitle">Address, SIM and uptime</string>
+    <string name="gateway_subtitle_offline">Waiting for the ODU</string>
+
+    <!-- Link integrity -->
+    <string name="packet_loss_today">PACKET LOSS TODAY</string>
+    <string name="packet_since_midnight">Since midnight, all directions</string>
+    <string name="packet_unit_pkts">pkts</string>
+    <string name="packet_clean">CLEAN</string>
+    <string name="packet_watch">ERRORS</string>
+    <string name="packet_degraded">DROPS</string>
+    <string name="packet_state_waiting">WAITING</string>
+    <string name="packet_state_unknown">NO DATA</string>
+    <string name="packet_rx_errors">RX errors</string>
+    <string name="packet_tx_errors">TX errors</string>
+    <string name="packet_rx_drops">RX drops</string>
+    <string name="packet_tx_drops">TX drops</string>
+    <string name="packet_across">across %1$s packets sorted</string>
+    <string name="packet_unknown_detail">The router did not report packet counters. Sign in for full telemetry.</string>
+    <string name="packet_alert_title">Packet loss on the link</string>
+    <string name="packet_alert_body">%1$s errors, %2$s drops, %3$s loss today.</string>
+    <string name="packet_waiting_detail">Connect to the ODU to read packet counters.</string>
 
     <!-- Throughput plate -->
-    <string name="traffic_title">THROUGHPUT &amp; GATEWAY</string>
+    <string name="traffic_subtitle">Live readings from the router</string>
     <string name="traffic_download">DOWNLOAD</string>
     <string name="traffic_upload">UPLOAD</string>
+    <string name="traffic_peak">PEAK %1$s</string>
     <string name="traffic_state_offline">OFFLINE</string>
     <string name="traffic_state_admin">ADMIN</string>
     <string name="traffic_state_guest">GUEST RF</string>
@@ -29,7 +59,7 @@
     <string name="metric_month">MONTH</string>
     <string name="metric_uptime">UPTIME</string>
     <string name="metric_session">SESSION</string>
-    <string name="metric_err_drop">ERR/DROP</string>
+    <string name="metric_devices">DEVICES</string>
 
     <!-- Charts -->
     <string name="chart_traffic_title">TRAFFIC %1$s</string>
@@ -44,6 +74,8 @@
     <!-- Radio tech plates -->
     <string name="tech_5g">5G NR</string>
     <string name="tech_4g">4G LTE</string>
+    <string name="tech_5g_detail">New radio, live cell</string>
+    <string name="tech_4g_detail">LTE anchor and carrier</string>
     <string name="tech_rsrp">RSRP</string>
     <string name="tech_sinr">SINR</string>
     <string name="tech_rsrq">RSRQ</string>
@@ -56,10 +88,11 @@
     <string name="tech_db">dB</string>
 
     <!-- Carrier aggregation -->
-    <string name="ca_title">CARRIER AGGREGATION</string>
+    <string name="ca_title">Carrier aggregation</string>
     <string name="ca_active">ACTIVE</string>
     <string name="ca_inactive">INACTIVE</string>
-    <string name="ca_neighbor_cells">NEIGHBOR CELLS</string>
+    <string name="ca_inactive_detail">No secondary carrier is aggregated right now.</string>
+    <string name="ca_neighbor_cells">Neighbor cells</string>
 
     <!-- Navigation -->
     <string name="nav_monitor">Monitor</string>
