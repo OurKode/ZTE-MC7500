@@ -40,7 +40,6 @@ jobs:
         with:
           files: |
             ZTE-MC7500-Monitor-${{ github.ref_name }}.apk
-            app/build/outputs/apk/release/app-release.apk
           generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
