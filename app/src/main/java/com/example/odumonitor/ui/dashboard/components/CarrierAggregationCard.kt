@@ -14,7 +14,11 @@ import com.example.odumonitor.data.model.OduSignalState
 import com.example.odumonitor.ui.theme.*
 
 @Composable
-fun CarrierAggregationCard(signal: OduSignalState) {
+fun CarrierAggregationCard(
+    signal: OduSignalState,
+    isCollapsed: Boolean = false,
+    onToggleCollapsed: () -> Unit = {}
+) {
     val night = LocalRetroSkin.current == RetroSkin.CHARCOAL
     val isConnected = signal.isConnected
     val isActive = isConnected && signal.isCaActive
@@ -48,29 +52,34 @@ fun CarrierAggregationCard(signal: OduSignalState) {
                     },
                     selected = isActive
                 )
+
+                Spacer(Modifier.width(8.dp))
+                InstrumentCollapseToggle(collapsed = isCollapsed, onToggle = onToggleCollapsed)
             }
 
-            Spacer(Modifier.height(16.dp))
-            InstrumentDivider()
-            Spacer(Modifier.height(14.dp))
+            if (!isCollapsed) {
+                Spacer(Modifier.height(16.dp))
+                InstrumentDivider()
+                Spacer(Modifier.height(14.dp))
 
-            Text(
-                text = if (isActive && signal.caDetails != "-") {
-                    signal.caDetails
-                } else {
-                    stringResource(R.string.ca_inactive_detail)
-                },
-                style = MonoLabel,
-                color = if (isActive) signalColor(0, night) else MaterialTheme.colorScheme.onSurfaceVariant
-            )
+                Text(
+                    text = if (isActive && signal.caDetails != "-") {
+                        signal.caDetails
+                    } else {
+                        stringResource(R.string.ca_inactive_detail)
+                    },
+                    style = MonoLabel,
+                    color = if (isActive) signalColor(0, night) else MaterialTheme.colorScheme.onSurfaceVariant
+                )
 
-            Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(12.dp))
 
-            Text(
-                text = if (isConnected) signal.neighborCells else "-",
-                style = MonoLabel,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+                Text(
+                    text = if (isConnected) signal.neighborCells else "-",
+                    style = MonoLabel,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }

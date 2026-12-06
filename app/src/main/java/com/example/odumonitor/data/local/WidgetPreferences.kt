@@ -48,7 +48,8 @@ data class UiPreferences(
     val selected4gMetric: String = "SINR",
     val lastSelectedTab: Int = 0,
     val custom4gBands: Set<Int> = setOf(1, 3, 8, 40),
-    val custom5gBands: Set<Int> = setOf(1, 3, 28, 40, 78)
+    val custom5gBands: Set<Int> = setOf(1, 3, 28, 40, 78),
+    val collapsedCards: Set<String> = emptySet()
 )
 
 class WidgetPreferences(context: Context) {
@@ -93,6 +94,7 @@ class WidgetPreferences(context: Context) {
         private const val KEY_LAST_SELECTED_TAB = "ui_last_selected_tab"
         private const val KEY_CUSTOM_4G_BANDS = "ui_custom_4g_bands"
         private const val KEY_CUSTOM_5G_BANDS = "ui_custom_5g_bands"
+        private const val KEY_COLLAPSED_CARDS = "ui_collapsed_cards"
     }
 
     fun getAppearanceConfig(): AppearanceConfig {
@@ -129,6 +131,12 @@ class WidgetPreferences(context: Context) {
         val raw5g = prefs.getString(KEY_CUSTOM_5G_BANDS, "1,3,28,40,78") ?: "1,3,28,40,78"
         val parsed4g = raw4g.split(",").mapNotNull { it.trim().toIntOrNull() }.toSet()
         val parsed5g = raw5g.split(",").mapNotNull { it.trim().toIntOrNull() }.toSet()
+        val collapsed = prefs.getString(KEY_COLLAPSED_CARDS, "")
+            .orEmpty()
+            .split(",")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toSet()
 
         return UiPreferences(
             pollingIntervalMs = prefs.getLong(KEY_POLLING_INTERVAL_MS, 3000L).coerceIn(1000L, 60000L),
@@ -137,7 +145,8 @@ class WidgetPreferences(context: Context) {
             selected4gMetric = prefs.getString(KEY_SELECTED_4G_METRIC, "SINR") ?: "SINR",
             lastSelectedTab = prefs.getInt(KEY_LAST_SELECTED_TAB, 0).coerceIn(0, 2),
             custom4gBands = if (parsed4g.isNotEmpty()) parsed4g else setOf(1, 3, 8, 40),
-            custom5gBands = if (parsed5g.isNotEmpty()) parsed5g else setOf(1, 3, 28, 40, 78)
+            custom5gBands = if (parsed5g.isNotEmpty()) parsed5g else setOf(1, 3, 28, 40, 78),
+            collapsedCards = collapsed
         )
     }
 
@@ -150,6 +159,7 @@ class WidgetPreferences(context: Context) {
             putInt(KEY_LAST_SELECTED_TAB, uiPrefs.lastSelectedTab)
             putString(KEY_CUSTOM_4G_BANDS, uiPrefs.custom4gBands.joinToString(","))
             putString(KEY_CUSTOM_5G_BANDS, uiPrefs.custom5gBands.joinToString(","))
+            putString(KEY_COLLAPSED_CARDS, uiPrefs.collapsedCards.joinToString(","))
             apply()
         }
     }

@@ -43,7 +43,9 @@ fun SignalTechCard(
     selectedMetric: ChartMetric,
     onMetricSelected: (ChartMetric) -> Unit,
     is5g: Boolean,
-    appearanceConfig: AppearanceConfig = AppearanceConfig()
+    appearanceConfig: AppearanceConfig = AppearanceConfig(),
+    isCollapsed: Boolean = false,
+    onToggleCollapsed: () -> Unit = {}
 ) {
     val hasValidSignal = isConnected && rsrp != 0
     val night = LocalRetroSkin.current == RetroSkin.CHARCOAL
@@ -91,99 +93,104 @@ fun SignalTechCard(
                     selected = false,
                     modifier = Modifier.widthIn(max = 168.dp)
                 )
+
+                Spacer(Modifier.width(8.dp))
+                InstrumentCollapseToggle(collapsed = isCollapsed, onToggle = onToggleCollapsed)
             }
 
-            Spacer(Modifier.height(16.dp))
-            InstrumentDivider()
-            Spacer(Modifier.height(14.dp))
+            if (!isCollapsed) {
+                Spacer(Modifier.height(16.dp))
+                InstrumentDivider()
+                Spacer(Modifier.height(14.dp))
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(IntrinsicSize.Min),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                MetricColumnItem(
-                    label = stringResource(R.string.tech_rsrp),
-                    valueText = if (hasValidSignal) "$rsrp" else "--",
-                    unitText = stringResource(R.string.tech_dbm),
-                    valueColor = if (hasValidSignal) getRsrpColor(rsrp, night) else MaterialTheme.colorScheme.onSurfaceVariant,
-                    isSelected = selectedMetric == ChartMetric.RSRP,
-                    onClick = { onMetricSelected(ChartMetric.RSRP) },
-                    modifier = Modifier.weight(1f)
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    MetricColumnItem(
+                        label = stringResource(R.string.tech_rsrp),
+                        valueText = if (hasValidSignal) "$rsrp" else "--",
+                        unitText = stringResource(R.string.tech_dbm),
+                        valueColor = if (hasValidSignal) getRsrpColor(rsrp, night) else MaterialTheme.colorScheme.onSurfaceVariant,
+                        isSelected = selectedMetric == ChartMetric.RSRP,
+                        onClick = { onMetricSelected(ChartMetric.RSRP) },
+                        modifier = Modifier.weight(1f)
+                    )
 
-                MetricSeparator()
+                    MetricSeparator()
 
-                MetricColumnItem(
-                    label = stringResource(R.string.tech_sinr),
-                    valueText = if (hasValidSignal) "$sinr" else "--",
-                    unitText = stringResource(R.string.tech_db),
-                    valueColor = if (hasValidSignal) getSinrColor(sinr, night) else MaterialTheme.colorScheme.onSurfaceVariant,
-                    isSelected = selectedMetric == ChartMetric.SINR,
-                    onClick = { onMetricSelected(ChartMetric.SINR) },
-                    modifier = Modifier.weight(1f)
-                )
+                    MetricColumnItem(
+                        label = stringResource(R.string.tech_sinr),
+                        valueText = if (hasValidSignal) "$sinr" else "--",
+                        unitText = stringResource(R.string.tech_db),
+                        valueColor = if (hasValidSignal) getSinrColor(sinr, night) else MaterialTheme.colorScheme.onSurfaceVariant,
+                        isSelected = selectedMetric == ChartMetric.SINR,
+                        onClick = { onMetricSelected(ChartMetric.SINR) },
+                        modifier = Modifier.weight(1f)
+                    )
 
-                MetricSeparator()
+                    MetricSeparator()
 
-                MetricColumnItem(
-                    label = stringResource(R.string.tech_rsrq),
-                    valueText = if (hasValidSignal) "$rsrq" else "--",
-                    unitText = stringResource(R.string.tech_db),
-                    valueColor = if (hasValidSignal) getRsrqColor(rsrq, night) else MaterialTheme.colorScheme.onSurfaceVariant,
-                    isSelected = selectedMetric == ChartMetric.RSRQ,
-                    onClick = { onMetricSelected(ChartMetric.RSRQ) },
-                    modifier = Modifier.weight(1f)
-                )
-            }
+                    MetricColumnItem(
+                        label = stringResource(R.string.tech_rsrq),
+                        valueText = if (hasValidSignal) "$rsrq" else "--",
+                        unitText = stringResource(R.string.tech_db),
+                        valueColor = if (hasValidSignal) getRsrqColor(rsrq, night) else MaterialTheme.colorScheme.onSurfaceVariant,
+                        isSelected = selectedMetric == ChartMetric.RSRQ,
+                        onClick = { onMetricSelected(ChartMetric.RSRQ) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
 
-            if (isChartVisible) {
+                if (isChartVisible) {
+                    Spacer(Modifier.height(14.dp))
+                    InstrumentDivider()
+                    Spacer(Modifier.height(12.dp))
+
+                    SignalLineChart(
+                        history = history,
+                        isConnected = isConnected,
+                        metric = selectedMetric,
+                        chartTimeRange = chartTimeRange,
+                        is5g = is5g
+                    )
+                }
+
                 Spacer(Modifier.height(14.dp))
                 InstrumentDivider()
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(10.dp))
 
-                SignalLineChart(
-                    history = history,
-                    isConnected = isConnected,
-                    metric = selectedMetric,
-                    chartTimeRange = chartTimeRange,
-                    is5g = is5g
-                )
-            }
-
-            Spacer(Modifier.height(14.dp))
-            InstrumentDivider()
-            Spacer(Modifier.height(10.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                val chanPrefix = stringResource(if (is5g) R.string.tech_arfcn else R.string.tech_earfcn)
-                val chanText = if (isConnected && earfcnOrArfcn != null) "$chanPrefix $earfcnOrArfcn" else "$chanPrefix -"
-                val bwText = if (isConnected && bandwidth != null) "  $bandwidth" else ""
-                Text(
-                    text = "$chanText$bwText",
-                    style = MonoLabel,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                Text(
-                    text = if (isConnected) {
-                        val p = stringResource(R.string.tech_pci)
-                        val c = stringResource(R.string.tech_cell_id)
-                        "$p ${if (pci > 0) pci else "-"}  $c ${if (cellId > 0) cellId else "-"}"
-                    } else {
-                        "${stringResource(R.string.tech_pci)} -  ${stringResource(R.string.tech_cell_id)} -"
-                    },
-                    style = MonoLabel,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val chanPrefix = stringResource(if (is5g) R.string.tech_arfcn else R.string.tech_earfcn)
+                    val chanText = if (isConnected && earfcnOrArfcn != null) "$chanPrefix $earfcnOrArfcn" else "$chanPrefix -"
+                    val bwText = if (isConnected && bandwidth != null) "  $bandwidth" else ""
+                    Text(
+                        text = "$chanText$bwText",
+                        style = MonoLabel,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = if (isConnected) {
+                            val p = stringResource(R.string.tech_pci)
+                            val c = stringResource(R.string.tech_cell_id)
+                            "$p ${if (pci > 0) pci else "-"}  $c ${if (cellId > 0) cellId else "-"}"
+                        } else {
+                            "${stringResource(R.string.tech_pci)} -  ${stringResource(R.string.tech_cell_id)} -"
+                        },
+                        style = MonoLabel,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
             }
         }
     }

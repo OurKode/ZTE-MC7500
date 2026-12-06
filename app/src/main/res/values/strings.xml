@@ -14,6 +14,8 @@
     <string name="status_updated">UPDATED %1$s</string>
     <string name="status_range">WINDOW</string>
     <string name="monitor_intro">Live link, radio and packet health</string>
+    <string name="card_collapse">Collapse card</string>
+    <string name="card_expand">Expand card</string>
 
     <!-- Section titles -->
     <string name="section_throughput">Throughput</string>

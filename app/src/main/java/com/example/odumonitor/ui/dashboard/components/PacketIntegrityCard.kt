@@ -36,7 +36,9 @@ fun PacketIntegrityCard(
     signal: OduSignalState,
     isConnected: Boolean,
     isExpandedWidth: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isCollapsed: Boolean = false,
+    onToggleCollapsed: () -> Unit = {}
 ) {
     val night = LocalRetroSkin.current == RetroSkin.CHARCOAL
     val packets = signal.packetIntegrity()
@@ -75,82 +77,87 @@ fun PacketIntegrityCard(
                     )
                 }
                 PacketStatusBadge(packets = packets, isConnected = isConnected, severity = severity)
-            }
 
-            Spacer(Modifier.height(18.dp))
-
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(
-                    text = if (hasCounters) formatLoss(packets.lossFraction) else "--",
-                    style = HeroNumeral,
-                    color = if (hasTrouble) signalColor(severity, night) else MaterialTheme.colorScheme.onSurface
-                )
                 Spacer(Modifier.width(8.dp))
-                Text(
-                    text = stringResource(R.string.packet_loss_today),
-                    style = PlateLabel,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 7.dp)
-                )
+                InstrumentCollapseToggle(collapsed = isCollapsed, onToggle = onToggleCollapsed)
             }
 
-            Spacer(Modifier.height(12.dp))
-            LossCompositionBar(
-                packets = packets,
-                hasCounters = hasCounters,
-                night = night
-            )
+            if (!isCollapsed) {
+                Spacer(Modifier.height(18.dp))
 
-            Spacer(Modifier.height(16.dp))
-            InstrumentDivider()
-            Spacer(Modifier.height(14.dp))
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        text = if (hasCounters) formatLoss(packets.lossFraction) else "--",
+                        style = HeroNumeral,
+                        color = if (hasTrouble) signalColor(severity, night) else MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.packet_loss_today),
+                        style = PlateLabel,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 7.dp)
+                    )
+                }
 
-            val counters = listOf(
-                stringResource(R.string.packet_rx_errors) to packets.rxErrors,
-                stringResource(R.string.packet_tx_errors) to packets.txErrors,
-                stringResource(R.string.packet_rx_drops) to packets.rxDrops,
-                stringResource(R.string.packet_tx_drops) to packets.txDrops
-            )
-            val columns = if (isExpandedWidth) 4 else 2
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                counters.chunked(columns).forEach { rowCounters ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        rowCounters.forEach { (label, value) ->
-                            PacketCounter(
-                                label = label,
-                                value = if (hasCounters) value else null,
-                                alert = hasCounters && value > 0L,
-                                night = night,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                        repeat(columns - rowCounters.size) {
-                            Spacer(Modifier.weight(1f))
+                Spacer(Modifier.height(12.dp))
+                LossCompositionBar(
+                    packets = packets,
+                    hasCounters = hasCounters,
+                    night = night
+                )
+
+                Spacer(Modifier.height(16.dp))
+                InstrumentDivider()
+                Spacer(Modifier.height(14.dp))
+
+                val counters = listOf(
+                    stringResource(R.string.packet_rx_errors) to packets.rxErrors,
+                    stringResource(R.string.packet_tx_errors) to packets.txErrors,
+                    stringResource(R.string.packet_rx_drops) to packets.rxDrops,
+                    stringResource(R.string.packet_tx_drops) to packets.txDrops
+                )
+                val columns = if (isExpandedWidth) 4 else 2
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    counters.chunked(columns).forEach { rowCounters ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            rowCounters.forEach { (label, value) ->
+                                PacketCounter(
+                                    label = label,
+                                    value = if (hasCounters) value else null,
+                                    alert = hasCounters && value > 0L,
+                                    night = night,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            repeat(columns - rowCounters.size) {
+                                Spacer(Modifier.weight(1f))
+                            }
                         }
                     }
                 }
-            }
 
-            Spacer(Modifier.height(14.dp))
-            InstrumentDivider()
-            Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(14.dp))
+                InstrumentDivider()
+                Spacer(Modifier.height(10.dp))
 
-            val footer = when {
-                !isConnected -> stringResource(R.string.packet_waiting_detail)
-                !packets.hasCounters -> stringResource(R.string.packet_unknown_detail)
-                else -> stringResource(
-                    R.string.packet_across,
-                    formatCount(packets.packetTotal)
+                val footer = when {
+                    !isConnected -> stringResource(R.string.packet_waiting_detail)
+                    !packets.hasCounters -> stringResource(R.string.packet_unknown_detail)
+                    else -> stringResource(
+                        R.string.packet_across,
+                        formatCount(packets.packetTotal)
+                    )
+                }
+                Text(
+                    text = footer,
+                    style = MonoLabel,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            Text(
-                text = footer,
-                style = MonoLabel,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
         }
     }
 }

@@ -40,6 +40,7 @@ data class DashboardUiState(
     val selectedTab: Int = 0,
     val custom4gBands: Set<Int> = setOf(1, 3, 8, 40),
     val custom5gBands: Set<Int> = setOf(1, 3, 28, 40, 78),
+    val collapsedCards: Set<String> = emptySet(),
     val historyRetention: HistoryRetention = HistoryRetention.TWENTY_FOUR_HOURS,
     val isRefreshing: Boolean = true,
     val appearanceConfig: AppearanceConfig = AppearanceConfig(),
@@ -70,6 +71,7 @@ class DashboardViewModel(
             selectedTab = initialUiPrefs.lastSelectedTab,
             custom4gBands = initialUiPrefs.custom4gBands,
             custom5gBands = initialUiPrefs.custom5gBands,
+            collapsedCards = initialUiPrefs.collapsedCards,
             historyRetention = repository.getHistoryRetention(),
             appearanceConfig = widgetPrefs.getAppearanceConfig(),
             widgetConfig = widgetPrefs.getWidgetConfig(),
@@ -94,7 +96,8 @@ class DashboardViewModel(
                 selected4gMetric = state.selected4gMetric,
                 lastSelectedTab = state.selectedTab,
                 custom4gBands = state.custom4gBands,
-                custom5gBands = state.custom5gBands
+                custom5gBands = state.custom5gBands,
+                collapsedCards = state.collapsedCards
             )
         )
     }
@@ -170,6 +173,15 @@ class DashboardViewModel(
 
     fun setCustom5gBands(bands: Set<Int>) {
         val nextState = _uiState.value.copy(custom5gBands = bands)
+        _uiState.value = nextState
+        persistCurrentUiPreferences(nextState)
+    }
+
+    fun toggleCardCollapsed(cardId: String) {
+        if (cardId !in MonitorCard.all) return
+        val current = _uiState.value.collapsedCards
+        val updated = if (cardId in current) current - cardId else current + cardId
+        val nextState = _uiState.value.copy(collapsedCards = updated)
         _uiState.value = nextState
         persistCurrentUiPreferences(nextState)
     }

@@ -31,7 +31,9 @@ fun RouterTrafficCard(
     history: List<OduSignalState>,
     chartTimeRange: ChartTimeRange,
     onOpenSettings: () -> Unit,
-    appearanceConfig: AppearanceConfig = AppearanceConfig()
+    appearanceConfig: AppearanceConfig = AppearanceConfig(),
+    isCollapsed: Boolean = false,
+    onToggleCollapsed: () -> Unit = {}
 ) {
     val night = LocalRetroSkin.current == RetroSkin.CHARCOAL
     val motion = LocalMotionScale.current
@@ -77,54 +79,59 @@ fun RouterTrafficCard(
                         selected = isConnected && signal.isRouterLoggedIn
                     )
                 }
+
+                Spacer(Modifier.width(8.dp))
+                InstrumentCollapseToggle(collapsed = isCollapsed, onToggle = onToggleCollapsed)
             }
 
-            Spacer(Modifier.height(16.dp))
-            InstrumentDivider()
-            Spacer(Modifier.height(14.dp))
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(IntrinsicSize.Min)
-            ) {
-                HeroReadout(
-                    label = stringResource(R.string.traffic_download),
-                    value = if (isConnected) formatSpeed(signal.downloadSpeedBps) else null,
-                    peak = if (isConnected) formatSpeed(signal.peakDownloadSpeedBps) else null,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    motionScale = motion,
-                    modifier = Modifier.weight(1f)
-                )
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .width(1.dp)
-                        .background(MaterialTheme.colorScheme.outlineVariant)
-                )
-
-                HeroReadout(
-                    label = stringResource(R.string.traffic_upload),
-                    value = if (isConnected) formatSpeed(signal.uploadSpeedBps) else null,
-                    peak = if (isConnected) formatSpeed(signal.peakUploadSpeedBps) else null,
-                    color = uploadColor,
-                    motionScale = motion,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(start = 16.dp)
-                )
-            }
-
-            if (appearanceConfig.showTrafficChart) {
+            if (!isCollapsed) {
                 Spacer(Modifier.height(16.dp))
                 InstrumentDivider()
-                Spacer(Modifier.height(12.dp))
-                ThroughputTrendChart(
-                    history = history,
-                    chartTimeRange = chartTimeRange,
-                    isConnected = isConnected
-                )
+                Spacer(Modifier.height(14.dp))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min)
+                ) {
+                    HeroReadout(
+                        label = stringResource(R.string.traffic_download),
+                        value = if (isConnected) formatSpeed(signal.downloadSpeedBps) else null,
+                        peak = if (isConnected) formatSpeed(signal.peakDownloadSpeedBps) else null,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        motionScale = motion,
+                        modifier = Modifier.weight(1f)
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .width(1.dp)
+                            .background(MaterialTheme.colorScheme.outlineVariant)
+                    )
+
+                    HeroReadout(
+                        label = stringResource(R.string.traffic_upload),
+                        value = if (isConnected) formatSpeed(signal.uploadSpeedBps) else null,
+                        peak = if (isConnected) formatSpeed(signal.peakUploadSpeedBps) else null,
+                        color = uploadColor,
+                        motionScale = motion,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = 16.dp)
+                    )
+                }
+
+                if (appearanceConfig.showTrafficChart) {
+                    Spacer(Modifier.height(16.dp))
+                    InstrumentDivider()
+                    Spacer(Modifier.height(12.dp))
+                    ThroughputTrendChart(
+                        history = history,
+                        chartTimeRange = chartTimeRange,
+                        isConnected = isConnected
+                    )
+                }
             }
         }
     }

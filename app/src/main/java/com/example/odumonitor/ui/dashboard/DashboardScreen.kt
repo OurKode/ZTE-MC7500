@@ -58,6 +58,7 @@ fun DashboardScreen(
     onSelect5gMetric: (String) -> Unit = {},
     onSelect4gMetric: (String) -> Unit = {},
     onSelectTab: (Int) -> Unit = {},
+    onToggleCardCollapsed: (String) -> Unit = {},
     onUpdateCustom4gBands: (Set<Int>) -> Unit = {},
     onUpdateCustom5gBands: (Set<Int>) -> Unit = {},
     onUpdateHistoryRetention: (HistoryRetention) -> Unit = {},
@@ -146,6 +147,7 @@ fun DashboardScreen(
                                 onChartTimeRangeSelected = onChartTimeRangeSelected,
                                 onSelect5gMetric = onSelect5gMetric,
                                 onSelect4gMetric = onSelect4gMetric,
+                                onToggleCard = onToggleCardCollapsed,
                                 onOpenSettings = openSettings
                             )
                         }
@@ -254,10 +256,12 @@ private fun MonitorContent(
     onChartTimeRangeSelected: (ChartTimeRange) -> Unit,
     onSelect5gMetric: (String) -> Unit,
     onSelect4gMetric: (String) -> Unit,
+    onToggleCard: (String) -> Unit,
     onOpenSettings: () -> Unit
 ) {
     val signal = uiState.signalState
     val packets = signal.packetIntegrity()
+    val collapsed = uiState.collapsedCards
     val stamp = remember(signal.lastUpdated) {
         SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(signal.lastUpdated))
     }
@@ -312,7 +316,9 @@ private fun MonitorContent(
                 onPollingIntervalSelected = onPollingIntervalSelected,
                 onChartTimeRangeSelected = onChartTimeRangeSelected,
                 onRefresh = onRefresh,
-                onOpenRouterSettings = onOpenSettings
+                onOpenRouterSettings = onOpenSettings,
+                isCollapsed = MonitorCard.CONNECTION in collapsed,
+                onToggleCollapsed = { onToggleCard(MonitorCard.CONNECTION) }
             )
 
             if (isConnected && packets.hasTrouble) {
@@ -334,14 +340,18 @@ private fun MonitorContent(
                             history = uiState.signalHistory,
                             chartTimeRange = uiState.chartTimeRange,
                             onOpenSettings = onOpenSettings,
-                            appearanceConfig = uiState.appearanceConfig
+                            appearanceConfig = uiState.appearanceConfig,
+                            isCollapsed = MonitorCard.TRAFFIC in collapsed,
+                            onToggleCollapsed = { onToggleCard(MonitorCard.TRAFFIC) }
                         )
                     }
                     Box(modifier = Modifier.weight(1f)) {
                         PacketIntegrityCard(
                             signal = signal,
                             isConnected = isConnected,
-                            isExpandedWidth = false
+                            isExpandedWidth = false,
+                            isCollapsed = MonitorCard.PACKETS in collapsed,
+                            onToggleCollapsed = { onToggleCard(MonitorCard.PACKETS) }
                         )
                     }
                 }
@@ -359,7 +369,9 @@ private fun MonitorContent(
                             uiState = uiState,
                             isConnected = isConnected,
                             selectedMetric = selected5gMetric,
-                            onSelectMetric = onSelect5gMetric
+                            onSelectMetric = onSelect5gMetric,
+                            isCollapsed = MonitorCard.NR in collapsed,
+                            onToggleCollapsed = { onToggleCard(MonitorCard.NR) }
                         )
                     }
                     Box(modifier = Modifier.weight(1f)) {
@@ -368,7 +380,9 @@ private fun MonitorContent(
                             uiState = uiState,
                             isConnected = isConnected,
                             selectedMetric = selected4gMetric,
-                            onSelectMetric = onSelect4gMetric
+                            onSelectMetric = onSelect4gMetric,
+                            isCollapsed = MonitorCard.LTE in collapsed,
+                            onToggleCollapsed = { onToggleCard(MonitorCard.LTE) }
                         )
                     }
                 }
@@ -385,18 +399,26 @@ private fun MonitorContent(
                             GatewayDetailsCard(
                                 signal = signal,
                                 isConnected = isConnected,
-                                isExpandedWidth = false
+                                isExpandedWidth = false,
+                                isCollapsed = MonitorCard.GATEWAY in collapsed,
+                                onToggleCollapsed = { onToggleCard(MonitorCard.GATEWAY) }
                             )
                         }
                         Box(modifier = Modifier.weight(0.7f)) {
-                            CarrierAggregationCard(signal = signal)
+                            CarrierAggregationCard(
+                                signal = signal,
+                                isCollapsed = MonitorCard.CA in collapsed,
+                                onToggleCollapsed = { onToggleCard(MonitorCard.CA) }
+                            )
                         }
                     }
                 } else {
                     GatewayDetailsCard(
                         signal = signal,
                         isConnected = isConnected,
-                        isExpandedWidth = true
+                        isExpandedWidth = true,
+                        isCollapsed = MonitorCard.GATEWAY in collapsed,
+                        onToggleCollapsed = { onToggleCard(MonitorCard.GATEWAY) }
                     )
                 }
             } else {
@@ -405,7 +427,9 @@ private fun MonitorContent(
                     history = uiState.signalHistory,
                     chartTimeRange = uiState.chartTimeRange,
                     onOpenSettings = onOpenSettings,
-                    appearanceConfig = uiState.appearanceConfig
+                    appearanceConfig = uiState.appearanceConfig,
+                    isCollapsed = MonitorCard.TRAFFIC in collapsed,
+                    onToggleCollapsed = { onToggleCard(MonitorCard.TRAFFIC) }
                 )
 
                 Spacer(Modifier.height(16.dp))
@@ -413,7 +437,9 @@ private fun MonitorContent(
                 PacketIntegrityCard(
                     signal = signal,
                     isConnected = isConnected,
-                    isExpandedWidth = false
+                    isExpandedWidth = false,
+                    isCollapsed = MonitorCard.PACKETS in collapsed,
+                    onToggleCollapsed = { onToggleCard(MonitorCard.PACKETS) }
                 )
 
                 Spacer(Modifier.height(16.dp))
@@ -423,7 +449,9 @@ private fun MonitorContent(
                     uiState = uiState,
                     isConnected = isConnected,
                     selectedMetric = selected5gMetric,
-                    onSelectMetric = onSelect5gMetric
+                    onSelectMetric = onSelect5gMetric,
+                    isCollapsed = MonitorCard.NR in collapsed,
+                    onToggleCollapsed = { onToggleCard(MonitorCard.NR) }
                 )
 
                 Spacer(Modifier.height(16.dp))
@@ -433,12 +461,18 @@ private fun MonitorContent(
                     uiState = uiState,
                     isConnected = isConnected,
                     selectedMetric = selected4gMetric,
-                    onSelectMetric = onSelect4gMetric
+                    onSelectMetric = onSelect4gMetric,
+                    isCollapsed = MonitorCard.LTE in collapsed,
+                    onToggleCollapsed = { onToggleCard(MonitorCard.LTE) }
                 )
 
                 if (uiState.appearanceConfig.showCarrierAggregationCard) {
                     Spacer(Modifier.height(16.dp))
-                    CarrierAggregationCard(signal = signal)
+                    CarrierAggregationCard(
+                        signal = signal,
+                        isCollapsed = MonitorCard.CA in collapsed,
+                        onToggleCollapsed = { onToggleCard(MonitorCard.CA) }
+                    )
                 }
 
                 Spacer(Modifier.height(16.dp))
@@ -446,7 +480,9 @@ private fun MonitorContent(
                 GatewayDetailsCard(
                     signal = signal,
                     isConnected = isConnected,
-                    isExpandedWidth = false
+                    isExpandedWidth = false,
+                    isCollapsed = MonitorCard.GATEWAY in collapsed,
+                    onToggleCollapsed = { onToggleCard(MonitorCard.GATEWAY) }
                 )
             }
 
@@ -461,7 +497,9 @@ private fun RadioTechCard(
     uiState: DashboardUiState,
     isConnected: Boolean,
     selectedMetric: ChartMetric,
-    onSelectMetric: (String) -> Unit
+    onSelectMetric: (String) -> Unit,
+    isCollapsed: Boolean,
+    onToggleCollapsed: () -> Unit
 ) {
     val state = uiState.signalState
     SignalTechCard(
@@ -481,7 +519,9 @@ private fun RadioTechCard(
         selectedMetric = selectedMetric,
         onMetricSelected = { onSelectMetric(it.name) },
         is5g = is5g,
-        appearanceConfig = uiState.appearanceConfig
+        appearanceConfig = uiState.appearanceConfig,
+        isCollapsed = isCollapsed,
+        onToggleCollapsed = onToggleCollapsed
     )
 }
 

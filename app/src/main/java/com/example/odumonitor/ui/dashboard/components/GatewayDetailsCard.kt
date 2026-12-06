@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -25,7 +26,9 @@ fun GatewayDetailsCard(
     signal: OduSignalState,
     isConnected: Boolean,
     isExpandedWidth: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isCollapsed: Boolean = false,
+    onToggleCollapsed: () -> Unit = {}
 ) {
     val metrics = listOf(
         GatewayMetric(
@@ -72,38 +75,51 @@ fun GatewayDetailsCard(
 
     InstrumentPlate(modifier = modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(18.dp)) {
-            Text(
-                text = stringResource(R.string.section_gateway),
-                style = EditorialTitle,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Spacer(Modifier.height(3.dp))
-            Text(
-                text = if (isConnected) {
-                    stringResource(R.string.gateway_subtitle)
-                } else {
-                    stringResource(R.string.gateway_subtitle_offline)
-                },
-                style = UnitLabel,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.section_gateway),
+                        style = EditorialTitle,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = if (isConnected) {
+                            stringResource(R.string.gateway_subtitle)
+                        } else {
+                            stringResource(R.string.gateway_subtitle_offline)
+                        },
+                        style = UnitLabel,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
 
-            Spacer(Modifier.height(16.dp))
-            InstrumentDivider()
-            Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.width(8.dp))
+                InstrumentCollapseToggle(collapsed = isCollapsed, onToggle = onToggleCollapsed)
+            }
 
-            val columns = if (isExpandedWidth) 4 else 2
-            Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                metrics.chunked(columns).forEach { rowMetrics ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        rowMetrics.forEach { metric ->
-                            GatewayMetricItem(metric = metric, modifier = Modifier.weight(1f))
-                        }
-                        repeat(columns - rowMetrics.size) {
-                            Spacer(Modifier.weight(1f))
+            if (!isCollapsed) {
+                Spacer(Modifier.height(16.dp))
+                InstrumentDivider()
+                Spacer(Modifier.height(16.dp))
+
+                val columns = if (isExpandedWidth) 4 else 2
+                Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                    metrics.chunked(columns).forEach { rowMetrics ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            rowMetrics.forEach { metric ->
+                                GatewayMetricItem(metric = metric, modifier = Modifier.weight(1f))
+                            }
+                            repeat(columns - rowMetrics.size) {
+                                Spacer(Modifier.weight(1f))
+                            }
                         }
                     }
                 }

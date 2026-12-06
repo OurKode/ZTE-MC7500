@@ -49,6 +49,7 @@ class MainActivity : ComponentActivity() {
                     onSelect5gMetric = { viewModel.setSelected5gMetric(it) },
                     onSelect4gMetric = { viewModel.setSelected4gMetric(it) },
                     onSelectTab = { viewModel.setSelectedTab(it) },
+                    onToggleCardCollapsed = { viewModel.toggleCardCollapsed(it) },
                     onUpdateCustom4gBands = { viewModel.setCustom4gBands(it) },
                     onUpdateCustom5gBands = { viewModel.setCustom5gBands(it) },
                     onUpdateHistoryRetention = { viewModel.updateHistoryRetention(it) },

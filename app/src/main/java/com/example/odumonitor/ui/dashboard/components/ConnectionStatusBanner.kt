@@ -36,7 +36,9 @@ fun ConnectionStatusBanner(
     onPollingIntervalSelected: (Long) -> Unit,
     onChartTimeRangeSelected: (ChartTimeRange) -> Unit,
     onRefresh: () -> Unit,
-    onOpenRouterSettings: () -> Unit
+    onOpenRouterSettings: () -> Unit,
+    isCollapsed: Boolean = false,
+    onToggleCollapsed: () -> Unit = {}
 ) {
     val isOk = signal.isConnected && signal.errorMessage == null
     val stamp = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(signal.lastUpdated))
@@ -183,77 +185,82 @@ fun ConnectionStatusBanner(
                         text = "${signal.connectionType}  ${signal.signalBar}/5",
                         selected = true
                     )
+
+                    Spacer(Modifier.width(8.dp))
+                    InstrumentCollapseToggle(collapsed = isCollapsed, onToggle = onToggleCollapsed)
                 }
 
-                Spacer(Modifier.height(14.dp))
-                InstrumentDivider()
-                Spacer(Modifier.height(10.dp))
+                if (!isCollapsed) {
+                    Spacer(Modifier.height(14.dp))
+                    InstrumentDivider()
+                    Spacer(Modifier.height(10.dp))
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .heightIn(min = 40.dp)
-                            .clip(MaterialTheme.shapes.small)
-                            .clickable { onPollingIntervalSelected(nextInterval) }
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                            .padding(horizontal = 10.dp),
-                        contentAlignment = Alignment.Center
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .heightIn(min = 40.dp)
+                                .clip(MaterialTheme.shapes.small)
+                                .clickable { onPollingIntervalSelected(nextInterval) }
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .padding(horizontal = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = stringResource(R.string.status_refresh, intervalLabel),
+                                style = MonoLabel,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+
+                        Spacer(Modifier.weight(1f))
+
                         Text(
-                            text = stringResource(R.string.status_refresh, intervalLabel),
-                            style = MonoLabel,
-                            color = MaterialTheme.colorScheme.onSurface
+                            text = stringResource(R.string.status_range),
+                            style = PlateLabel,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
 
-                    Spacer(Modifier.weight(1f))
+                    Spacer(Modifier.height(8.dp))
 
-                    Text(
-                        text = stringResource(R.string.status_range),
-                        style = PlateLabel,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                Spacer(Modifier.height(8.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    ChartTimeRange.entries.forEach { rangeOption ->
-                        val isSelected = chartTimeRange == rangeOption
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 40.dp)
-                                .clip(MaterialTheme.shapes.small)
-                                .clickable { onChartTimeRangeSelected(rangeOption) },
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Text(
-                                text = rangeOption.shortLabel.uppercase(),
-                                style = MonoLabel,
-                                color = if (isSelected) {
-                                    MaterialTheme.colorScheme.onSurface
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                }
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Box(
-                                Modifier
-                                    .width(14.dp)
-                                    .height(2.dp)
-                                    .background(
-                                        if (isSelected) MaterialTheme.colorScheme.onSurface
-                                        else Color.Transparent
-                                    )
-                            )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        ChartTimeRange.entries.forEach { rangeOption ->
+                            val isSelected = chartTimeRange == rangeOption
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 40.dp)
+                                    .clip(MaterialTheme.shapes.small)
+                                    .clickable { onChartTimeRangeSelected(rangeOption) },
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Text(
+                                    text = rangeOption.shortLabel.uppercase(),
+                                    style = MonoLabel,
+                                    color = if (isSelected) {
+                                        MaterialTheme.colorScheme.onSurface
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Box(
+                                    Modifier
+                                        .width(14.dp)
+                                        .height(2.dp)
+                                        .background(
+                                            if (isSelected) MaterialTheme.colorScheme.onSurface
+                                            else Color.Transparent
+                                        )
+                                )
+                            }
                         }
                     }
                 }
