@@ -44,17 +44,10 @@ local.properties
 Thumbs.db
 
 # Project documentation & raw HAR logs (except primary docs)
-192.168.254.1.md
-192.168.254.1(traffic).md
-ARCHITECTURE.md
-PRD.md
-RULES.md
-SCHEMA.md
 *.md
 !README.md
 !CHANGELOG.md
 !CONTRIBUTING.md
-!SECURITY.md
 !docs/*.md
 !docs/**/*.md
 !.github/**/*.md
