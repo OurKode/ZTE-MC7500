@@ -48,7 +48,7 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.example.odumonitor"
+        applicationId = "com.ourkode.odumonitor"
         minSdk = 26
         targetSdk = 34
         versionCode = autoVersionCode
@@ -108,7 +108,7 @@ android {
 
 tasks.register("printVersion") {
     doLast {
-        println("Aplikasi: com.example.odumonitor")
+        println("Aplikasi: com.ourkode.odumonitor")
         println("Version Name: $autoVersionName")
         println("Version Code: $autoVersionCode")
         println("Git Commit Hash: ${getGitShortCommitHash()}")

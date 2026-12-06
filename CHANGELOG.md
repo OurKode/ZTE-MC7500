@@ -13,6 +13,7 @@ All notable changes to **ZTE MC7500 ODU Monitor** are documented in this file.
 - **Clear history confirmation**: added a confirmation dialog before deleting local SQLite signal samples.
 
 ### Changed
+- **Application ID (`com.ourkode.odumonitor`)**: migrated package application ID from `com.example.odumonitor` for public distribution (users upgrading from `1.4.0` require a fresh install).
 - **Utilitarian minimalist editorial UI**: redesigned Dashboard, Radio, single-page Settings, adaptive launcher icon, and both 2x2 (`OduCompactWidget`) and 4x4 (`OduDetailedWidget`) Glance widgets with warm monochrome surfaces, `1dp` hairline borders, and pastel status badges.
 - **Notification toggle dependency**: alert sub-toggles in Settings now disable cleanly when the foreground monitoring service is turned off.
 

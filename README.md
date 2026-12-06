@@ -197,7 +197,7 @@ no write was executed against a live ODU during development.
 ```
 ZTE-MC7500/
 ├── .github/
-│   ├── workflows/        # GitHub Actions CI and Release pipelines
+│   ├── workflows/        # GitHub Actions CI pipeline
 │   └── ISSUE_TEMPLATE/   # Bug report and feature request templates
 ├── app/
 │   ├── src/main/java/com/example/odumonitor/
