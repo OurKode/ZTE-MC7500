@@ -1,6 +1,7 @@
 package com.example.odumonitor.ui.theme
 
 import android.app.Activity
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -112,11 +113,16 @@ val LocalMotionScale = staticCompositionLocalOf { 1f }
 @Composable
 fun OduMonitorTheme(
     appearanceConfig: AppearanceConfig = AppearanceConfig(),
-    darkTheme: Boolean = appearanceConfig.skin == RetroSkin.CHARCOAL,
+    darkTheme: Boolean = when (appearanceConfig.skin) {
+        RetroSkin.SYSTEM -> isSystemInDarkTheme()
+        RetroSkin.CHARCOAL -> true
+        RetroSkin.CREAM -> false
+    },
     content: @Composable () -> Unit
 ) {
     val motionScale = rememberMotionScale()
     val colorScheme = if (darkTheme) CharcoalScheme else CreamScheme
+    val effectiveSkin = if (darkTheme) RetroSkin.CHARCOAL else RetroSkin.CREAM
     val view = LocalView.current
 
     if (!view.isInEditMode) {
@@ -134,7 +140,7 @@ fun OduMonitorTheme(
     }
 
     CompositionLocalProvider(
-        LocalRetroSkin provides appearanceConfig.skin,
+        LocalRetroSkin provides effectiveSkin,
         LocalMotionScale provides motionScale
     ) {
         MaterialTheme(

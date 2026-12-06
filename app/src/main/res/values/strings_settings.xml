@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Header -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_subtitle">Router access, appearance, widgets, and alerts</string>
+
     <!-- Sub-tabs -->
     <string name="settings_tab_router">Router</string>
     <string name="settings_tab_display">Display</string>
@@ -14,6 +18,7 @@
     <string name="settings_username">Username</string>
     <string name="settings_password">Web GUI password</string>
     <string name="settings_show_password">Show password</string>
+    <string name="settings_hide_password">Hide password</string>
     <string name="settings_authenticating">Authenticating\u2026</string>
     <string name="settings_save_and_test_login">Save and test login</string>
 
@@ -21,6 +26,8 @@
     <string name="settings_appearance_title">Appearance</string>
     <string name="settings_appearance_desc">Palette and chart elements</string>
     <string name="settings_skin_label">Palette</string>
+    <string name="settings_skin_system">System</string>
+    <string name="settings_skin_system_hint">Follows your device light and dark theme</string>
     <string name="settings_skin_cream">Bone</string>
     <string name="settings_skin_charcoal">Charcoal</string>
     <string name="settings_chart_elements_title">Chart elements</string>
@@ -63,6 +70,10 @@
     <string name="settings_retention_year">1 year</string>
     <string name="settings_retention_manual">Manual</string>
     <string name="settings_clear_history">Clear all chart history</string>
+    <string name="settings_clear_history_confirm_title">Clear chart history?</string>
+    <string name="settings_clear_history_confirm_body">All stored signal samples in the local SQLite database will be permanently deleted.</string>
+    <string name="settings_clear_history_confirm_action">Clear history</string>
+    <string name="settings_cancel">Cancel</string>
 
     <!-- Footer -->
     <string name="settings_footer_version">ZTE ODU Monitor v%1$s (build %2$s)</string>

@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -39,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -288,6 +290,7 @@ fun InstrumentToggle(
     Box(
         modifier = modifier
             .size(trackW, trackH)
+            .alpha(if (enabled) 1f else 0.45f)
             .clip(shape)
             .background(trackColor, shape)
             .border(1.dp, MaterialTheme.colorScheme.outline, shape)
@@ -470,6 +473,8 @@ fun InstrumentTextField(
     modifier: Modifier = Modifier,
     placeholder: String? = null,
     keyboardType: KeyboardType = KeyboardType.Text,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    trailingContent: (@Composable () -> Unit)? = null,
     enabled: Boolean = true,
     isError: Boolean = false,
     supportingText: String? = null,
@@ -494,6 +499,7 @@ fun InstrumentTextField(
             onValueChange = onValueChange,
             enabled = enabled,
             singleLine = true,
+            visualTransformation = visualTransformation,
             textStyle = MaterialTheme.typography.bodyMedium.copy(
                 color = MaterialTheme.colorScheme.onSurface,
                 fontFeatureSettings = "tnum"
@@ -506,17 +512,31 @@ fun InstrumentTextField(
                 .clip(shape)
                 .background(MaterialTheme.colorScheme.surface, shape)
                 .border(1.dp, borderColor, shape)
-                .padding(horizontal = 12.dp, vertical = 13.dp),
+                .padding(
+                    start = 12.dp,
+                    end = if (trailingContent != null) 4.dp else 12.dp,
+                    top = if (trailingContent != null) 0.dp else 13.dp,
+                    bottom = if (trailingContent != null) 0.dp else 13.dp
+                ),
             decorationBox = { innerTextField ->
-                Box {
-                    if (value.isEmpty() && placeholder != null) {
-                        Text(
-                            text = placeholder,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                        )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(modifier = Modifier.weight(1f)) {
+                        if (value.isEmpty() && placeholder != null) {
+                            Text(
+                                text = placeholder,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                            )
+                        }
+                        innerTextField()
                     }
-                    innerTextField()
+                    if (trailingContent != null) {
+                        Spacer(Modifier.width(8.dp))
+                        trailingContent()
+                    }
                 }
             }
         )

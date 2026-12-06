@@ -4,12 +4,13 @@ import android.content.Context
 import android.content.SharedPreferences
 
 enum class RetroSkin(val label: String) {
+    SYSTEM("System"),
     CREAM("Cream"),
     CHARCOAL("Charcoal")
 }
 
 data class AppearanceConfig(
-    val skin: RetroSkin = RetroSkin.CREAM,
+    val skin: RetroSkin = RetroSkin.SYSTEM,
     val showTrafficChart: Boolean = true,
     val show5gChart: Boolean = true,
     val show4gChart: Boolean = true,
@@ -100,13 +101,13 @@ class WidgetPreferences(context: Context) {
     }
 
     fun getAppearanceConfig(): AppearanceConfig {
-        // Legacy key: earlier builds stored SYSTEM/DARK/LIGHT. The two-skin model
-        // keeps a deliberate DARK choice as Charcoal and drops the rest, so nobody
-        // is silently flipped out of the skin they picked.
-        val legacy = prefs.getString(KEY_THEME_MODE, null)
-        val migrated = if (legacy == "DARK") RetroSkin.CHARCOAL else RetroSkin.CREAM
-        val skinRaw = prefs.getString(KEY_RETRO_SKIN, migrated.name) ?: migrated.name
-        val skin = runCatching { RetroSkin.valueOf(skinRaw) }.getOrDefault(migrated)
+        val skinRaw = prefs.getString(KEY_RETRO_SKIN, null)
+        val explicitSkin = skinRaw?.let { runCatching { RetroSkin.valueOf(it) }.getOrNull() }
+        val skin = explicitSkin ?: when (prefs.getString(KEY_THEME_MODE, null)) {
+            "DARK" -> RetroSkin.CHARCOAL
+            "LIGHT" -> RetroSkin.CREAM
+            else -> RetroSkin.SYSTEM
+        }
 
         return AppearanceConfig(
             skin = skin,

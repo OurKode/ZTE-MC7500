@@ -1,18 +1,44 @@
 package com.example.odumonitor.ui.settings
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -27,19 +53,24 @@ import com.example.odumonitor.data.local.NotificationConfig
 import com.example.odumonitor.data.local.RetroSkin
 import com.example.odumonitor.data.local.RouterCredentials
 import com.example.odumonitor.data.local.WidgetConfig
-import com.example.odumonitor.ui.theme.InstrumentTabStrip
+import com.example.odumonitor.ui.theme.EditorialDisplay
+import com.example.odumonitor.ui.theme.EditorialTitle
+import com.example.odumonitor.ui.theme.InstrumentButton
+import com.example.odumonitor.ui.theme.InstrumentChip
+import com.example.odumonitor.ui.theme.InstrumentDivider
+import com.example.odumonitor.ui.theme.InstrumentPlate
+import com.example.odumonitor.ui.theme.InstrumentTextField
 import com.example.odumonitor.ui.theme.InstrumentToggle
 import com.example.odumonitor.ui.theme.LocalRetroSkin
-import com.example.odumonitor.ui.theme.PlateLabel
-import com.example.odumonitor.ui.theme.SignalExcellent
-import com.example.odumonitor.ui.theme.SignalExcellentLight
+import com.example.odumonitor.ui.theme.MonoLabel
+import com.example.odumonitor.ui.theme.PlateLabelText
+import com.example.odumonitor.ui.theme.signalColor
+import com.example.odumonitor.ui.theme.signalContainer
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
-    selectedSubTab: Int,
     horizontalPad: Dp,
-    onSubTabSelected: (Int) -> Unit,
     config: WidgetConfig,
     appearanceConfig: AppearanceConfig = AppearanceConfig(),
     routerCreds: RouterCredentials,
@@ -57,47 +88,85 @@ fun SettingsScreen(
     onClearHistory: () -> Unit = {}
 ) {
     val isDark = LocalRetroSkin.current == RetroSkin.CHARCOAL
-    val okColor = if (isDark) SignalExcellent else SignalExcellentLight
 
     var hostInput by remember(routerCreds) { mutableStateOf(routerCreds.host) }
     var usernameInput by remember(routerCreds) { mutableStateOf(routerCreds.username) }
     var passwordInput by remember(routerCreds) { mutableStateOf(routerCreds.password) }
     var isLoginEnabled by remember(routerCreds) { mutableStateOf(routerCreds.isLoginEnabled) }
     var showPassword by remember { mutableStateOf(false) }
+    var confirmClearHistory by remember { mutableStateOf(false) }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = horizontalPad, vertical = 12.dp)
-    ) {
-        val tabTitles = listOf(
-            stringResource(R.string.settings_tab_router),
-            stringResource(R.string.settings_tab_display),
-            stringResource(R.string.settings_tab_widget),
-            stringResource(R.string.settings_tab_notifications)
-        )
-        InstrumentTabStrip(
-            items = tabTitles,
-            selectedIndex = selectedSubTab,
-            onSelected = onSubTabSelected
-        )
-
-        Spacer(modifier = Modifier.height(14.dp))
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+    if (confirmClearHistory) {
+        AlertDialog(
+            onDismissRequest = { confirmClearHistory = false },
             shape = MaterialTheme.shapes.medium,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = {
+                Text(
+                    text = stringResource(R.string.settings_clear_history_confirm_title),
+                    style = EditorialTitle,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            },
+            text = {
+                Text(
+                    text = stringResource(R.string.settings_clear_history_confirm_body),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                InstrumentButton(
+                    text = stringResource(R.string.settings_clear_history_confirm_action),
+                    onClick = {
+                        confirmClearHistory = false
+                        onClearHistory()
+                    }
+                )
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClearHistory = false }) {
+                    Text(stringResource(R.string.settings_cancel))
+                }
+            }
+        )
+    }
+
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 860.dp)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = horizontalPad, vertical = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                when (selectedSubTab) {
-                    0 -> {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    text = stringResource(R.string.settings_title),
+                    style = EditorialDisplay,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = stringResource(R.string.settings_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            // 1. Router access
+            InstrumentPlate(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             text = stringResource(R.string.settings_router_credentials_title),
-                            style = MaterialTheme.typography.headlineMedium,
+                            style = EditorialTitle,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
@@ -105,140 +174,110 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
 
-                        Spacer(modifier = Modifier.height(14.dp))
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = stringResource(R.string.settings_auto_login),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium
-                            )
-                            InstrumentToggle(
-                                checked = isLoginEnabled,
-                                onCheckedChange = {
-                                    isLoginEnabled = it
-                                    onRouterCredentialsChanged(
-                                        routerCreds.copy(
-                                            host = hostInput,
-                                            username = usernameInput,
-                                            password = passwordInput,
-                                            isLoginEnabled = it
-                                        )
-                                    )
-                                }
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        OutlinedTextField(
-                            value = hostInput,
-                            onValueChange = { hostInput = it },
-                            label = { Text(stringResource(R.string.settings_router_host)) },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true
-                        )
-
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        OutlinedTextField(
-                            value = usernameInput,
-                            onValueChange = { usernameInput = it },
-                            label = { Text(stringResource(R.string.settings_username)) },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true
-                        )
-
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        OutlinedTextField(
-                            value = passwordInput,
-                            onValueChange = { passwordInput = it },
-                            label = { Text(stringResource(R.string.settings_password)) },
-                            visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                            trailingIcon = {
-                                IconButton(
-                                    onClick = { showPassword = !showPassword },
-                                    modifier = Modifier.size(48.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = if (showPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                        contentDescription = stringResource(R.string.settings_show_password)
-                                    )
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true
-                        )
-
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        Button(
-                            onClick = {
-                                val newCreds = RouterCredentials(
+                    SettingsToggleRow(
+                        label = stringResource(R.string.settings_auto_login),
+                        checked = isLoginEnabled,
+                        onCheckedChange = {
+                            isLoginEnabled = it
+                            onRouterCredentialsChanged(
+                                routerCreds.copy(
                                     host = hostInput,
                                     username = usernameInput,
                                     password = passwordInput,
-                                    isLoginEnabled = isLoginEnabled
+                                    isLoginEnabled = it
                                 )
-                                onRouterCredentialsChanged(newCreds)
-                                onTestLogin(newCreds)
-                            },
-                            enabled = !isTestingLogin,
+                            )
+                        }
+                    )
+
+                    InstrumentDivider()
+
+                    InstrumentTextField(
+                        value = hostInput,
+                        onValueChange = { hostInput = it },
+                        label = stringResource(R.string.settings_router_host).uppercase()
+                    )
+
+                    InstrumentTextField(
+                        value = usernameInput,
+                        onValueChange = { usernameInput = it },
+                        label = stringResource(R.string.settings_username).uppercase()
+                    )
+
+                    InstrumentTextField(
+                        value = passwordInput,
+                        onValueChange = { passwordInput = it },
+                        label = stringResource(R.string.settings_password).uppercase(),
+                        visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingContent = {
+                            IconButton(
+                                onClick = { showPassword = !showPassword },
+                                modifier = Modifier.size(44.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (showPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                    contentDescription = stringResource(
+                                        if (showPassword) R.string.settings_hide_password else R.string.settings_show_password
+                                    ),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    )
+
+                    InstrumentButton(
+                        text = stringResource(
+                            if (isTestingLogin) R.string.settings_authenticating else R.string.settings_save_and_test_login
+                        ),
+                        enabled = !isTestingLogin,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            val newCreds = RouterCredentials(
+                                host = hostInput,
+                                username = usernameInput,
+                                password = passwordInput,
+                                isLoginEnabled = isLoginEnabled
+                            )
+                            onRouterCredentialsChanged(newCreds)
+                            onTestLogin(newCreds)
+                        }
+                    )
+
+                    if (loginStatusMessage != null) {
+                        val level = if (loginStatusSuccess == true) 0 else 2
+                        val bannerShape = RoundedCornerShape(8.dp)
+                        val bannerFg = signalColor(level, isDark)
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 48.dp),
-                            shape = MaterialTheme.shapes.small
+                                .clip(bannerShape)
+                                .background(signalContainer(level, isDark), bannerShape)
+                                .border(1.dp, bannerFg.copy(alpha = 0.25f), bannerShape)
+                                .padding(12.dp)
                         ) {
-                            if (isTestingLogin) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    strokeWidth = 2.dp
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = stringResource(R.string.settings_authenticating),
-                                    fontWeight = FontWeight.Bold
-                                )
-                            } else {
-                                Text(
-                                    text = stringResource(R.string.settings_save_and_test_login),
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-
-                        if (loginStatusMessage != null) {
-                            Spacer(modifier = Modifier.height(12.dp))
-                            val isSuccess = loginStatusSuccess == true
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = MaterialTheme.shapes.small,
-                                color = if (isSuccess) okColor.copy(alpha = 0.14f) else MaterialTheme.colorScheme.errorContainer
-                            ) {
-                                Text(
-                                    text = loginStatusMessage,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (isSuccess) okColor else MaterialTheme.colorScheme.onErrorContainer,
-                                    fontWeight = FontWeight.Medium,
-                                    modifier = Modifier.padding(12.dp)
-                                )
-                            }
+                            Text(
+                                text = loginStatusMessage,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = bannerFg,
+                                fontWeight = FontWeight.Medium
+                            )
                         }
                     }
+                }
+            }
 
-                    1 -> {
-                        // SUBTAB 1: APPEARANCE / RETRO SKIN
+            // 2. Appearance & theme
+            InstrumentPlate(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             text = stringResource(R.string.settings_appearance_title),
-                            style = MaterialTheme.typography.headlineMedium,
+                            style = EditorialTitle,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
@@ -246,83 +285,83 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
 
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        // 1. Skin
-                        Text(
-                            text = stringResource(R.string.settings_skin_label).uppercase(),
-                            style = PlateLabel,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        InstrumentTabStrip(
-                            items = listOf(
-                                stringResource(R.string.settings_skin_cream),
-                                stringResource(R.string.settings_skin_charcoal)
-                            ),
-                            selectedIndex = RetroSkin.entries.indexOf(appearanceConfig.skin),
-                            onSelected = { index ->
-                                onAppearanceConfigChanged(
-                                    appearanceConfig.copy(skin = RetroSkin.entries[index])
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PlateLabelText(stringResource(R.string.settings_skin_label).uppercase())
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            val skins = listOf(
+                                RetroSkin.SYSTEM to stringResource(R.string.settings_skin_system),
+                                RetroSkin.CREAM to stringResource(R.string.settings_skin_cream),
+                                RetroSkin.CHARCOAL to stringResource(R.string.settings_skin_charcoal)
+                            )
+                            skins.forEach { (skin, label) ->
+                                InstrumentChip(
+                                    selected = appearanceConfig.skin == skin,
+                                    onClick = { onAppearanceConfigChanged(appearanceConfig.copy(skin = skin)) },
+                                    label = label,
+                                    modifier = Modifier.weight(1f)
                                 )
                             }
-                        )
+                        }
+                        if (appearanceConfig.skin == RetroSkin.SYSTEM) {
+                            Text(
+                                text = stringResource(R.string.settings_skin_system_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
 
-                        Spacer(modifier = Modifier.height(16.dp))
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-                        Spacer(modifier = Modifier.height(14.dp))
+                    InstrumentDivider()
 
-                        // 2. Chart element visibility
-                        Text(
-                            text = stringResource(R.string.settings_chart_elements_title).uppercase(),
-                            style = PlateLabel,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        WidgetToggleItem(
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        PlateLabelText(stringResource(R.string.settings_chart_elements_title).uppercase())
+                        Spacer(Modifier.height(2.dp))
+                        SettingsToggleRow(
                             label = stringResource(R.string.settings_chart_traffic),
                             checked = appearanceConfig.showTrafficChart,
                             onCheckedChange = { onAppearanceConfigChanged(appearanceConfig.copy(showTrafficChart = it)) }
                         )
-
-                        WidgetToggleItem(
+                        SettingsToggleRow(
                             label = stringResource(R.string.settings_chart_5g),
                             checked = appearanceConfig.show5gChart,
                             onCheckedChange = { onAppearanceConfigChanged(appearanceConfig.copy(show5gChart = it)) }
                         )
-
-                        WidgetToggleItem(
+                        SettingsToggleRow(
                             label = stringResource(R.string.settings_chart_4g),
                             checked = appearanceConfig.show4gChart,
                             onCheckedChange = { onAppearanceConfigChanged(appearanceConfig.copy(show4gChart = it)) }
                         )
+                    }
 
-                        Spacer(modifier = Modifier.height(16.dp))
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-                        Spacer(modifier = Modifier.height(14.dp))
+                    InstrumentDivider()
 
-                        // 4. Additional modules
-                        Text(
-                            text = stringResource(R.string.settings_modules_title).uppercase(),
-                            style = PlateLabel,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        WidgetToggleItem(
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        PlateLabelText(stringResource(R.string.settings_modules_title).uppercase())
+                        Spacer(Modifier.height(2.dp))
+                        SettingsToggleRow(
                             label = stringResource(R.string.settings_ca_card),
                             checked = appearanceConfig.showCarrierAggregationCard,
                             onCheckedChange = { onAppearanceConfigChanged(appearanceConfig.copy(showCarrierAggregationCard = it)) }
                         )
                     }
+                }
+            }
 
-                    2 -> {
+            // 3. Home screen widget
+            InstrumentPlate(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             text = stringResource(R.string.settings_widget_title),
-                            style = MaterialTheme.typography.headlineMedium,
+                            style = EditorialTitle,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
@@ -330,56 +369,50 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
 
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        WidgetToggleItem(
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        SettingsToggleRow(
                             label = stringResource(R.string.settings_widget_show_5g),
                             checked = config.show5g,
                             onCheckedChange = { onConfigChanged(config.copy(show5g = it)) }
                         )
-                        WidgetToggleItem(
+                        SettingsToggleRow(
                             label = stringResource(R.string.settings_widget_show_4g),
                             checked = config.show4g,
                             onCheckedChange = { onConfigChanged(config.copy(show4g = it)) }
                         )
-                        WidgetToggleItem(
+                        SettingsToggleRow(
                             label = stringResource(R.string.settings_widget_show_provider),
                             checked = config.showProviderStatus,
                             onCheckedChange = { onConfigChanged(config.copy(showProviderStatus = it)) }
                         )
-                        WidgetToggleItem(
+                        SettingsToggleRow(
                             label = stringResource(R.string.settings_widget_show_pci),
                             checked = config.showPciTower,
                             onCheckedChange = { onConfigChanged(config.copy(showPciTower = it)) }
                         )
-                        WidgetToggleItem(
+                        SettingsToggleRow(
                             label = stringResource(R.string.settings_widget_show_band),
                             checked = config.showBandInfo,
                             onCheckedChange = { onConfigChanged(config.copy(showBandInfo = it)) }
                         )
-                        WidgetToggleItem(
+                        SettingsToggleRow(
                             label = stringResource(R.string.settings_widget_show_sinr),
                             checked = config.showSinrRsrq,
                             onCheckedChange = { onConfigChanged(config.copy(showSinrRsrq = it)) }
                         )
-                        WidgetToggleItem(
+                        SettingsToggleRow(
                             label = stringResource(R.string.settings_widget_show_timestamp),
                             checked = config.showTimestamp,
                             onCheckedChange = { onConfigChanged(config.copy(showTimestamp = it)) }
                         )
+                    }
 
-                        Spacer(modifier = Modifier.height(16.dp))
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-                        Spacer(modifier = Modifier.height(14.dp))
+                    InstrumentDivider()
 
-                        Text(
-                            text = stringResource(R.string.settings_sync_interval_title).uppercase(),
-                            style = PlateLabel,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PlateLabelText(stringResource(R.string.settings_sync_interval_title).uppercase())
                         val intervals = listOf(
                             15 to stringResource(R.string.settings_interval_15),
                             30 to stringResource(R.string.settings_interval_30),
@@ -388,33 +421,32 @@ fun SettingsScreen(
                             360 to stringResource(R.string.settings_interval_360),
                             -1 to stringResource(R.string.settings_interval_manual)
                         )
-
-                        intervals.forEach { (min, label) ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 48.dp)
-                                    .clickable { onConfigChanged(config.copy(updateIntervalMinutes = min)) }
-                                    .padding(vertical = 2.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
-                                RadioButton(
-                                    selected = config.updateIntervalMinutes == min,
-                                    onClick = { onConfigChanged(config.copy(updateIntervalMinutes = min)) }
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            intervals.forEach { (minutes, label) ->
+                                InstrumentChip(
+                                    selected = config.updateIntervalMinutes == minutes,
+                                    onClick = { onConfigChanged(config.copy(updateIntervalMinutes = minutes)) },
+                                    label = label
                                 )
                             }
                         }
                     }
+                }
+            }
 
-                    3 -> {
+            // 4. Notifications & chart history
+            InstrumentPlate(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             text = stringResource(R.string.settings_notifications_title),
-                            style = MaterialTheme.typography.headlineMedium,
+                            style = EditorialTitle,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
@@ -422,119 +454,115 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
 
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        WidgetToggleItem(
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        SettingsToggleRow(
                             label = stringResource(R.string.settings_notif_service),
                             checked = notifConfig.isServiceEnabled,
                             onCheckedChange = { onNotificationConfigChanged(notifConfig.copy(isServiceEnabled = it)) }
                         )
-                        WidgetToggleItem(
+                        SettingsToggleRow(
                             label = stringResource(R.string.settings_notif_band),
                             checked = notifConfig.notifyBandChange,
+                            enabled = notifConfig.isServiceEnabled,
                             onCheckedChange = { onNotificationConfigChanged(notifConfig.copy(notifyBandChange = it)) }
                         )
-                        WidgetToggleItem(
+                        SettingsToggleRow(
                             label = stringResource(R.string.settings_notif_wan_ip),
                             checked = notifConfig.notifyWanIpChange,
+                            enabled = notifConfig.isServiceEnabled,
                             onCheckedChange = { onNotificationConfigChanged(notifConfig.copy(notifyWanIpChange = it)) }
                         )
-                        WidgetToggleItem(
+                        SettingsToggleRow(
                             label = stringResource(R.string.settings_notif_offline),
                             checked = notifConfig.notifyOduOffline,
+                            enabled = notifConfig.isServiceEnabled,
                             onCheckedChange = { onNotificationConfigChanged(notifConfig.copy(notifyOduOffline = it)) }
                         )
+                    }
 
-                        Spacer(modifier = Modifier.height(16.dp))
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-                        Spacer(modifier = Modifier.height(14.dp))
+                    InstrumentDivider()
 
-                        Text(
-                            text = stringResource(R.string.settings_retention_title).uppercase(),
-                            style = PlateLabel,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PlateLabelText(stringResource(R.string.settings_retention_title).uppercase())
                         Text(
                             text = stringResource(R.string.settings_retention_desc),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        HistoryRetention.entries.forEach { retentionOption ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 48.dp)
-                                    .clickable { onHistoryRetentionChanged(retentionOption) }
-                                    .padding(vertical = 2.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = when (retentionOption) {
-                                        HistoryRetention.TWENTY_FOUR_HOURS -> stringResource(R.string.settings_retention_24h)
-                                        HistoryRetention.ONE_WEEK -> stringResource(R.string.settings_retention_week)
-                                        HistoryRetention.ONE_MONTH -> stringResource(R.string.settings_retention_month)
-                                        HistoryRetention.ONE_YEAR -> stringResource(R.string.settings_retention_year)
-                                        HistoryRetention.MANUAL -> stringResource(R.string.settings_retention_manual)
-                                    },
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
-                                RadioButton(
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            HistoryRetention.entries.forEach { retentionOption ->
+                                val label = when (retentionOption) {
+                                    HistoryRetention.TWENTY_FOUR_HOURS -> stringResource(R.string.settings_retention_24h)
+                                    HistoryRetention.ONE_WEEK -> stringResource(R.string.settings_retention_week)
+                                    HistoryRetention.ONE_MONTH -> stringResource(R.string.settings_retention_month)
+                                    HistoryRetention.ONE_YEAR -> stringResource(R.string.settings_retention_year)
+                                    HistoryRetention.MANUAL -> stringResource(R.string.settings_retention_manual)
+                                }
+                                InstrumentChip(
                                     selected = historyRetention == retentionOption,
-                                    onClick = { onHistoryRetentionChanged(retentionOption) }
+                                    onClick = { onHistoryRetentionChanged(retentionOption) },
+                                    label = label
                                 )
                             }
                         }
+                    }
 
-                        Spacer(modifier = Modifier.height(10.dp))
+                    InstrumentDivider()
 
-                        OutlinedButton(
-                            onClick = onClearHistory,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp),
-                            shape = MaterialTheme.shapes.small,
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = MaterialTheme.colorScheme.error
-                            )
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.DeleteOutline,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = stringResource(R.string.settings_clear_history),
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
+                    val dangerFg = signalColor(2, isDark)
+                    val dangerBg = signalContainer(2, isDark)
+                    val dangerShape = RoundedCornerShape(8.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(dangerShape)
+                            .background(dangerBg, dangerShape)
+                            .border(1.dp, dangerFg.copy(alpha = 0.45f), dangerShape)
+                            .clickable { confirmClearHistory = true }
+                            .padding(horizontal = 14.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.DeleteOutline,
+                            contentDescription = null,
+                            tint = dangerFg,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.settings_clear_history),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = dangerFg
+                        )
                     }
                 }
             }
-        }
 
-        Spacer(modifier = Modifier.height(20.dp))
-        Text(
-            text = stringResource(
-                R.string.settings_footer_version,
-                BuildConfig.VERSION_NAME,
-                BuildConfig.VERSION_CODE
-            ),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.align(Alignment.CenterHorizontally)
-        )
-        Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                text = stringResource(
+                    R.string.settings_footer_version,
+                    BuildConfig.VERSION_NAME,
+                    BuildConfig.VERSION_CODE
+                ),
+                style = MonoLabel,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .padding(top = 4.dp, bottom = 12.dp)
+            )
+        }
     }
 }
 
 @Composable
-fun WidgetToggleItem(
+private fun SettingsToggleRow(
     label: String,
     checked: Boolean,
     enabled: Boolean = true,
@@ -552,10 +580,14 @@ fun WidgetToggleItem(
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
-            color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
+            color = if (enabled) {
+                MaterialTheme.colorScheme.onSurface
+            } else {
+                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
+            },
             modifier = Modifier.weight(1f)
         )
-        Spacer(modifier = Modifier.width(8.dp))
+        Spacer(Modifier.width(12.dp))
         InstrumentToggle(
             checked = checked,
             enabled = enabled,

@@ -85,7 +85,6 @@ fun DashboardScreen(
     onClearRadioMessage: () -> Unit = {}
 ) {
     val activeNavTab = DashboardNavTab.entries.getOrElse(uiState.selectedTab) { DashboardNavTab.MONITOR }
-    var settingsSubTab by rememberSaveable { mutableIntStateOf(0) }
     val selected5gMetric = ChartMetric.entries.firstOrNull { it.name == uiState.selected5gMetric } ?: ChartMetric.SINR
     val selected4gMetric = ChartMetric.entries.firstOrNull { it.name == uiState.selected4gMetric } ?: ChartMetric.SINR
 
@@ -96,7 +95,6 @@ fun DashboardScreen(
     val settingsLabel = stringResource(R.string.nav_settings)
 
     val openSettings: () -> Unit = {
-        settingsSubTab = 0
         onSelectTab(DashboardNavTab.SETTINGS.ordinal)
     }
 
@@ -184,9 +182,7 @@ fun DashboardScreen(
 
                         DashboardNavTab.SETTINGS -> {
                             SettingsScreen(
-                                selectedSubTab = settingsSubTab,
                                 horizontalPad = horizontalPad,
-                                onSubTabSelected = { settingsSubTab = it },
                                 config = uiState.widgetConfig,
                                 appearanceConfig = uiState.appearanceConfig,
                                 routerCreds = uiState.routerCredentials,
