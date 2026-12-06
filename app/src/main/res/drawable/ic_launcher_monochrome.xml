@@ -4,17 +4,17 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Themed icon: bars and baseline only, so the system tint reads cleanly. -->
+    <!-- Themed icon: signal bars and baseline matching foreground geometry. -->
     <path
-        android:fillColor="#000000"
-        android:pathData="M38,58h9v14h-9z" />
+        android:fillColor="#111111"
+        android:pathData="M40,55h4a1.5,1.5 0 0,1 1.5,1.5v9a1.5,1.5 0 0,1 -1.5,1.5h-4a1.5,1.5 0 0,1 -1.5,-1.5v-9a1.5,1.5 0 0,1 1.5,-1.5z" />
     <path
-        android:fillColor="#000000"
-        android:pathData="M51,47h9v25h-9z" />
+        android:fillColor="#111111"
+        android:pathData="M52,46.5h4a1.5,1.5 0 0,1 1.5,1.5v17.5a1.5,1.5 0 0,1 -1.5,1.5h-4a1.5,1.5 0 0,1 -1.5,-1.5v-17.5a1.5,1.5 0 0,1 1.5,-1.5z" />
     <path
-        android:fillColor="#000000"
-        android:pathData="M64,36h9v36h-9z" />
+        android:fillColor="#111111"
+        android:pathData="M64,38h4a1.5,1.5 0 0,1 1.5,1.5v26a1.5,1.5 0 0,1 -1.5,1.5h-4a1.5,1.5 0 0,1 -1.5,-1.5v-26a1.5,1.5 0 0,1 1.5,-1.5z" />
     <path
-        android:fillColor="#000000"
-        android:pathData="M36,74h36v1.4h-36z" />
+        android:fillColor="#111111"
+        android:pathData="M36,69.5h36v1.2h-36z" />
 </vector>

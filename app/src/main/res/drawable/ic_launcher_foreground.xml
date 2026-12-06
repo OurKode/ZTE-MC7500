@@ -4,24 +4,31 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Stamped charcoal plate on a cream body. -->
+    <!-- Paper card tile with structural hairline border. -->
     <path
-        android:fillColor="#1E1B16"
-        android:pathData="M32,26h44a6,6 0 0,1 6,6v44a6,6 0 0,1 -6,6h-44a6,6 0 0,1 -6,-6v-44a6,6 0 0,1 6,-6z" />
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#E6E4DE"
+        android:strokeWidth="1.2"
+        android:pathData="M37,27h34a10,10 0 0,1 10,10v34a10,10 0 0,1 -10,10h-34a10,10 0 0,1 -10,-10v-34a10,10 0 0,1 10,-10z" />
 
-    <!-- Three-bar signal ladder, the app's core datum. -->
+    <!-- Muted pastel container framing the peak signal bar. -->
     <path
-        android:fillColor="#EDE6DA"
-        android:pathData="M38,58h9v14h-9z" />
-    <path
-        android:fillColor="#EDE6DA"
-        android:pathData="M51,47h9v25h-9z" />
-    <path
-        android:fillColor="#E8753A"
-        android:pathData="M64,36h9v36h-9z" />
+        android:fillColor="#EDF3EC"
+        android:pathData="M62.5,35.5h7a2.5,2.5 0 0,1 2.5,2.5v26.5a2.5,2.5 0 0,1 -2.5,2.5h-7a2.5,2.5 0 0,1 -2.5,-2.5v-26.5a2.5,2.5 0 0,1 2.5,-2.5z" />
 
-    <!-- Baseline rule. -->
+    <!-- Three-bar signal ladder: warm charcoal ink + semantic green peak. -->
     <path
-        android:fillColor="#3A342B"
-        android:pathData="M36,74h36v1.4h-36z" />
+        android:fillColor="#111111"
+        android:pathData="M40,55h4a1.5,1.5 0 0,1 1.5,1.5v9a1.5,1.5 0 0,1 -1.5,1.5h-4a1.5,1.5 0 0,1 -1.5,-1.5v-9a1.5,1.5 0 0,1 1.5,-1.5z" />
+    <path
+        android:fillColor="#111111"
+        android:pathData="M52,46.5h4a1.5,1.5 0 0,1 1.5,1.5v17.5a1.5,1.5 0 0,1 -1.5,1.5h-4a1.5,1.5 0 0,1 -1.5,-1.5v-17.5a1.5,1.5 0 0,1 1.5,-1.5z" />
+    <path
+        android:fillColor="#346538"
+        android:pathData="M64,38h4a1.5,1.5 0 0,1 1.5,1.5v26a1.5,1.5 0 0,1 -1.5,1.5h-4a1.5,1.5 0 0,1 -1.5,-1.5v-26a1.5,1.5 0 0,1 1.5,-1.5z" />
+
+    <!-- Structural hairline baseline. -->
+    <path
+        android:fillColor="#E6E4DE"
+        android:pathData="M36,69.5h36v1.2h-36z" />
 </vector>
