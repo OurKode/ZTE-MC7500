@@ -2,6 +2,24 @@
 
 All notable changes to **ZTE MC7500 ODU Monitor** are documented in this file.
 
+## [1.6.0] - 2026-12-09
+
+### Added
+- **Live active band lock status**: displays active 4G/5G band locks (`B3, B5`, `n41, n40`, or `AUTO`) on Monitor 4G/5G cards and Radio 4G/5G band lock headers, backed by `BigInteger` decimal and hex bitmask parsing up to 62 bits.
+- **Radio restart notices**: shows a device-restart warning inside radio confirmation dialogs before applying any change, plus a success confirmation dialog after applying any radio action.
+- **Boot resume receiver**: `BootReceiver` automatically resumes background ODU monitoring after device reboot when enabled.
+
+### Changed
+- **Decluttered Monitor UI**: removed the redundant `Monitor` display header, intro copy, reorder hint, `ODU MONITOR` wordmark subtitle, and per-card filler subtitles; moved the last-updated timestamp inline with the router host in `ConnectionStatusBanner`.
+
+### Fixed
+- **Persistent `-32002` (`Access denied`) on radio writes**: added `web_developer_option_login` session elevation on the active session token, mutex-guarded login, and retry budgets before and after re-authentication.
+- **First-time login unlock race**: shared the `SecureCredentialStore` in-memory cache process-wide and awaited a fresh telemetry fetch inside `Save & Test Login` so traffic charts and the Radio tab unlock immediately.
+- **Throughput chart gaps**: treated unauthenticated or empty `get_wwandst` samples as gaps instead of `0 B/s` in `ThroughputTrendChart`.
+
+### Security
+- **HTTPS-only router RPC & TOFU pinning**: enforced HTTPS-only transport with Trust-On-First-Use certificate pinning (`CertificatePinStore` / `RouterTrustManager`) and a "Forget pinned certificate" recovery option in Settings.
+
 ## [1.5.0] - 2026-12-06
 
 ### Added

@@ -39,13 +39,14 @@ firmware update, suspect an API change first, not an app bug.
 | Script (`zte-script-ng.js`) | Service / Method | Android implementation |
 |---|---|---|
 | `updateDeviceInfo()`, lines 986-993 | batch of 5 calls | `OduApiService.fetchTelemetry()` |
+| lines 129-178 | `zwrt_web` / `web_developer_option_login` | `OduApiService.elevateDeveloperSessionLocked()` |
 | lines 1043-1044 | `zte_nwinfo_api` / `nwinfo_set_netselect` | `OduRepository.setNetworkSelect()` |
 | lines 1051-1052 | `zte_nwinfo_api` / `nwinfo_set_gwl_bandlock` | `OduRepository.set4gBandLock()` |
 | lines 1066-1067 | `zte_nwinfo_api` / `nwinfo_set_nrbandlock` | `OduRepository.set5gBandLock()` |
 | lines 1078-1079 | `zte_nwinfo_api` / `nwinfo_lock_nr_cell` | `OduRepository.lock5gCell()` / `unlock5gCell()` |
 | lines 1094-1095 | `zte_nwinfo_api` / `nwinfo_lock_lte_cell` | `OduRepository.lock4gCell()` / `unlock4gCell()` |
 | EARFCN / ARFCN conversion | none (pure arithmetic) | `FrequencyConverter.convert4gEarfcnToMhz()` / `convert5gArfcnToMhz()` |
-| 4G band bitmask | none | `FrequencyConverter.calculate4gBandMask()` / `parse4gActiveBands()` |
+| 4G band bitmask | none | `FrequencyConverter.calculate4gBandMask()` / `parse4gActiveBands(raw: String?)` (`BigInteger`) |
 | Payload to state parsing | `LteSignal.parse()` / `NrSignal.parse()` | `OduRepository.mapPayloadToDomain()` |
 
 The app adds **one call the script does not have**: `zwrt_zte_mdm.api` / `get_sim_info`

@@ -29,12 +29,12 @@ An Android application and homescreen widget suite (Jetpack Glance) built for mo
   - Tracks daily `RX`/`TX` packet drops, errors, loss percentage, and link severity badges (`CLEAN`, `ERRORS`, `DROPS`).
   - Drag-to-reorder Monitor cards and persisted per-card collapse to live one-line summaries.
 - **High-Efficiency JSON-RPC Engine**:
-  - Direct HTTP/HTTPS communication with the OpenWrt ubus subsystem on ZTE MC7500.
+  - HTTPS-only communication with the OpenWrt ubus subsystem on ZTE MC7500 using Trust-On-First-Use (TOFU) certificate pinning and a certificate pin reset option in Settings.
   - Multi-query batch payloads bundled into a single HTTP request to minimize router CPU usage.
 - **Radio & Band Control Tools**:
   - Bearer network selection: Auto (`5G/4G/3G`), `5G NSA + 4G`, `5G SA only`, or `4G LTE only`.
-  - Free-form 4G LTE band list locking (converted to decimal bitmasks) and 5G NR band list locking.
-  - Momentary cell locking (PCI and EARFCN/ARFCN) with confirmation dialogs before every modem write.
+  - Free-form 4G LTE band list locking (converted to decimal bitmasks) and 5G NR band list locking, with live active band lock status (`B3, B5` / `n41, n40` / `AUTO`) shown on both Monitor and Radio tabs.
+  - Momentary cell locking (PCI and EARFCN/ARFCN) with before-apply confirmation dialogs and before/after device-restart notices on every modem write.
 - **Real-Time System Notifications**:
   - Immediate background notifications when the active cellular band changes, WAN IP changes, or the ODU goes offline.
 - **Homescreen Widgets (Jetpack Glance)**:
@@ -47,9 +47,9 @@ An Android application and homescreen widget suite (Jetpack Glance) built for mo
 
 The Radio tab reads current modem state directly from the router and lets you write band and cell locks without rigid presets:
 
-- **Free-form band lists** (`RadioInput.kt`): enter comma-separated band numbers for 4G LTE (converted with `FrequencyConverter.calculate4gBandMask`, setting bit `n-1` for band `n`) and 5G NR (`n`-prefixed or numeric).
+- **Free-form band lists** (`RadioInput.kt`): enter comma-separated band numbers for 4G LTE (converted with `FrequencyConverter.calculate4gBandMask`, setting bit `n-1` for band `n`) and 5G NR (`n`-prefixed or numeric), with live active lock status displayed on both Monitor and Radio tabs.
 - **Momentary cell locking**: lock onto a specific 4G (`PCI` + `EARFCN`) or 5G (`PCI` + `ARFCN` + `Band`) cell, or unlock back to automatic selection.
-- **Confirmation before every write**: every mode, band, or cell change opens a confirmation dialog showing the exact values before sending the ubus command, preventing accidental link drops.
+- **Confirmation & restart notices on every write**: every mode, band, or cell change opens a confirmation dialog with the exact values and a device-restart warning before sending the ubus command, followed by a success dialog once applied.
 
 ---
 
