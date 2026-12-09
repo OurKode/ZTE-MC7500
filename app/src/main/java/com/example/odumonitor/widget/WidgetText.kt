@@ -251,8 +251,8 @@ private fun buildTrafficText(context: Context, signal: OduSignalState): WidgetTr
         title = title,
         quotaBadge = formatBytes(totalDayBytes),
         isLoggedIn = true,
-        dlSpeed = formatSpeed(signal.downloadSpeedBps),
-        ulSpeed = formatSpeed(signal.uploadSpeedBps),
+        dlSpeed = if (signal.trafficAvailable) formatSpeed(signal.downloadSpeedBps) else "--",
+        ulSpeed = if (signal.trafficAvailable) formatSpeed(signal.uploadSpeedBps) else "--",
         gatewayLine = context.getString(R.string.widget_wan_prefix, wanIp),
         thermalLine = temp
     )

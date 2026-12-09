@@ -89,7 +89,7 @@ class OduNotificationManager(private val context: Context) {
         }
 
         val text = if (state.isConnected) {
-            val speedText = if (state.isRouterLoggedIn) {
+            val speedText = if (state.trafficAvailable) {
                 "↓ ${formatSpeed(state.downloadSpeedBps)}  ↑ ${formatSpeed(state.uploadSpeedBps)}"
             } else {
                 "RSRP: ${if (state.nrRsrp != 0) "${state.nrRsrp} dBm (5G)" else "${state.lteRsrp} dBm (4G)"}"

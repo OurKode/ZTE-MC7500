@@ -11,7 +11,7 @@ class OduDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_N
 
     companion object {
         private const val DATABASE_NAME = "odu_monitor.db"
-        private const val DATABASE_VERSION = 2
+        private const val DATABASE_VERSION = 3
 
         private const val TABLE_HISTORY = "signal_history"
         private const val COLUMN_ID = "id"
@@ -36,6 +36,13 @@ class OduDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_N
         private const val COLUMN_CA_DETAILS = "ca_details"
         private const val COLUMN_DOWN_RATE_BYTES = "realtime_down_rate_bytes"
         private const val COLUMN_UP_RATE_BYTES = "realtime_up_rate_bytes"
+        private const val COLUMN_TRAFFIC_AVAILABLE = "traffic_available"
+    }
+
+    init {
+        // The foreground service and the dashboard each open this database; WAL lets
+        // the chart read while the poller writes instead of serializing on one lock.
+        setWriteAheadLoggingEnabled(true)
     }
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -62,7 +69,8 @@ class OduDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_N
                 $COLUMN_IS_CA_ACTIVE INTEGER,
                 $COLUMN_CA_DETAILS TEXT,
                 $COLUMN_DOWN_RATE_BYTES INTEGER DEFAULT 0,
-                $COLUMN_UP_RATE_BYTES INTEGER DEFAULT 0
+                $COLUMN_UP_RATE_BYTES INTEGER DEFAULT 0,
+                $COLUMN_TRAFFIC_AVAILABLE INTEGER NOT NULL DEFAULT 0
             )
         """.trimIndent()
         db.execSQL(createTableQuery)
@@ -81,9 +89,22 @@ class OduDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_N
                 db.execSQL("CREATE INDEX IF NOT EXISTS idx_signal_history_timestamp ON $TABLE_HISTORY($COLUMN_TIMESTAMP)")
             }
         }
+        if (oldVersion < 3) {
+            runCatching {
+                db.execSQL("ALTER TABLE $TABLE_HISTORY ADD COLUMN $COLUMN_TRAFFIC_AVAILABLE INTEGER NOT NULL DEFAULT 0")
+            }
+            // Older rows only stored 0 when the authenticated traffic call was rejected,
+            // so any non-zero rate is the only reliable evidence that traffic was sampled.
+            runCatching {
+                db.execSQL(
+                    "UPDATE $TABLE_HISTORY SET $COLUMN_TRAFFIC_AVAILABLE = 1 " +
+                        "WHERE $COLUMN_DOWN_RATE_BYTES > 0 OR $COLUMN_UP_RATE_BYTES > 0"
+                )
+            }
+        }
     }
 
-    fun insertSignal(state: OduSignalState) {
+    fun insertSignal(state: OduSignalState): Boolean {
         val db = writableDatabase
         val values = ContentValues().apply {
             put(COLUMN_TIMESTAMP, state.lastUpdated)
@@ -107,13 +128,15 @@ class OduDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_N
             put(COLUMN_CA_DETAILS, state.caDetails)
             put(COLUMN_DOWN_RATE_BYTES, state.downloadSpeedBps)
             put(COLUMN_UP_RATE_BYTES, state.uploadSpeedBps)
+            put(COLUMN_TRAFFIC_AVAILABLE, if (state.trafficAvailable) 1 else 0)
         }
-        db.insert(TABLE_HISTORY, null, values)
+        return db.insert(TABLE_HISTORY, null, values) != -1L
     }
 
     private fun readCursorRow(c: Cursor): OduSignalState {
         val downRateCol = c.getColumnIndex(COLUMN_DOWN_RATE_BYTES)
         val upRateCol = c.getColumnIndex(COLUMN_UP_RATE_BYTES)
+        val trafficAvailableCol = c.getColumnIndex(COLUMN_TRAFFIC_AVAILABLE)
         return OduSignalState(
             isConnected = c.getInt(c.getColumnIndexOrThrow(COLUMN_IS_CONNECTED)) == 1,
             connectionType = c.getString(c.getColumnIndexOrThrow(COLUMN_CONNECTION_TYPE)) ?: "",
@@ -135,6 +158,7 @@ class OduDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_N
             caDetails = c.getString(c.getColumnIndexOrThrow(COLUMN_CA_DETAILS)) ?: "-",
             downloadSpeedBps = if (downRateCol >= 0) c.getLong(downRateCol) else 0L,
             uploadSpeedBps = if (upRateCol >= 0) c.getLong(upRateCol) else 0L,
+            trafficAvailable = trafficAvailableCol >= 0 && c.getInt(trafficAvailableCol) == 1,
             errorMessage = null,
             lastUpdated = c.getLong(c.getColumnIndexOrThrow(COLUMN_TIMESTAMP))
         )
@@ -208,6 +232,7 @@ class OduDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_N
             val latestInBucket = items.last()
             val validLteRsrp = items.filter { it.lteRsrp != 0 }
             val validNrRsrp = items.filter { it.nrRsrp != 0 }
+            val validTraffic = items.filter { it.trafficAvailable }
 
             latestInBucket.copy(
                 lteRsrp = if (validLteRsrp.isNotEmpty()) validLteRsrp.map { it.lteRsrp }.average().toInt() else latestInBucket.lteRsrp,
@@ -216,9 +241,12 @@ class OduDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_N
                 nrRsrp = if (validNrRsrp.isNotEmpty()) validNrRsrp.map { it.nrRsrp }.average().toInt() else latestInBucket.nrRsrp,
                 nrRsrq = items.map { it.nrRsrq }.average().toInt(),
                 nrSinr = items.map { it.nrSinr.toDouble() }.average().toFloat(),
-                // Preserve peak speed in each time bucket so bursts aren't flattened on 5m..24h views
-                downloadSpeedBps = items.maxOf { it.downloadSpeedBps },
-                uploadSpeedBps = items.maxOf { it.uploadSpeedBps },
+                // Average only the samples that actually carried traffic counters. Missing
+                // samples must not pull the bucket to zero, and a bucket with no sample at
+                // all stays unavailable instead of inventing 0 B/s.
+                trafficAvailable = validTraffic.isNotEmpty(),
+                downloadSpeedBps = if (validTraffic.isNotEmpty()) validTraffic.map { it.downloadSpeedBps }.average().toLong() else 0L,
+                uploadSpeedBps = if (validTraffic.isNotEmpty()) validTraffic.map { it.uploadSpeedBps }.average().toLong() else 0L,
                 lastUpdated = if (bucketId == lastBucketId) {
                     latestInBucket.lastUpdated
                 } else {

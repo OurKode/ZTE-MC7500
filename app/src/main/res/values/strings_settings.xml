@@ -21,6 +21,8 @@
     <string name="settings_hide_password">Hide password</string>
     <string name="settings_authenticating">Authenticating\u2026</string>
     <string name="settings_save_and_test_login">Save and test login</string>
+    <string name="settings_forget_certificate">Forget pinned certificate</string>
+    <string name="settings_forget_certificate_desc">Only needed after a router reset or replacement. The next connection trusts the router\'s current certificate.</string>
 
     <!-- Display sub-tab -->
     <string name="settings_appearance_title">Appearance</string>
