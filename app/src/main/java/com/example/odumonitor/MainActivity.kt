@@ -59,6 +59,7 @@ class MainActivity : ComponentActivity() {
                     onWidgetConfigChanged = { viewModel.updateWidgetConfig(it) },
                     onRouterCredentialsChanged = { viewModel.updateRouterCredentials(it) },
                     onTestRouterLogin = { viewModel.testRouterLogin(it) },
+                    onForgetCertificatePin = { viewModel.forgetPinnedCertificate() },
                     onNotificationConfigChanged = { viewModel.updateNotificationConfig(it) },
                     onSetNetworkSelect = { viewModel.setNetworkSelect(it) },
                     onSet4gBandLock = { mask, label -> viewModel.set4gBandLock(mask, label) },
@@ -67,7 +68,8 @@ class MainActivity : ComponentActivity() {
                     onUnlock4gCell = { viewModel.unlock4gCell() },
                     onLock5gCell = { pci, arfcn, band -> viewModel.lock5gCell(pci, arfcn, band) },
                     onUnlock5gCell = { viewModel.unlock5gCell() },
-                    onClearRadioMessage = { viewModel.clearRadioCommandMessage() }
+                    onClearRadioMessage = { viewModel.clearRadioCommandMessage() },
+                    onClearRadioSuccessDialog = { viewModel.clearRadioSuccessDialog() }
                 )
             }
         }

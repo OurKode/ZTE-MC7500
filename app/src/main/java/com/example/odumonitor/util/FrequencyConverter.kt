@@ -122,6 +122,49 @@ object FrequencyConverter {
         return list
     }
 
+    fun parse4gActiveBands(raw: String?): List<Int>? {
+        val trimmed = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val mask = try {
+            if (trimmed.startsWith("0x", ignoreCase = true)) {
+                java.math.BigInteger(trimmed.substring(2), 16)
+            } else {
+                java.math.BigInteger(trimmed, 10)
+            }
+        } catch (_: NumberFormatException) {
+            return null
+        }
+        val list = mutableListOf<Int>()
+        for (b in 1..62) {
+            if (mask.testBit(b - 1)) {
+                list.add(b)
+            }
+        }
+        return list
+    }
+
+    fun format4gBandLockCompact(raw: String?): String? {
+        val bands = parse4gActiveBands(raw) ?: return null
+        return if (bands.isEmpty() || bands.containsAll(SUPPORTED_4G_BANDS)) {
+            "AUTO"
+        } else {
+            bands.joinToString(", ") { "B$it" }
+        }
+    }
+
+    fun format5gBandLockCompact(raw: String?): String? {
+        val trimmed = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val bands = trimmed.split(",")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && it != "0" && !it.equals("auto", ignoreCase = true) }
+        return if (bands.isEmpty()) {
+            "AUTO"
+        } else {
+            bands.joinToString(", ") { token ->
+                if (token.startsWith("n", ignoreCase = true)) "n${token.drop(1)}" else "n$token"
+            }
+        }
+    }
+
     val FULL_5G_BANDS = listOf("1", "3", "7", "8", "20", "28", "38", "40", "41", "75", "77", "78")
 
     fun formatBearerModeName(mode: String?): String {

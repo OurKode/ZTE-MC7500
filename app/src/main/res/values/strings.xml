@@ -77,6 +77,7 @@
     <string name="chart_paused_traffic">PAUSED, LINK DOWN</string>
     <string name="chart_collecting">COLLECTING SAMPLES</string>
     <string name="chart_collecting_samples">COLLECTING SAMPLES</string>
+    <string name="chart_traffic_unavailable">NO TRAFFIC DATA</string>
     <string name="chart_min_avg_max">MIN %1$s  AVG %2$s  MAX %3$s</string>
 
     <!-- Radio tech plates -->
@@ -94,6 +95,7 @@
     <string name="tech_no_signal">NO SIGNAL</string>
     <string name="tech_dbm">dBm</string>
     <string name="tech_db">dB</string>
+    <string name="tech_band_lock_label">LOCK</string>
 
     <!-- Carrier aggregation -->
     <string name="ca_title">Carrier aggregation</string>
@@ -110,8 +112,9 @@
     <!-- ViewModel status messages -->
     <string name="vm_login_success">Signed in. Session %1$s</string>
     <string name="vm_login_failed">Failed: %1$s</string>
+    <string name="vm_certificate_pin_forgotten">Pinned certificate cleared. The next connection will trust the router\'s current certificate.</string>
     <string name="vm_applying">Applying %1$s\u2026</string>
-    <string name="vm_applied">%1$s applied. Waiting for the modem to resync.</string>
+    <string name="vm_applied">%1$s applied successfully. The device will restart in a few seconds and reconnect automatically.</string>
     <string name="vm_apply_failed">Could not apply %1$s: %2$s</string>
     <string name="vm_action_network_mode">network mode (%1$s)</string>
     <string name="vm_action_lock_4g_band">4G band lock (%1$s)</string>

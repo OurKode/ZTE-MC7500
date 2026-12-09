@@ -52,7 +52,8 @@ data class DashboardUiState(
     val loginStatusSuccess: Boolean? = null,
     val isTestingLogin: Boolean = false,
     val isExecutingRadioCommand: Boolean = false,
-    val radioCommandMessage: String? = null
+    val radioCommandMessage: String? = null,
+    val radioSuccessDialogMessage: String? = null
 )
 
 class DashboardViewModel(
@@ -246,28 +247,55 @@ class DashboardViewModel(
 
     fun updateRouterCredentials(creds: RouterCredentials) {
         widgetPrefs.saveRouterCredentials(creds)
+        repository.resetAuthSession()
         _uiState.value = _uiState.value.copy(routerCredentials = creds)
         refreshImmediately()
     }
 
     fun testRouterLogin(creds: RouterCredentials) {
+        val effectiveCreds = creds.copy(isLoginEnabled = true)
+        widgetPrefs.saveRouterCredentials(effectiveCreds)
+        repository.resetAuthSession()
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isTestingLogin = true, loginStatusMessage = null)
-            val res = repository.testLogin(creds)
+            _uiState.value = _uiState.value.copy(
+                routerCredentials = effectiveCreds,
+                isTestingLogin = true,
+                loginStatusMessage = null
+            )
+            val res = repository.testLogin(effectiveCreds)
             val msg = if (res.isSuccess) {
                 context.getString(R.string.vm_login_success, "${res.getOrNull()?.take(8)}")
             } else {
                 context.getString(R.string.vm_login_failed, res.exceptionOrNull()?.message ?: "unknown error")
             }
-            _uiState.value = _uiState.value.copy(
-                isTestingLogin = false,
-                loginStatusMessage = msg,
-                loginStatusSuccess = res.isSuccess
-            )
             if (res.isSuccess) {
-                updateRouterCredentials(creds)
+                val newState = repository.fetchCurrentSignalOnce()
+                val updatedHistory = loadHistoryForActiveRange(_uiState.value.chartTimeRange, newState)
+                _uiState.value = _uiState.value.copy(
+                    signalState = newState,
+                    signalHistory = updatedHistory,
+                    isRefreshing = false,
+                    isTestingLogin = false,
+                    loginStatusMessage = msg,
+                    loginStatusSuccess = true
+                )
+            } else {
+                _uiState.value = _uiState.value.copy(
+                    isTestingLogin = false,
+                    loginStatusMessage = msg,
+                    loginStatusSuccess = false
+                )
             }
         }
+    }
+
+    fun forgetPinnedCertificate() {
+        repository.forgetPinnedCertificates()
+        _uiState.value = _uiState.value.copy(
+            loginStatusMessage = context.getString(R.string.vm_certificate_pin_forgotten),
+            loginStatusSuccess = true
+        )
+        refreshImmediately()
     }
 
     fun updateNotificationConfig(config: NotificationConfig) {
@@ -294,7 +322,8 @@ class DashboardViewModel(
             }
             _uiState.value = _uiState.value.copy(
                 isExecutingRadioCommand = false,
-                radioCommandMessage = msg
+                radioCommandMessage = msg,
+                radioSuccessDialogMessage = if (res.isSuccess) msg else _uiState.value.radioSuccessDialogMessage
             )
             if (res.isSuccess) {
                 kotlinx.coroutines.delay(1200)
@@ -350,6 +379,10 @@ class DashboardViewModel(
 
     fun clearRadioCommandMessage() {
         _uiState.value = _uiState.value.copy(radioCommandMessage = null)
+    }
+
+    fun clearRadioSuccessDialog() {
+        _uiState.value = _uiState.value.copy(radioSuccessDialogMessage = null)
     }
 
     class Factory(private val context: Context) : ViewModelProvider.Factory {

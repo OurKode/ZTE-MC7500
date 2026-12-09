@@ -91,6 +91,8 @@ fun RadioControlScreen(
     onLock5gCell: (Int, Int, Int) -> Unit,
     onUnlock5gCell: () -> Unit,
     onClearRadioMessage: () -> Unit,
+    radioSuccessDialogMessage: String? = null,
+    onClearRadioSuccessDialog: () -> Unit = {},
     onGoToRouterLogin: () -> Unit
 ) {
     var pendingConfirmation by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
@@ -137,6 +139,9 @@ fun RadioControlScreen(
     }
 
     if (pendingConfirmation != null) {
+        val night = LocalRetroSkin.current == RetroSkin.CHARCOAL
+        val warnInk = signalColor(1, night)
+        val warnBg = signalContainer(1, night)
         AlertDialog(
             onDismissRequest = { pendingConfirmation = null },
             shape = MaterialTheme.shapes.medium,
@@ -149,11 +154,27 @@ fun RadioControlScreen(
                 )
             },
             text = {
-                Text(
-                    text = pendingConfirmation!!.first,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = pendingConfirmation!!.first,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(warnBg)
+                            .border(1.dp, warnInk.copy(alpha = 0.3f), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.radio_confirm_restart_warning),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = warnInk
+                        )
+                    }
+                }
             },
             confirmButton = {
                 InstrumentButton(
@@ -169,6 +190,34 @@ fun RadioControlScreen(
                 TextButton(onClick = { pendingConfirmation = null }) {
                     Text(stringResource(R.string.radio_cancel))
                 }
+            }
+        )
+    }
+
+    if (radioSuccessDialogMessage != null) {
+        AlertDialog(
+            onDismissRequest = onClearRadioSuccessDialog,
+            shape = MaterialTheme.shapes.medium,
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = {
+                Text(
+                    text = stringResource(R.string.radio_applied_title),
+                    style = EditorialTitle,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            },
+            text = {
+                Text(
+                    text = radioSuccessDialogMessage,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                InstrumentButton(
+                    text = stringResource(R.string.radio_ok),
+                    onClick = onClearRadioSuccessDialog
+                )
             }
         )
     }
@@ -603,9 +652,14 @@ private fun BandLockCard4g(
     val unlockAllPrompt = stringResource(R.string.radio_confirm_unlock_all_4g)
     val autoLabel = stringResource(R.string.radio_auto_all)
 
+    val lockCompact = FrequencyConverter.format4gBandLockCompact(signalState.lteBandLock)
+
     RadioCard(
         title = stringResource(R.string.radio_section_4g_band),
-        subtitle = stringResource(R.string.radio_4g_hint)
+        subtitle = stringResource(R.string.radio_4g_hint),
+        trailing = lockCompact?.let { status ->
+            { StateTag(text = status, level = if (status == "AUTO") null else 0) }
+        }
     ) {
         Text(
             text = stringResource(R.string.radio_lock_status, fourGLockLabel(signalState)),
@@ -754,9 +808,14 @@ private fun BandLockCard5g(
     val unlockAllPrompt = stringResource(R.string.radio_confirm_unlock_all_5g)
     val autoLabel = stringResource(R.string.radio_auto_all)
 
+    val lockCompact = FrequencyConverter.format5gBandLockCompact(signalState.nrBandLock)
+
     RadioCard(
         title = stringResource(R.string.radio_section_5g_band),
-        subtitle = stringResource(R.string.radio_5g_band_hint)
+        subtitle = stringResource(R.string.radio_5g_band_hint),
+        trailing = lockCompact?.let { status ->
+            { StateTag(text = status, level = if (status == "AUTO") null else 0) }
+        }
     ) {
         Text(
             text = stringResource(R.string.radio_lock_status, fiveGLockLabel(signalState)),
@@ -1201,6 +1260,7 @@ private fun CellLock5g(
 private fun RadioCard(
     title: String,
     subtitle: String? = null,
+    trailing: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
     InstrumentPlate(modifier = Modifier.fillMaxWidth()) {
@@ -1208,11 +1268,22 @@ private fun RadioCard(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(
-                text = title,
-                style = EditorialTitle,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = title,
+                    style = EditorialTitle,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
+                if (trailing != null) {
+                    Spacer(Modifier.width(8.dp))
+                    trailing()
+                }
+            }
             if (subtitle != null) {
                 Text(
                     text = subtitle,
@@ -1267,8 +1338,7 @@ private fun StateTag(text: String, level: Int?) {
 
 @Composable
 private fun fourGLockLabel(signalState: OduSignalState): String {
-    val raw = signalState.lteBandLock ?: return stringResource(R.string.radio_state_not_reported)
-    val bands = raw.toLongOrNull()?.let { FrequencyConverter.parse4gActiveBands(it) }
+    val bands = FrequencyConverter.parse4gActiveBands(signalState.lteBandLock)
         ?: return stringResource(R.string.radio_state_not_reported)
     return when {
         bands.isEmpty() -> stringResource(R.string.radio_all_bands_auto)

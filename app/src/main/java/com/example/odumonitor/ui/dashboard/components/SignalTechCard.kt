@@ -45,6 +45,7 @@ fun SignalTechCard(
     earfcnOrArfcn: Int? = null,
     dlFreqMhz: Float? = null,
     bandwidth: String? = null,
+    bandLockStatus: String? = null,
     appearanceConfig: AppearanceConfig = AppearanceConfig(),
     isCollapsed: Boolean = false,
     onToggleCollapsed: () -> Unit = {},
@@ -59,23 +60,16 @@ fun SignalTechCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 InstrumentDragHandle(dragHandleModifier)
                 Spacer(Modifier.width(8.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = title,
-                        style = EditorialTitle,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        text = stringResource(if (is5g) R.string.tech_5g_detail else R.string.tech_4g_detail),
-                        style = UnitLabel,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text(
+                    text = title,
+                    style = EditorialTitle,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
 
                 val cleanBand = when {
                     band.startsWith("LTE BAND ", ignoreCase = true) -> "B" + band.substringAfter("LTE BAND ", "").trim()
@@ -205,6 +199,25 @@ fun SignalTechCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1
                     )
+                }
+
+                if (isConnected && !bandLockStatus.isNullOrBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.tech_band_lock_label),
+                            style = PlateLabel,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        InstrumentTag(
+                            text = bandLockStatus,
+                            selected = bandLockStatus != "AUTO"
+                        )
+                    }
                 }
             }
         }

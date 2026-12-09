@@ -50,6 +50,7 @@ import com.example.odumonitor.ui.dashboard.components.*
 import com.example.odumonitor.ui.radio.RadioControlScreen
 import com.example.odumonitor.ui.settings.SettingsScreen
 import com.example.odumonitor.ui.theme.*
+import com.example.odumonitor.util.FrequencyConverter
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -74,6 +75,7 @@ fun DashboardScreen(
     onWidgetConfigChanged: (WidgetConfig) -> Unit,
     onRouterCredentialsChanged: (RouterCredentials) -> Unit = {},
     onTestRouterLogin: (RouterCredentials) -> Unit = {},
+    onForgetCertificatePin: () -> Unit = {},
     onNotificationConfigChanged: (NotificationConfig) -> Unit = {},
     onSetNetworkSelect: (String) -> Unit = {},
     onSet4gBandLock: (String, String) -> Unit = { _, _ -> },
@@ -82,7 +84,8 @@ fun DashboardScreen(
     onUnlock4gCell: () -> Unit = {},
     onLock5gCell: (Int, Int, Int) -> Unit = { _, _, _ -> },
     onUnlock5gCell: () -> Unit = {},
-    onClearRadioMessage: () -> Unit = {}
+    onClearRadioMessage: () -> Unit = {},
+    onClearRadioSuccessDialog: () -> Unit = {}
 ) {
     val activeNavTab = DashboardNavTab.entries.getOrElse(uiState.selectedTab) { DashboardNavTab.MONITOR }
     val selected5gMetric = ChartMetric.entries.firstOrNull { it.name == uiState.selected5gMetric } ?: ChartMetric.SINR
@@ -176,6 +179,8 @@ fun DashboardScreen(
                                 onLock5gCell = onLock5gCell,
                                 onUnlock5gCell = onUnlock5gCell,
                                 onClearRadioMessage = onClearRadioMessage,
+                                radioSuccessDialogMessage = uiState.radioSuccessDialogMessage,
+                                onClearRadioSuccessDialog = onClearRadioSuccessDialog,
                                 onGoToRouterLogin = openSettings
                             )
                         }
@@ -195,6 +200,7 @@ fun DashboardScreen(
                                 onAppearanceConfigChanged = onAppearanceConfigChanged,
                                 onRouterCredentialsChanged = onRouterCredentialsChanged,
                                 onTestLogin = onTestRouterLogin,
+                                onForgetCertificatePin = onForgetCertificatePin,
                                 onNotificationConfigChanged = onNotificationConfigChanged,
                                 onHistoryRetentionChanged = onUpdateHistoryRetention,
                                 onClearHistory = onClearHistory
@@ -268,16 +274,13 @@ private fun MonitorContent(
     val signal = uiState.signalState
     val packets = signal.packetIntegrity()
     val collapsed = uiState.collapsedCards
-    val stamp = remember(signal.lastUpdated) {
-        SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(signal.lastUpdated))
-    }
 
     val showCa = uiState.appearanceConfig.showCarrierAggregationCard
     val orderedCards = remember(uiState.cardOrder, showCa) {
         uiState.cardOrder.filter { it != MonitorCard.CA || showCa }
     }
     val listState = rememberLazyListState()
-    val spacing = 16.dp
+    val spacing = 14.dp
     val spacingPx = with(LocalDensity.current) { spacing.toPx() }
     val reorder = rememberCardReorderState(
         listState = listState,
@@ -296,46 +299,9 @@ private fun MonitorContent(
                 .widthIn(max = 860.dp)
                 .fillMaxHeight()
                 .fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = horizontalPad, vertical = 20.dp),
+            contentPadding = PaddingValues(horizontal = horizontalPad, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(spacing)
         ) {
-            item(key = "header") {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.Bottom
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.nav_monitor),
-                                style = EditorialDisplay,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = stringResource(R.string.monitor_intro),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            text = stringResource(R.string.status_updated, stamp),
-                            style = MonoLabel,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1
-                        )
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = stringResource(R.string.monitor_reorder_hint),
-                        style = MonoLabel.copy(fontSize = 10.sp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                    )
-                }
-            }
-
             item(key = "connection") {
                 ConnectionStatusBanner(
                     signal = signal,
@@ -492,6 +458,11 @@ private fun RadioTechCard(
         earfcnOrArfcn = if (is5g) state.nrArfcn else state.lteEarfcn,
         dlFreqMhz = if (is5g) state.nrDlFreqMhz else state.lteDlFreqMhz,
         bandwidth = if (is5g) state.nrBandwidth else state.lteBandwidth,
+        bandLockStatus = if (is5g) {
+            FrequencyConverter.format5gBandLockCompact(state.nrBandLock)
+        } else {
+            FrequencyConverter.format4gBandLockCompact(state.lteBandLock)
+        },
         history = uiState.signalHistory,
         chartTimeRange = uiState.chartTimeRange,
         selectedMetric = selectedMetric,
@@ -521,7 +492,7 @@ private fun DashboardTopBar(
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.background)
                 .statusBarsPadding()
-                .padding(horizontal = horizontalPad, vertical = 12.dp),
+                .padding(horizontal = horizontalPad, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             InstrumentWordmark(barHeight = 14.dp)
