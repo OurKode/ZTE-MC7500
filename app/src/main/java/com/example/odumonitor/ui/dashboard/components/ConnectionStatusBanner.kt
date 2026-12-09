@@ -173,7 +173,7 @@ fun ConnectionStatusBanner(
                         )
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            text = routerHost,
+                            text = "$routerHost \u00B7 $stamp",
                             style = MonoLabel,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,

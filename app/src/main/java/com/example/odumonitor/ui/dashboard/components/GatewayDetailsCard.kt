@@ -80,27 +80,16 @@ fun GatewayDetailsCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 InstrumentDragHandle(dragHandleModifier)
                 Spacer(Modifier.width(8.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.section_gateway),
-                        style = EditorialTitle,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        text = if (isConnected) {
-                            stringResource(R.string.gateway_subtitle)
-                        } else {
-                            stringResource(R.string.gateway_subtitle_offline)
-                        },
-                        style = UnitLabel,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text(
+                    text = stringResource(R.string.section_gateway),
+                    style = EditorialTitle,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
 
                 Spacer(Modifier.width(8.dp))
                 InstrumentCollapseToggle(collapsed = isCollapsed, onToggle = onToggleCollapsed)

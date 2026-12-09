@@ -63,23 +63,16 @@ fun PacketIntegrityCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 InstrumentDragHandle(dragHandleModifier)
                 Spacer(Modifier.width(8.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.section_link_integrity),
-                        style = EditorialTitle,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        text = stringResource(R.string.packet_since_midnight),
-                        style = UnitLabel,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text(
+                    text = stringResource(R.string.section_link_integrity),
+                    style = EditorialTitle,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
                 PacketStatusBadge(packets = packets, isConnected = isConnected, severity = severity)
 
                 Spacer(Modifier.width(8.dp))

@@ -53,23 +53,16 @@ fun RouterTrafficCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 InstrumentDragHandle(dragHandleModifier)
                 Spacer(Modifier.width(8.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.section_throughput),
-                        style = EditorialTitle,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        text = stringResource(R.string.traffic_subtitle),
-                        style = UnitLabel,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text(
+                    text = stringResource(R.string.section_throughput),
+                    style = EditorialTitle,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
 
                 Box(
                     modifier = Modifier
@@ -95,8 +88,8 @@ fun RouterTrafficCard(
                 InstrumentSummaryLine(
                     text = stringResource(
                         R.string.card_summary_traffic,
-                        if (isConnected) formatSpeed(signal.downloadSpeedBps) else "--",
-                        if (isConnected) formatSpeed(signal.uploadSpeedBps) else "--"
+                        if (isConnected && signal.trafficAvailable) formatSpeed(signal.downloadSpeedBps) else "--",
+                        if (isConnected && signal.trafficAvailable) formatSpeed(signal.uploadSpeedBps) else "--"
                     )
                 )
             } else {
@@ -111,7 +104,7 @@ fun RouterTrafficCard(
                 ) {
                     HeroReadout(
                         label = stringResource(R.string.traffic_download),
-                        value = if (isConnected) formatSpeed(signal.downloadSpeedBps) else null,
+                        value = if (isConnected && signal.trafficAvailable) formatSpeed(signal.downloadSpeedBps) else null,
                         peak = if (isConnected) formatSpeed(signal.peakDownloadSpeedBps) else null,
                         color = MaterialTheme.colorScheme.onSurface,
                         motionScale = motion,
@@ -127,7 +120,7 @@ fun RouterTrafficCard(
 
                     HeroReadout(
                         label = stringResource(R.string.traffic_upload),
-                        value = if (isConnected) formatSpeed(signal.uploadSpeedBps) else null,
+                        value = if (isConnected && signal.trafficAvailable) formatSpeed(signal.uploadSpeedBps) else null,
                         peak = if (isConnected) formatSpeed(signal.peakUploadSpeedBps) else null,
                         color = uploadColor,
                         motionScale = motion,

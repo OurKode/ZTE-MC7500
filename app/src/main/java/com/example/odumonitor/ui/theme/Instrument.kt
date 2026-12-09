@@ -149,20 +149,13 @@ fun InstrumentWordmark(
             }
         }
         Spacer(Modifier.width(10.dp))
-        Column {
-            Text(
-                text = "ZTE MC7500",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = color,
-                letterSpacing = (-0.2).sp
-            )
-            Text(
-                text = "ODU MONITOR",
-                style = PlateLabel,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+        Text(
+            text = "ZTE MC7500",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = color,
+            letterSpacing = (-0.2).sp
+        )
     }
 }
 
