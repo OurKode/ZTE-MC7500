@@ -91,4 +91,69 @@ class OduPayloadDecodingTest {
         assertEquals("0x000000014", p.lteBandLock)
         assertEquals("504990", p.nr5gActionChannel)
     }
+
+    @Test
+    fun ubusResponse_zeroCallStatus_isSuccess() {
+        val response = json.decodeFromString<List<UbusResponse>>(
+            """[{"jsonrpc":"2.0","id":3,"result":[0,{"real_rx_speed":463137}]}]"""
+        ).single()
+
+        assertEquals(0, response.callStatus())
+        assertEquals(false, response.isFailed())
+    }
+
+    @Test
+    fun ubusResponse_nonZeroCallStatus_isFailure() {
+        val response = json.decodeFromString<List<UbusResponse>>(
+            """[{"jsonrpc":"2.0","id":3,"result":[1,{}]}]"""
+        ).single()
+
+        assertEquals(true, response.isFailed())
+    }
+
+    @Test
+    fun ubusResponse_errorEnvelope_isFailure() {
+        val response = json.decodeFromString<List<UbusResponse>>(
+            """[{"jsonrpc":"2.0","id":3,"error":{"code":-32002,"message":"Access denied"}}]"""
+        ).single()
+
+        assertEquals(true, response.isFailed())
+    }
+
+    @Test
+    fun ubusResponse_stringStatusAndNullError_areParsedSafely() {
+        val response = json.decodeFromString<List<UbusResponse>>(
+            """[{"jsonrpc":"2.0","id":3,"result":["0",{}],"error":null}]"""
+        ).single()
+
+        assertEquals(0, response.callStatus())
+        assertEquals(false, response.isFailed())
+    }
+
+    @Test
+    fun ubusResponse_errorEnvelopeWithAccessDenied_isDetected() {
+        val response = json.decodeFromString<List<UbusResponse>>(
+            """[{"jsonrpc":"2.0","id":3,"error":{"code":-32002,"message":"Access denied"}}]"""
+        ).single()
+
+        assertEquals(true, response.isAccessDenied())
+    }
+
+    @Test
+    fun ubusResponse_accessDeniedStatus_isDetected() {
+        val response = json.decodeFromString<List<UbusResponse>>(
+            """[{"jsonrpc":"2.0","id":3,"result":[-32002,{}]}]"""
+        ).single()
+
+        assertEquals(true, response.isAccessDenied())
+    }
+
+    @Test
+    fun ubusResponse_success_isNotAccessDenied() {
+        val response = json.decodeFromString<List<UbusResponse>>(
+            """[{"jsonrpc":"2.0","id":3,"result":[0,{}]}]"""
+        ).single()
+
+        assertEquals(false, response.isAccessDenied())
+    }
 }

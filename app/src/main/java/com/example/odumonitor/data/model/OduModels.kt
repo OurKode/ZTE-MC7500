@@ -4,6 +4,8 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.decodeFromJsonElement
 
 @Serializable
@@ -13,6 +15,28 @@ data class UbusResponse(
     @SerialName("result") val result: JsonArray? = null,
     @SerialName("error") val error: kotlinx.serialization.json.JsonElement? = null
 ) {
+    /** UBUS call status: result[0] is 0 on success, non-zero on a rejected call. */
+    fun callStatus(): Int? =
+        (result?.firstOrNull() as? JsonPrimitive)?.content?.toIntOrNull()
+
+    /**
+     * A call failed when the envelope carries an error object or the result status
+     * is non-zero. The firmware reports an expired session through either shape,
+     * so both must be treated as failure instead of silently yielding a null payload.
+     */
+    fun isFailed(): Boolean {
+        val err = error
+        return (err != null && err !is JsonNull) || callStatus() != 0
+    }
+
+    /**
+     * -32002 means "Access denied". The router uses it for a genuinely expired
+     * session, but the ZTE web server also returns it spuriously for a valid
+     * request (the vendor script retries the same call for exactly this reason).
+     */
+    fun isAccessDenied(): Boolean =
+        callStatus() == ACCESS_DENIED || (error?.toString()?.contains(ACCESS_DENIED.toString()) == true)
+
     inline fun <reified T> extractPayload(json: Json): T? {
         return try {
             result?.getOrNull(1)?.let {
@@ -21,6 +45,10 @@ data class UbusResponse(
         } catch (e: Exception) {
             null
         }
+    }
+
+    companion object {
+        const val ACCESS_DENIED = -32002
     }
 }
 
@@ -188,6 +216,12 @@ data class OduSignalState(
     val wanMode: String? = null,
     val downloadSpeedBps: Long = 0L,
     val uploadSpeedBps: Long = 0L,
+    /**
+     * False when the router did not return traffic counters (unauthenticated poll or a
+     * rejected get_wwandst call). Without this flag a missing sample is indistinguishable
+     * from a genuine 0 B/s sample and gets drawn as a fake zero line.
+     */
+    val trafficAvailable: Boolean = false,
     val dayRxBytes: Long = 0L,
     val monthRxBytes: Long = 0L,
     val connectedDevicesCount: Int = 0,

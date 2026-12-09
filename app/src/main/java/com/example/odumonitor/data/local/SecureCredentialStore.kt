@@ -29,11 +29,7 @@ class SecureCredentialStore(context: Context) {
     private val securePrefs: SharedPreferences =
         appContext.getSharedPreferences(SECURE_PREF_NAME, Context.MODE_PRIVATE)
 
-    @Volatile
-    private var cached: RouterCredentials? = null
-
-    @Synchronized
-    fun load(): RouterCredentials {
+    fun load(): RouterCredentials = synchronized(cacheLock) {
         cached?.let { return it }
 
         migratePlaintextIfPresent()
@@ -48,11 +44,10 @@ class SecureCredentialStore(context: Context) {
         return credentials
     }
 
-    @Synchronized
-    fun save(credentials: RouterCredentials) {
+    fun save(credentials: RouterCredentials) = synchronized(cacheLock) {
         cached = credentials
 
-        val cipher = cipher() ?: return
+        val cipher = cipher() ?: return@synchronized
         securePrefs.edit().apply {
             putSecret(KEY_HOST, credentials.host.trim(), cipher)
             putSecret(KEY_USERNAME, credentials.username.trim(), cipher)
@@ -162,28 +157,39 @@ class SecureCredentialStore(context: Context) {
         Log.w(TAG, "Keystore key unavailable; credentials stay in memory only")
     }.getOrNull()
 
-    private companion object {
-        const val TAG = "SecureCredentialStore"
+    companion object {
+        private const val TAG = "SecureCredentialStore"
 
-        const val ANDROID_KEYSTORE = "AndroidKeyStore"
-        const val KEY_ALIAS = "odu_router_credentials"
-        const val KEY_SIZE_BITS = 256
+        private val cacheLock = Any()
 
-        const val SECURE_PREF_NAME = "secure_router_credentials"
-        const val LEGACY_PREF_NAME = "widget_preferences"
+        @Volatile
+        private var cached: RouterCredentials? = null
 
-        const val DEFAULT_HOST = "192.168.254.1"
-        const val DEFAULT_USERNAME = "Admin"
+        internal fun clearCacheForTests() {
+            synchronized(cacheLock) {
+                cached = null
+            }
+        }
 
-        const val KEY_HOST = "router_host"
-        const val KEY_USERNAME = "router_username"
-        const val KEY_PASSWORD = "router_password"
-        const val KEY_LOGIN_ENABLED = "enable_router_login"
-        const val KEY_MIGRATION_DONE = "plaintext_migration_done"
+        private const val ANDROID_KEYSTORE = "AndroidKeyStore"
+        private const val KEY_ALIAS = "odu_router_credentials"
+        private const val KEY_SIZE_BITS = 256
 
-        const val LEGACY_KEY_HOST = "router_host"
-        const val LEGACY_KEY_USERNAME = "router_username"
-        const val LEGACY_KEY_PASSWORD = "router_password"
-        const val LEGACY_KEY_LOGIN_ENABLED = "enable_router_login"
+        private const val SECURE_PREF_NAME = "secure_router_credentials"
+        private const val LEGACY_PREF_NAME = "widget_preferences"
+
+        private const val DEFAULT_HOST = "192.168.254.1"
+        private const val DEFAULT_USERNAME = "Admin"
+
+        private const val KEY_HOST = "router_host"
+        private const val KEY_USERNAME = "router_username"
+        private const val KEY_PASSWORD = "router_password"
+        private const val KEY_LOGIN_ENABLED = "enable_router_login"
+        private const val KEY_MIGRATION_DONE = "plaintext_migration_done"
+
+        private const val LEGACY_KEY_HOST = "router_host"
+        private const val LEGACY_KEY_USERNAME = "router_username"
+        private const val LEGACY_KEY_PASSWORD = "router_password"
+        private const val LEGACY_KEY_LOGIN_ENABLED = "enable_router_login"
     }
 }

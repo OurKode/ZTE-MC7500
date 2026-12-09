@@ -1,8 +1,10 @@
 package com.example.odumonitor.data.repository
 
 import android.content.Context
+import android.util.Log
 import com.example.odumonitor.R
 import com.example.odumonitor.data.local.ChartTimeRange
+import com.example.odumonitor.data.local.CertificatePinStore
 import com.example.odumonitor.data.local.HistoryRetention
 import com.example.odumonitor.data.local.OduDatabaseHelper
 import com.example.odumonitor.data.local.RouterCredentials
@@ -11,13 +13,19 @@ import com.example.odumonitor.data.model.OduSignalState
 import com.example.odumonitor.data.model.OduTelemetryBundle
 import com.example.odumonitor.data.remote.OduApiService
 import com.example.odumonitor.data.remote.UbusPayloads
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.withContext
 
 class OduRepository(
     private val context: Context? = null,
     private val apiService: OduApiService = OduApiService(context)
 ) {
+    private companion object {
+        const val TAG = "OduRepository"
+        const val PRUNE_INTERVAL_MS = 60_000L
+    }
     private fun text(resId: Int, fallback: String, vararg args: Any): String =
         context?.getString(resId, *args) ?: fallback
 
@@ -72,15 +80,28 @@ class OduRepository(
         return apiService.login(creds.host, creds.username, creds.password)
     }
 
+    fun resetAuthSession() {
+        apiService.resetSession()
+        com.example.odumonitor.data.remote.OduApiService.clearReauthCooldown()
+    }
+
     fun getLastCachedSignal(): OduSignalState? {
         return dbHelper?.getHistory(limit = 1)?.firstOrNull()
     }
 
-    private fun saveAndPruneSignalHistory(state: OduSignalState) {
+    private var lastPruneAtMs = 0L
+
+    private suspend fun saveAndPruneSignalHistory(state: OduSignalState) = withContext(Dispatchers.IO) {
         dbHelper?.let { db ->
-            db.insertSignal(state)
-            val retention = widgetPrefs?.getHistoryRetention() ?: HistoryRetention.TWENTY_FOUR_HOURS
-            db.pruneOldHistory(retention)
+            if (!db.insertSignal(state)) {
+                Log.w(TAG, "Signal sample was not persisted")
+            }
+            val now = System.currentTimeMillis()
+            if (now - lastPruneAtMs >= PRUNE_INTERVAL_MS) {
+                lastPruneAtMs = now
+                val retention = widgetPrefs?.getHistoryRetention() ?: HistoryRetention.TWENTY_FOUR_HOURS
+                db.pruneOldHistory(retention)
+            }
         }
     }
 
@@ -99,6 +120,15 @@ class OduRepository(
 
     fun clearAllHistory(): Int {
         return dbHelper?.clearAllHistory() ?: 0
+    }
+
+    /**
+     * Drops every pinned router certificate. The next HTTPS connection pins whatever
+     * certificate the router presents, which is the recovery path after a factory
+     * reset or a router replacement.
+     */
+    fun forgetPinnedCertificates() {
+        context?.let { CertificatePinStore(it).forgetAll() }
     }
 
     fun getHistoryRetention(): HistoryRetention {
@@ -166,6 +196,9 @@ class OduRepository(
             wanIpv6 = bundle.routerStatus?.wanIpv6,
             wanStatus = bundle.routerStatus?.currentWanStatus,
             wanMode = bundle.routerStatus?.opmsWanMode,
+            // An empty get_wwandst payload decodes successfully with null rates; that is
+            // still "no data", not a genuine 0 B/s reading.
+            trafficAvailable = bundle.traffic?.let { it.realRxSpeed != null || it.realTxSpeed != null } == true,
             downloadSpeedBps = bundle.traffic?.realRxSpeed ?: 0L,
             uploadSpeedBps = bundle.traffic?.realTxSpeed ?: 0L,
             dayRxBytes = bundle.traffic?.dayRxBytes ?: 0L,
@@ -194,7 +227,7 @@ class OduRepository(
             // Radio Selection & Cell Locks
             netSelect = p.netSelect,
             lteBandLock = p.lteBandLock,
-            nrBandLock = p.nrBandLock ?: p.nr5gSaBandLock,
+            nrBandLock = p.nrBandLock?.takeIf { it.isNotBlank() } ?: p.nr5gSaBandLock,
             lockLteCell = p.lockLteCell,
             lockNrCell = p.lockNrCell
         )

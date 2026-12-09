@@ -83,6 +83,7 @@ fun SettingsScreen(
     onAppearanceConfigChanged: (AppearanceConfig) -> Unit = {},
     onRouterCredentialsChanged: (RouterCredentials) -> Unit,
     onTestLogin: (RouterCredentials) -> Unit,
+    onForgetCertificatePin: () -> Unit = {},
     onNotificationConfigChanged: (NotificationConfig) -> Unit,
     onHistoryRetentionChanged: (HistoryRetention) -> Unit = {},
     onClearHistory: () -> Unit = {}
@@ -234,13 +235,13 @@ fun SettingsScreen(
                         enabled = !isTestingLogin,
                         modifier = Modifier.fillMaxWidth(),
                         onClick = {
+                            isLoginEnabled = true
                             val newCreds = RouterCredentials(
                                 host = hostInput,
                                 username = usernameInput,
                                 password = passwordInput,
-                                isLoginEnabled = isLoginEnabled
+                                isLoginEnabled = true
                             )
-                            onRouterCredentialsChanged(newCreds)
                             onTestLogin(newCreds)
                         }
                     )
@@ -265,6 +266,20 @@ fun SettingsScreen(
                             )
                         }
                     }
+
+                    InstrumentDivider()
+
+                    InstrumentButton(
+                        text = stringResource(R.string.settings_forget_certificate),
+                        filled = false,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = onForgetCertificatePin
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_forget_certificate_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
 

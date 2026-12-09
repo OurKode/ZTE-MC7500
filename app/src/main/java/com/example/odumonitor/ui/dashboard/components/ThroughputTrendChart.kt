@@ -39,18 +39,27 @@ fun ThroughputTrendChart(
     val ulColor = if (isDark) PaleBlue else PaleBlueInk
     val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
 
-    val dlPoints = if (isConnected) history.map { TimedMetricPoint(it.lastUpdated, it.downloadSpeedBps.toFloat()) } else emptyList()
-    val ulPoints = if (isConnected) history.map { TimedMetricPoint(it.lastUpdated, it.uploadSpeedBps.toFloat()) } else emptyList()
+    // Samples without traffic counters (guest session or rejected get_wwandst) are gaps,
+    // not 0 B/s, so they must not become a flat zero line.
+    val trafficHistory = if (isConnected) history.filter { it.trafficAvailable } else emptyList()
+    val dlPoints = trafficHistory.map { TimedMetricPoint(it.lastUpdated, it.downloadSpeedBps.toFloat()) }
+    val ulPoints = trafficHistory.map { TimedMetricPoint(it.lastUpdated, it.uploadSpeedBps.toFloat()) }
 
     val avgDl = if (dlPoints.isNotEmpty()) dlPoints.map { it.value.toDouble() }.average().toLong() else 0L
-    val actualMax = maxOf(
-        dlPoints.maxOfOrNull { it.value } ?: 0f,
-        ulPoints.maxOfOrNull { it.value } ?: 0f
-    )
+    val allValues = dlPoints.map { it.value } + ulPoints.map { it.value }
+    val actualMax = allValues.maxOrNull() ?: 0f
 
-    // Dynamic Y-Axis scale ceiling based strictly on peak/max traffic in the active time range.
-    // If the peak is 60 Mbps, the scale ceiling is exactly 60 Mbps, and dynamically adapts on range change.
-    val maxVal = if (actualMax > 0f) actualMax else 125_000f // Fallback to 1 Mbps when traffic is 0
+    // A single burst must not flatten the rest of the range. Scale to the 95th percentile
+    // of the positive samples and let the peak readout report the real maximum.
+    val positiveValues = allValues.filter { it > 0f }.sorted()
+    val scaleMax = if (positiveValues.isEmpty()) {
+        actualMax
+    } else {
+        val index = ((positiveValues.size - 1) * 0.95f).toInt().coerceIn(0, positiveValues.lastIndex)
+        positiveValues[index]
+    }
+
+    val maxVal = if (scaleMax > 0f) scaleMax else 125_000f // Fallback to 1 Mbps when traffic is 0
 
     val chartHeightDp = 76.dp
 
@@ -98,6 +107,17 @@ fun ThroughputTrendChart(
                         } else {
                             stringResource(R.string.chart_collecting_samples)
                         },
+                        style = MonoLabel,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                    )
+                }
+            } else if (trafficHistory.isEmpty()) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = stringResource(R.string.chart_traffic_unavailable),
                         style = MonoLabel,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
                     )
