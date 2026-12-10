@@ -2,6 +2,12 @@
 
 All notable changes to **ZTE MC7500 ODU Monitor** are documented in this file.
 
+## [1.6.1] - 2026-12-10
+
+### Fixed
+- **Login button & router lockout guard**: disabled `Save and test login` (showing `Signed in`) while credentials are unchanged and the router session is active, added a 3-second UI cooldown after failed attempts, and checked `login_fail_lock_lefttime` before sending `web_login` to avoid extending router lockouts.
+- **User-friendly error messages**: added `ErrorMessageMapper` so offline banners, notifications, Settings login failures, and Radio command errors show clear actionable copy (including certificate pin reset hints) instead of raw Java/OkHttp/JSON exceptions.
+
 ## [1.6.0] - 2026-12-09
 
 ### Added
