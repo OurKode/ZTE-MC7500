@@ -42,13 +42,17 @@ class OduRepository(
                 saveAndPruneSignalHistory(state)
                 emit(state)
             } else {
-                val rawErr = result.exceptionOrNull()?.message ?: text(R.string.repo_unreachable, "Network unreachable")
+                Log.w(TAG, "Telemetry fetch failed for ${creds.host}", result.exceptionOrNull())
+                val friendlyErr = com.example.odumonitor.data.remote.ErrorMessageMapper.toUserMessage(
+                    context,
+                    result.exceptionOrNull()
+                )
                 emit(
                     OduSignalState(
                         isConnected = false,
                         connectionType = text(R.string.repo_disconnected, "Disconnected"),
                         provider = text(R.string.repo_offline_provider, "ODU offline"),
-                        errorMessage = text(R.string.repo_link_error, "Cannot reach the ODU at ${creds.host}. Check the Wi-Fi or LAN link to the router. ($rawErr)", creds.host, rawErr),
+                        errorMessage = text(R.string.repo_link_error, "Cannot reach the ODU at ${creds.host}. $friendlyErr", creds.host, friendlyErr),
                         lastUpdated = System.currentTimeMillis()
                     )
                 )
@@ -65,12 +69,16 @@ class OduRepository(
             saveAndPruneSignalHistory(mapped)
             mapped
         } else {
-            val rawErr = result.exceptionOrNull()?.message ?: text(R.string.repo_unreachable, "Network unreachable")
+            Log.w(TAG, "Telemetry fetch failed for ${creds.host}", result.exceptionOrNull())
+            val friendlyErr = com.example.odumonitor.data.remote.ErrorMessageMapper.toUserMessage(
+                context,
+                result.exceptionOrNull()
+            )
             OduSignalState(
                 isConnected = false,
                 connectionType = text(R.string.repo_disconnected, "Disconnected"),
                 provider = text(R.string.repo_offline_provider, "ODU offline"),
-                errorMessage = text(R.string.repo_link_error, "Cannot reach the ODU at ${creds.host}. Check the Wi-Fi or LAN link to the router. ($rawErr)", creds.host, rawErr),
+                errorMessage = text(R.string.repo_link_error, "Cannot reach the ODU at ${creds.host}. $friendlyErr", creds.host, friendlyErr),
                 lastUpdated = System.currentTimeMillis()
             )
         }

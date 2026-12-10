@@ -266,7 +266,11 @@ class DashboardViewModel(
             val msg = if (res.isSuccess) {
                 context.getString(R.string.vm_login_success, "${res.getOrNull()?.take(8)}")
             } else {
-                context.getString(R.string.vm_login_failed, res.exceptionOrNull()?.message ?: "unknown error")
+                val friendlyErr = com.example.odumonitor.data.remote.ErrorMessageMapper.toUserMessage(
+                    context,
+                    res.exceptionOrNull()
+                )
+                context.getString(R.string.vm_login_failed, friendlyErr)
             }
             if (res.isSuccess) {
                 val newState = repository.fetchCurrentSignalOnce()
@@ -318,7 +322,11 @@ class DashboardViewModel(
             val msg = if (res.isSuccess) {
                 context.getString(R.string.vm_applied, actionName)
             } else {
-                context.getString(R.string.vm_apply_failed, actionName, res.exceptionOrNull()?.message ?: "unknown error")
+                val friendlyErr = com.example.odumonitor.data.remote.ErrorMessageMapper.toUserMessage(
+                    context,
+                    res.exceptionOrNull()
+                )
+                context.getString(R.string.vm_apply_failed, actionName, friendlyErr)
             }
             _uiState.value = _uiState.value.copy(
                 isExecutingRadioCommand = false,

@@ -159,12 +159,24 @@
     <string name="api_auth_required">This command needs a router login.</string>
     <string name="api_command_failed">Could not run %1$s.</string>
     <string name="api_bad_credentials">Wrong credentials (router response code %1$s).</string>
+    <string name="api_login_locked">Router login is temporarily locked. Try again in %1$d seconds.</string>
     <string name="api_empty_response">The router returned an empty response.</string>
     <string name="api_config_rejected">The router rejected the change (response code %1$s).</string>
     <string name="repo_unreachable">Network unreachable</string>
     <string name="repo_disconnected">Disconnected</string>
     <string name="repo_offline_provider">ODU offline</string>
-    <string name="repo_link_error">Cannot reach the ODU at %1$s. Check the Wi-Fi or LAN link to the router. (%2$s)</string>
+    <string name="repo_link_error">Cannot reach the ODU at %1$s. %2$s</string>
+
+    <!-- User-friendly error messages -->
+    <string name="err_cert_changed">Router certificate changed. Open Settings and tap \"Forget pinned certificate\".</string>
+    <string name="err_ssl_failed">Secure connection (HTTPS) to the router failed. Check the router address.</string>
+    <string name="err_timeout">The router took too long to respond. Check your Wi-Fi or LAN connection.</string>
+    <string name="err_unreachable">Cannot reach the router. Check the router IP and Wi-Fi or LAN link.</string>
+    <string name="err_unexpected_response">Received an unexpected response from the router.</string>
+    <string name="err_access_denied">Router denied access. Sign in again in Settings, or check if this firmware restricts the command.</string>
+    <string name="err_http">The router returned a server error. Try again in a moment.</string>
+    <string name="err_login_handshake">Could not start login with the router. Check the router address and try again.</string>
+    <string name="err_generic">Could not communicate with the router. Check your connection and try again.</string>
 
     <!-- Notification channels and alerts -->
     <string name="notif_channel_monitor_name">ODU monitoring</string>
