@@ -150,6 +150,20 @@ class OduApiService(
             val loginInfo = saltJson.firstOrNull()?.extractPayload<OduLoginInfoPayload>(json)
                 ?: throw IOException(text(R.string.api_salt_failed, "Could not read the login salt from the router."))
 
+            val lockSeconds = loginInfo.loginFailLockLefttime ?: 0
+            if (lockSeconds > 0) {
+                isCurrentlyLoggedIn = false
+                isDeveloperElevated = false
+                sessionToken = ZERO_TOKEN
+                throw IOException(
+                    text(
+                        R.string.api_login_locked,
+                        "Router login is temporarily locked. Try again in $lockSeconds seconds.",
+                        lockSeconds
+                    )
+                )
+            }
+
             val salt = loginInfo.zteWebSault
             if (salt.isNullOrBlank()) {
                 throw IOException(text(R.string.api_salt_empty, "The router did not return zte_web_sault."))
@@ -488,8 +502,7 @@ class OduApiService(
                         code.toString()
                     )
                 } else {
-                    text(R.string.api_command_failed, "Could not run the command.", method) +
-                        " " + (resp.error?.toString() ?: "")
+                    text(R.string.api_command_failed, "Could not run the command.", method)
                 }
             )
         }

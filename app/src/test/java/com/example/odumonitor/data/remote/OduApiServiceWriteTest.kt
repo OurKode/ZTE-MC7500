@@ -184,4 +184,20 @@ class OduApiServiceWriteTest {
         val writeTokens = recordedCalls.filter { it.method == "nwinfo_set_netselect" }.map { it.sessionToken }
         assertEquals(listOf("tok_1", "tok_1", "tok_1", "tok_1", "tok_1", "tok_2", "tok_2"), writeTokens)
     }
+
+    @Test
+    fun `login fails fast when router reports login_fail_lock_lefttime`() = runBlocking {
+        val service = buildMockService { call, _ ->
+            when (call.method) {
+                "web_login_info" -> """[{"jsonrpc":"2.0","id":1,"result":[0,{"zte_web_sault":"SALT1234","login_fail_num":3,"login_fail_lock_lefttime":45}]}]"""
+                else -> error("Should not call ${call.method} while locked")
+            }
+        }
+
+        val res = service.login("192.168.254.1", "Admin", "secret")
+
+        assertTrue(res.isFailure)
+        assertTrue(res.exceptionOrNull()?.message?.contains("45") == true)
+        assertEquals(listOf("web_login_info"), recordedCalls.map { it.method })
+    }
 }

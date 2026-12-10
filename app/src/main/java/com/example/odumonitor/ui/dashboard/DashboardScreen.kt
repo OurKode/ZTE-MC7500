@@ -196,6 +196,7 @@ fun DashboardScreen(
                                 isTestingLogin = uiState.isTestingLogin,
                                 loginStatusMessage = uiState.loginStatusMessage,
                                 loginStatusSuccess = uiState.loginStatusSuccess,
+                                isRouterLoggedIn = isConnected && uiState.signalState.isRouterLoggedIn,
                                 onConfigChanged = onWidgetConfigChanged,
                                 onAppearanceConfigChanged = onAppearanceConfigChanged,
                                 onRouterCredentialsChanged = onRouterCredentialsChanged,

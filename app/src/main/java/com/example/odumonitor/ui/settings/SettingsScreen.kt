@@ -32,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -79,6 +80,7 @@ fun SettingsScreen(
     isTestingLogin: Boolean,
     loginStatusMessage: String?,
     loginStatusSuccess: Boolean? = null,
+    isRouterLoggedIn: Boolean = false,
     onConfigChanged: (WidgetConfig) -> Unit,
     onAppearanceConfigChanged: (AppearanceConfig) -> Unit = {},
     onRouterCredentialsChanged: (RouterCredentials) -> Unit,
@@ -96,6 +98,25 @@ fun SettingsScreen(
     var isLoginEnabled by remember(routerCreds) { mutableStateOf(routerCreds.isLoginEnabled) }
     var showPassword by remember { mutableStateOf(false) }
     var confirmClearHistory by remember { mutableStateOf(false) }
+    var cooldownSeconds by remember { mutableStateOf(0) }
+    var wasTestingLogin by remember { mutableStateOf(false) }
+
+    LaunchedEffect(isTestingLogin, loginStatusSuccess) {
+        if (wasTestingLogin && !isTestingLogin && loginStatusSuccess == false) {
+            cooldownSeconds = 3
+            while (cooldownSeconds > 0) {
+                kotlinx.coroutines.delay(1000L)
+                cooldownSeconds--
+            }
+        }
+        wasTestingLogin = isTestingLogin
+    }
+
+    val isDirty = hostInput.trim() != routerCreds.host.trim() ||
+        usernameInput.trim() != routerCreds.username.trim() ||
+        passwordInput != routerCreds.password ||
+        !routerCreds.isLoginEnabled
+    val canSubmitLogin = !isTestingLogin && cooldownSeconds == 0 && (isDirty || !isRouterLoggedIn)
 
     if (confirmClearHistory) {
         AlertDialog(
@@ -229,10 +250,13 @@ fun SettingsScreen(
                     )
 
                     InstrumentButton(
-                        text = stringResource(
-                            if (isTestingLogin) R.string.settings_authenticating else R.string.settings_save_and_test_login
-                        ),
-                        enabled = !isTestingLogin,
+                        text = when {
+                            isTestingLogin -> stringResource(R.string.settings_authenticating)
+                            cooldownSeconds > 0 -> stringResource(R.string.settings_login_cooldown, cooldownSeconds)
+                            !isDirty && isRouterLoggedIn -> stringResource(R.string.settings_signed_in)
+                            else -> stringResource(R.string.settings_save_and_test_login)
+                        },
+                        enabled = canSubmitLogin,
                         modifier = Modifier.fillMaxWidth(),
                         onClick = {
                             isLoginEnabled = true
