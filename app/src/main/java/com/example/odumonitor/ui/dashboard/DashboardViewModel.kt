@@ -85,6 +85,8 @@ class DashboardViewModel(
     val uiState: StateFlow<DashboardUiState> = _uiState.asStateFlow()
 
     private var pollingJob: Job? = null
+    private var rangeLoadJob: Job? = null
+    private var refreshJob: Job? = null
 
     init {
         startPolling()
@@ -123,12 +125,20 @@ class DashboardViewModel(
         pollingJob?.cancel()
         pollingJob = viewModelScope.launch {
             repository.getSignalStream(_uiState.value.pollingIntervalMs).collect { newState ->
-                val updatedHistory = loadHistoryForActiveRange(_uiState.value.chartTimeRange, newState)
-                _uiState.value = _uiState.value.copy(
-                    signalState = newState,
-                    signalHistory = updatedHistory,
-                    isRefreshing = false
-                )
+                val activeRange = _uiState.value.chartTimeRange
+                val updatedHistory = loadHistoryForActiveRange(activeRange, newState)
+                _uiState.value = if (_uiState.value.chartTimeRange == activeRange) {
+                    _uiState.value.copy(
+                        signalState = newState,
+                        signalHistory = updatedHistory,
+                        isRefreshing = false
+                    )
+                } else {
+                    _uiState.value.copy(
+                        signalState = newState,
+                        isRefreshing = false
+                    )
+                }
             }
         }
     }
@@ -141,13 +151,16 @@ class DashboardViewModel(
     }
 
     fun setChartTimeRange(range: ChartTimeRange) {
+        rangeLoadJob?.cancel()
         val nextState = _uiState.value.copy(chartTimeRange = range)
         _uiState.value = nextState
         persistCurrentUiPreferences(nextState)
-        viewModelScope.launch {
+        rangeLoadJob = viewModelScope.launch {
             val currentSignal = _uiState.value.signalState
             val updatedHistory = loadHistoryForActiveRange(range, currentSignal)
-            _uiState.value = _uiState.value.copy(signalHistory = updatedHistory)
+            if (_uiState.value.chartTimeRange == range) {
+                _uiState.value = _uiState.value.copy(signalHistory = updatedHistory)
+            }
         }
     }
 
@@ -221,15 +234,24 @@ class DashboardViewModel(
     }
 
     fun refreshImmediately() {
-        viewModelScope.launch {
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isRefreshing = true)
             val newState = repository.fetchCurrentSignalOnce()
-            val updatedHistory = loadHistoryForActiveRange(_uiState.value.chartTimeRange, newState)
-            _uiState.value = _uiState.value.copy(
-                signalState = newState,
-                signalHistory = updatedHistory,
-                isRefreshing = false
-            )
+            val activeRange = _uiState.value.chartTimeRange
+            val updatedHistory = loadHistoryForActiveRange(activeRange, newState)
+            _uiState.value = if (_uiState.value.chartTimeRange == activeRange) {
+                _uiState.value.copy(
+                    signalState = newState,
+                    signalHistory = updatedHistory,
+                    isRefreshing = false
+                )
+            } else {
+                _uiState.value.copy(
+                    signalState = newState,
+                    isRefreshing = false
+                )
+            }
         }
     }
 
@@ -253,6 +275,7 @@ class DashboardViewModel(
     }
 
     fun testRouterLogin(creds: RouterCredentials) {
+        if (_uiState.value.isTestingLogin) return
         val effectiveCreds = creds.copy(isLoginEnabled = true)
         widgetPrefs.saveRouterCredentials(effectiveCreds)
         repository.resetAuthSession()
@@ -274,15 +297,26 @@ class DashboardViewModel(
             }
             if (res.isSuccess) {
                 val newState = repository.fetchCurrentSignalOnce()
-                val updatedHistory = loadHistoryForActiveRange(_uiState.value.chartTimeRange, newState)
-                _uiState.value = _uiState.value.copy(
-                    signalState = newState,
-                    signalHistory = updatedHistory,
-                    isRefreshing = false,
-                    isTestingLogin = false,
-                    loginStatusMessage = msg,
-                    loginStatusSuccess = true
-                )
+                val activeRange = _uiState.value.chartTimeRange
+                val updatedHistory = loadHistoryForActiveRange(activeRange, newState)
+                _uiState.value = if (_uiState.value.chartTimeRange == activeRange) {
+                    _uiState.value.copy(
+                        signalState = newState,
+                        signalHistory = updatedHistory,
+                        isRefreshing = false,
+                        isTestingLogin = false,
+                        loginStatusMessage = msg,
+                        loginStatusSuccess = true
+                    )
+                } else {
+                    _uiState.value.copy(
+                        signalState = newState,
+                        isRefreshing = false,
+                        isTestingLogin = false,
+                        loginStatusMessage = msg,
+                        loginStatusSuccess = true
+                    )
+                }
             } else {
                 _uiState.value = _uiState.value.copy(
                     isTestingLogin = false,
@@ -313,6 +347,7 @@ class DashboardViewModel(
     }
 
     private fun executeRadioAction(actionName: String, block: suspend () -> Result<Boolean>) {
+        if (_uiState.value.isExecutingRadioCommand) return
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(
                 isExecutingRadioCommand = true,

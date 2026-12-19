@@ -75,15 +75,16 @@ fun GatewayDetailsCard(
         )
     )
 
+    val motion = LocalMotionScale.current
     InstrumentPlate(modifier = modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(18.dp).animateContentSize()) {
+        Column(modifier = Modifier.padding(16.dp).animateContentSize(animationSpec = RetroMotion.layout(motion))) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 InstrumentDragHandle(dragHandleModifier)
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(6.dp))
                 Text(
                     text = stringResource(R.string.section_gateway),
                     style = EditorialTitle,

@@ -4,6 +4,7 @@ import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -61,7 +62,10 @@ class CardReorderState(
 
         val keys = cardKeys()
         val from = keys.indexOf(key)
-        if (from < 0) return
+        if (from < 0) {
+            stopDrag()
+            return
+        }
 
         val layout = listState.layoutInfo
         val current = layout.visibleItemsInfo.firstOrNull { it.key == key } ?: return
@@ -137,7 +141,7 @@ fun rememberCardReorderState(
     val keys = rememberUpdatedState(cardKeys)
     val move = rememberUpdatedState(onMove)
     val scope = rememberCoroutineScope()
-    return remember(listState, spacingPx) {
+    val state = remember(listState, spacingPx) {
         CardReorderState(
             listState = listState,
             scope = scope,
@@ -146,4 +150,8 @@ fun rememberCardReorderState(
             onMove = { from, to -> move.value(from, to) }
         )
     }
+    DisposableEffect(state) {
+        onDispose { state.stopDrag() }
+    }
+    return state
 }

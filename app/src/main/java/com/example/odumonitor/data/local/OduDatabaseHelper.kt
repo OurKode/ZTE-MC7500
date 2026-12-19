@@ -133,34 +133,54 @@ class OduDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_N
         return db.insert(TABLE_HISTORY, null, values) != -1L
     }
 
-    private fun readCursorRow(c: Cursor): OduSignalState {
-        val downRateCol = c.getColumnIndex(COLUMN_DOWN_RATE_BYTES)
-        val upRateCol = c.getColumnIndex(COLUMN_UP_RATE_BYTES)
-        val trafficAvailableCol = c.getColumnIndex(COLUMN_TRAFFIC_AVAILABLE)
-        return OduSignalState(
-            isConnected = c.getInt(c.getColumnIndexOrThrow(COLUMN_IS_CONNECTED)) == 1,
-            connectionType = c.getString(c.getColumnIndexOrThrow(COLUMN_CONNECTION_TYPE)) ?: "",
-            provider = c.getString(c.getColumnIndexOrThrow(COLUMN_PROVIDER)) ?: "-",
-            signalBar = c.getInt(c.getColumnIndexOrThrow(COLUMN_SIGNAL_BAR)),
-            lteRsrp = c.getInt(c.getColumnIndexOrThrow(COLUMN_LTE_RSRP)),
-            lteRsrq = c.getInt(c.getColumnIndexOrThrow(COLUMN_LTE_RSRQ)),
-            lteSinr = c.getFloat(c.getColumnIndexOrThrow(COLUMN_LTE_SINR)),
-            lteBand = c.getString(c.getColumnIndexOrThrow(COLUMN_LTE_BAND)) ?: "-",
-            ltePci = c.getInt(c.getColumnIndexOrThrow(COLUMN_LTE_PCI)),
-            lteCellId = c.getLong(c.getColumnIndexOrThrow(COLUMN_LTE_CELL_ID)),
-            nrRsrp = c.getInt(c.getColumnIndexOrThrow(COLUMN_NR_RSRP)),
-            nrRsrq = c.getInt(c.getColumnIndexOrThrow(COLUMN_NR_RSRQ)),
-            nrSinr = c.getFloat(c.getColumnIndexOrThrow(COLUMN_NR_SINR)),
-            nrBand = c.getString(c.getColumnIndexOrThrow(COLUMN_NR_BAND)) ?: "-",
-            nrPci = c.getInt(c.getColumnIndexOrThrow(COLUMN_NR_PCI)),
-            nrCellId = c.getLong(c.getColumnIndexOrThrow(COLUMN_NR_CELL_ID)),
-            isCaActive = c.getInt(c.getColumnIndexOrThrow(COLUMN_IS_CA_ACTIVE)) == 1,
-            caDetails = c.getString(c.getColumnIndexOrThrow(COLUMN_CA_DETAILS)) ?: "-",
-            downloadSpeedBps = if (downRateCol >= 0) c.getLong(downRateCol) else 0L,
-            uploadSpeedBps = if (upRateCol >= 0) c.getLong(upRateCol) else 0L,
-            trafficAvailable = trafficAvailableCol >= 0 && c.getInt(trafficAvailableCol) == 1,
+    private class CursorIndices(c: Cursor) {
+        val isConnected = c.getColumnIndexOrThrow(COLUMN_IS_CONNECTED)
+        val connectionType = c.getColumnIndexOrThrow(COLUMN_CONNECTION_TYPE)
+        val provider = c.getColumnIndexOrThrow(COLUMN_PROVIDER)
+        val signalBar = c.getColumnIndexOrThrow(COLUMN_SIGNAL_BAR)
+        val lteRsrp = c.getColumnIndexOrThrow(COLUMN_LTE_RSRP)
+        val lteRsrq = c.getColumnIndexOrThrow(COLUMN_LTE_RSRQ)
+        val lteSinr = c.getColumnIndexOrThrow(COLUMN_LTE_SINR)
+        val lteBand = c.getColumnIndexOrThrow(COLUMN_LTE_BAND)
+        val ltePci = c.getColumnIndexOrThrow(COLUMN_LTE_PCI)
+        val lteCellId = c.getColumnIndexOrThrow(COLUMN_LTE_CELL_ID)
+        val nrRsrp = c.getColumnIndexOrThrow(COLUMN_NR_RSRP)
+        val nrRsrq = c.getColumnIndexOrThrow(COLUMN_NR_RSRQ)
+        val nrSinr = c.getColumnIndexOrThrow(COLUMN_NR_SINR)
+        val nrBand = c.getColumnIndexOrThrow(COLUMN_NR_BAND)
+        val nrPci = c.getColumnIndexOrThrow(COLUMN_NR_PCI)
+        val nrCellId = c.getColumnIndexOrThrow(COLUMN_NR_CELL_ID)
+        val isCaActive = c.getColumnIndexOrThrow(COLUMN_IS_CA_ACTIVE)
+        val caDetails = c.getColumnIndexOrThrow(COLUMN_CA_DETAILS)
+        val downRate = c.getColumnIndex(COLUMN_DOWN_RATE_BYTES)
+        val upRate = c.getColumnIndex(COLUMN_UP_RATE_BYTES)
+        val trafficAvailable = c.getColumnIndex(COLUMN_TRAFFIC_AVAILABLE)
+        val timestamp = c.getColumnIndexOrThrow(COLUMN_TIMESTAMP)
+
+        fun readRow(c: Cursor): OduSignalState = OduSignalState(
+            isConnected = c.getInt(isConnected) == 1,
+            connectionType = c.getString(connectionType) ?: "",
+            provider = c.getString(provider) ?: "-",
+            signalBar = c.getInt(signalBar),
+            lteRsrp = c.getInt(lteRsrp),
+            lteRsrq = c.getInt(lteRsrq),
+            lteSinr = c.getFloat(lteSinr),
+            lteBand = c.getString(lteBand) ?: "-",
+            ltePci = c.getInt(ltePci),
+            lteCellId = c.getLong(lteCellId),
+            nrRsrp = c.getInt(nrRsrp),
+            nrRsrq = c.getInt(nrRsrq),
+            nrSinr = c.getFloat(nrSinr),
+            nrBand = c.getString(nrBand) ?: "-",
+            nrPci = c.getInt(nrPci),
+            nrCellId = c.getLong(nrCellId),
+            isCaActive = c.getInt(isCaActive) == 1,
+            caDetails = c.getString(caDetails) ?: "-",
+            downloadSpeedBps = if (downRate >= 0) c.getLong(downRate) else 0L,
+            uploadSpeedBps = if (upRate >= 0) c.getLong(upRate) else 0L,
+            trafficAvailable = trafficAvailable >= 0 && c.getInt(trafficAvailable) == 1,
             errorMessage = null,
-            lastUpdated = c.getLong(c.getColumnIndexOrThrow(COLUMN_TIMESTAMP))
+            lastUpdated = c.getLong(timestamp)
         )
     }
 
@@ -179,8 +199,11 @@ class OduDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_N
         )
 
         cursor.use { c ->
-            while (c.moveToNext()) {
-                list.add(readCursorRow(c))
+            if (c.moveToFirst()) {
+                val idx = CursorIndices(c)
+                do {
+                    list.add(idx.readRow(c))
+                } while (c.moveToNext())
             }
         }
         return list
@@ -188,72 +211,90 @@ class OduDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_N
 
     /**
      * Fetches connected history within the given time window in chronological order,
-     * aggregating into fixed wall-clock time buckets so historical points never shift or morph
-     * as new samples arrive.
+     * aggregating into fixed wall-clock time buckets in SQLite so historical points never
+     * shift or allocate thousands of rows in Kotlin.
      */
     fun getHistorySince(
         sinceTimestampMs: Long,
         windowDurationMs: Long = 5 * 60 * 1000L,
         maxPoints: Int = 60
     ): List<OduSignalState> {
-        val rawList = mutableListOf<OduSignalState>()
         val db = readableDatabase
-        val cursor = db.query(
-            TABLE_HISTORY,
-            null,
-            "$COLUMN_TIMESTAMP >= ? AND $COLUMN_IS_CONNECTED = 1",
-            arrayOf(sinceTimestampMs.toString()),
-            null,
-            null,
-            "$COLUMN_TIMESTAMP ASC",
-            null
-        )
-
-        cursor.use { c ->
-            while (c.moveToNext()) {
-                rawList.add(readCursorRow(c))
-            }
-        }
-
-        if (rawList.isEmpty()) return emptyList()
-
         val bucketSizeMs = (windowDurationMs / maxPoints.coerceAtLeast(1)).coerceAtLeast(1000L)
+
         if (bucketSizeMs <= 1000L) {
+            val rawList = mutableListOf<OduSignalState>()
+            val cursor = db.query(
+                TABLE_HISTORY,
+                null,
+                "$COLUMN_TIMESTAMP >= ? AND $COLUMN_IS_CONNECTED = 1",
+                arrayOf(sinceTimestampMs.toString()),
+                null,
+                null,
+                "$COLUMN_TIMESTAMP ASC",
+                null
+            )
+            cursor.use { c ->
+                if (c.moveToFirst()) {
+                    val idx = CursorIndices(c)
+                    do {
+                        rawList.add(idx.readRow(c))
+                    } while (c.moveToNext())
+                }
+            }
             return rawList
         }
 
-        // Group by fixed wall-clock bucket ID (timestamp / bucketSizeMs) so completed past buckets are 100% immutable
-        val grouped = rawList.groupBy { it.lastUpdated / bucketSizeMs }
-        val sortedBucketIds = grouped.keys.sorted()
-        val lastBucketId = sortedBucketIds.last()
+        val sql = """
+            SELECT
+                ($COLUMN_TIMESTAMP / ?) AS bucket_id,
+                MAX($COLUMN_TIMESTAMP) AS max_ts,
+                AVG(CASE WHEN $COLUMN_LTE_RSRP != 0 THEN $COLUMN_LTE_RSRP END) AS avg_lte_rsrp,
+                AVG($COLUMN_LTE_RSRQ) AS avg_lte_rsrq,
+                AVG($COLUMN_LTE_SINR) AS avg_lte_sinr,
+                AVG(CASE WHEN $COLUMN_NR_RSRP != 0 THEN $COLUMN_NR_RSRP END) AS avg_nr_rsrp,
+                AVG($COLUMN_NR_RSRQ) AS avg_nr_rsrq,
+                AVG($COLUMN_NR_SINR) AS avg_nr_sinr,
+                MAX($COLUMN_TRAFFIC_AVAILABLE) AS has_traffic,
+                AVG(CASE WHEN $COLUMN_TRAFFIC_AVAILABLE = 1 THEN $COLUMN_DOWN_RATE_BYTES END) AS avg_down,
+                AVG(CASE WHEN $COLUMN_TRAFFIC_AVAILABLE = 1 THEN $COLUMN_UP_RATE_BYTES END) AS avg_up
+            FROM $TABLE_HISTORY
+            WHERE $COLUMN_TIMESTAMP >= ? AND $COLUMN_IS_CONNECTED = 1
+            GROUP BY bucket_id
+            ORDER BY bucket_id ASC
+        """.trimIndent()
 
-        return sortedBucketIds.map { bucketId ->
-            val items = grouped[bucketId]!!
-            val latestInBucket = items.last()
-            val validLteRsrp = items.filter { it.lteRsrp != 0 }
-            val validNrRsrp = items.filter { it.nrRsrp != 0 }
-            val validTraffic = items.filter { it.trafficAvailable }
-
-            latestInBucket.copy(
-                lteRsrp = if (validLteRsrp.isNotEmpty()) validLteRsrp.map { it.lteRsrp }.average().toInt() else latestInBucket.lteRsrp,
-                lteRsrq = items.map { it.lteRsrq }.average().toInt(),
-                lteSinr = items.map { it.lteSinr.toDouble() }.average().toFloat(),
-                nrRsrp = if (validNrRsrp.isNotEmpty()) validNrRsrp.map { it.nrRsrp }.average().toInt() else latestInBucket.nrRsrp,
-                nrRsrq = items.map { it.nrRsrq }.average().toInt(),
-                nrSinr = items.map { it.nrSinr.toDouble() }.average().toFloat(),
-                // Average only the samples that actually carried traffic counters. Missing
-                // samples must not pull the bucket to zero, and a bucket with no sample at
-                // all stays unavailable instead of inventing 0 B/s.
-                trafficAvailable = validTraffic.isNotEmpty(),
-                downloadSpeedBps = if (validTraffic.isNotEmpty()) validTraffic.map { it.downloadSpeedBps }.average().toLong() else 0L,
-                uploadSpeedBps = if (validTraffic.isNotEmpty()) validTraffic.map { it.uploadSpeedBps }.average().toLong() else 0L,
-                lastUpdated = if (bucketId == lastBucketId) {
-                    latestInBucket.lastUpdated
-                } else {
-                    bucketId * bucketSizeMs + (bucketSizeMs / 2)
-                }
-            )
+        val result = mutableListOf<OduSignalState>()
+        val bucketStr = bucketSizeMs.toString()
+        val cursor = db.rawQuery(sql, arrayOf(bucketStr, sinceTimestampMs.toString()))
+        cursor.use { c ->
+            val count = c.count
+            var row = 0
+            while (c.moveToNext()) {
+                val bucketId = c.getLong(0)
+                val maxTs = c.getLong(1)
+                val isLastBucket = (row == count - 1)
+                val hasTraffic = c.getInt(8) == 1
+                result.add(
+                    OduSignalState(
+                        isConnected = true,
+                        lteRsrp = if (c.isNull(2)) 0 else c.getDouble(2).toInt(),
+                        lteRsrq = c.getDouble(3).toInt(),
+                        lteSinr = c.getFloat(4),
+                        nrRsrp = if (c.isNull(5)) 0 else c.getDouble(5).toInt(),
+                        nrRsrq = c.getDouble(6).toInt(),
+                        nrSinr = c.getFloat(7),
+                        trafficAvailable = hasTraffic,
+                        downloadSpeedBps = if (hasTraffic && !c.isNull(9)) c.getDouble(9).toLong() else 0L,
+                        uploadSpeedBps = if (hasTraffic && !c.isNull(10)) c.getDouble(10).toLong() else 0L,
+                        errorMessage = null,
+                        lastUpdated = if (isLastBucket) maxTs else bucketId * bucketSizeMs + (bucketSizeMs / 2)
+                    )
+                )
+                row++
+            }
         }
+        return result
     }
 
     fun pruneOldHistory(retention: HistoryRetention): Int {

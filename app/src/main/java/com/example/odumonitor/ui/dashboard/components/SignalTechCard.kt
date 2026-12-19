@@ -1,14 +1,19 @@
 package com.example.odumonitor.ui.dashboard.components
 
-import androidx.compose.foundation.background
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -53,47 +58,62 @@ fun SignalTechCard(
 ) {
     val hasValidSignal = isConnected && rsrp != 0
     val night = LocalRetroSkin.current == RetroSkin.CHARCOAL
+    val motion = LocalMotionScale.current
     val isChartVisible = if (is5g) appearanceConfig.show5gChart else appearanceConfig.show4gChart
 
     InstrumentPlate(modifier = modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(18.dp).animateContentSize()) {
+        Column(modifier = Modifier.padding(16.dp).animateContentSize(animationSpec = RetroMotion.layout(motion))) {
+            val cleanBand = when {
+                band.startsWith("LTE BAND ", ignoreCase = true) -> "B" + band.substringAfter("LTE BAND ", "").trim()
+                band.startsWith("BAND ", ignoreCase = true) -> "B" + band.substringAfter("BAND ", "").trim()
+                else -> band
+            }
+            val displayBand = when {
+                !isConnected -> null
+                cleanBand.isNotBlank() && cleanBand != "-" -> {
+                    val prefix = if (cleanBand.startsWith("B", true) || cleanBand.startsWith("n", true)) "" else "B"
+                    "$prefix$cleanBand"
+                }
+                else -> null
+            }
+            val headerTitle = if (displayBand != null) "$title \u00B7 $displayBand" else title
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 InstrumentDragHandle(dragHandleModifier)
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(6.dp))
                 Text(
-                    text = title,
+                    text = headerTitle,
                     style = EditorialTitle,
                     color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
 
-                val cleanBand = when {
-                    band.startsWith("LTE BAND ", ignoreCase = true) -> "B" + band.substringAfter("LTE BAND ", "").trim()
-                    band.startsWith("BAND ", ignoreCase = true) -> "B" + band.substringAfter("BAND ", "").trim()
-                    else -> band
-                }
-                val freqPart = dlFreqMhz?.let { "  ${it.toInt()} MHz" } ?: ""
-                val displayBand = when {
-                    !isConnected -> stringResource(R.string.traffic_state_offline)
-                    cleanBand.isNotBlank() && cleanBand != "-" -> {
-                        val prefix = if (cleanBand.startsWith("B", true) || cleanBand.startsWith("n", true)) "" else "B"
-                        "$prefix$cleanBand$freqPart"
-                    }
-                    else -> stringResource(R.string.tech_no_signal)
-                }
-
-                Spacer(Modifier.width(10.dp))
-                InstrumentTag(
-                    text = displayBand,
-                    selected = false,
-                    modifier = Modifier.widthIn(max = 168.dp)
-                )
-
                 Spacer(Modifier.width(8.dp))
+                if (!isConnected) {
+                    InstrumentTag(text = stringResource(R.string.traffic_state_offline), selected = false)
+                } else if (!bandLockStatus.isNullOrBlank()) {
+                    val lockTag = if (bandLockStatus == "AUTO") "AUTO" else "LOCK: $bandLockStatus"
+                    InstrumentTag(
+                        text = lockTag,
+                        selected = bandLockStatus != "AUTO",
+                        modifier = Modifier.widthIn(max = 156.dp)
+                    )
+                } else {
+                    val freqText = dlFreqMhz?.let { "${it.toInt()} MHz" } ?: stringResource(R.string.tech_no_signal)
+                    InstrumentTag(
+                        text = freqText,
+                        accent = displayBand != null,
+                        modifier = Modifier.widthIn(max = 156.dp)
+                    )
+                }
+
+                Spacer(Modifier.width(6.dp))
                 InstrumentCollapseToggle(collapsed = isCollapsed, onToggle = onToggleCollapsed)
             }
 
@@ -108,14 +128,11 @@ fun SignalTechCard(
                     )
                 )
             } else {
-                Spacer(Modifier.height(16.dp))
-                InstrumentDivider()
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(12.dp))
 
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(IntrinsicSize.Min),
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     MetricColumnItem(
@@ -128,8 +145,6 @@ fun SignalTechCard(
                         modifier = Modifier.weight(1f)
                     )
 
-                    MetricSeparator()
-
                     MetricColumnItem(
                         label = stringResource(R.string.tech_sinr),
                         valueText = if (hasValidSignal) "$sinr" else "--",
@@ -139,8 +154,6 @@ fun SignalTechCard(
                         onClick = { onMetricSelected(ChartMetric.SINR) },
                         modifier = Modifier.weight(1f)
                     )
-
-                    MetricSeparator()
 
                     MetricColumnItem(
                         label = stringResource(R.string.tech_rsrq),
@@ -154,7 +167,7 @@ fun SignalTechCard(
                 }
 
                 if (isChartVisible) {
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(12.dp))
                     InstrumentDivider()
                     Spacer(Modifier.height(12.dp))
 
@@ -167,7 +180,7 @@ fun SignalTechCard(
                     )
                 }
 
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(12.dp))
                 InstrumentDivider()
                 Spacer(Modifier.height(10.dp))
 
@@ -178,7 +191,7 @@ fun SignalTechCard(
                 ) {
                     val chanPrefix = stringResource(if (is5g) R.string.tech_arfcn else R.string.tech_earfcn)
                     val chanText = if (isConnected && earfcnOrArfcn != null) "$chanPrefix $earfcnOrArfcn" else "$chanPrefix -"
-                    val bwText = if (isConnected && bandwidth != null) "  $bandwidth" else ""
+                    val bwText = if (isConnected && bandwidth != null) " \u00B7 $bandwidth" else ""
                     Text(
                         text = "$chanText$bwText",
                         style = MonoLabel,
@@ -187,52 +200,24 @@ fun SignalTechCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
+                    Spacer(Modifier.width(8.dp))
                     Text(
                         text = if (isConnected) {
                             val p = stringResource(R.string.tech_pci)
                             val c = stringResource(R.string.tech_cell_id)
-                            "$p ${if (pci > 0) pci else "-"}  $c ${if (cellId > 0) cellId else "-"}"
+                            "$p ${if (pci > 0) pci else "-"} \u00B7 $c ${if (cellId > 0) cellId else "-"}"
                         } else {
-                            "${stringResource(R.string.tech_pci)} -  ${stringResource(R.string.tech_cell_id)} -"
+                            "${stringResource(R.string.tech_pci)} - \u00B7 ${stringResource(R.string.tech_cell_id)} -"
                         },
                         style = MonoLabel,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                }
-
-                if (isConnected && !bandLockStatus.isNullOrBlank()) {
-                    Spacer(Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = stringResource(R.string.tech_band_lock_label),
-                            style = PlateLabel,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        InstrumentTag(
-                            text = bandLockStatus,
-                            selected = bandLockStatus != "AUTO"
-                        )
-                    }
                 }
             }
         }
     }
-}
-
-@Composable
-private fun MetricSeparator() {
-    Box(
-        modifier = Modifier
-            .width(1.dp)
-            .fillMaxHeight()
-            .padding(vertical = 4.dp)
-            .background(MaterialTheme.colorScheme.outlineVariant)
-    )
 }
 
 @Composable
@@ -245,27 +230,57 @@ fun MetricColumnItem(
     isSelected: Boolean = false,
     onClick: (() -> Unit)? = null
 ) {
+    val night = LocalRetroSkin.current == RetroSkin.CHARCOAL
+    val motion = LocalMotionScale.current
+    val selectedLabelColor = if (night) MaterialTheme.colorScheme.primary else PaleBlueInk
+    val shape = RoundedCornerShape(10.dp)
+    val bg by animateColorAsState(
+        targetValue = if (isSelected) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant
+        },
+        animationSpec = RetroMotion.value(motion),
+        label = "rf-tile-bg"
+    )
+    val border by animateColorAsState(
+        targetValue = if (isSelected) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.outlineVariant
+        },
+        animationSpec = RetroMotion.value(motion),
+        label = "rf-tile-border"
+    )
+    val labelColor by animateColorAsState(
+        targetValue = if (isSelected) selectedLabelColor else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = RetroMotion.value(motion),
+        label = "rf-tile-label"
+    )
     Column(
         modifier = modifier
-            .heightIn(min = 74.dp)
+            .heightIn(min = 64.dp)
+            .clip(shape)
+            .background(bg, shape)
+            .border(if (isSelected) 1.5.dp else 1.dp, border, shape)
             .let { if (onClick != null) it.clickable(onClick = onClick) else it }
-            .padding(horizontal = 4.dp, vertical = 4.dp),
+            .padding(horizontal = 10.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.Start,
         verticalArrangement = Arrangement.Center
     ) {
         Text(
             text = label,
             style = PlateLabel,
-            color = if (isSelected) MaterialTheme.colorScheme.onSurface
-            else MaterialTheme.colorScheme.onSurfaceVariant
+            color = labelColor
         )
-        Spacer(Modifier.height(5.dp))
+        Spacer(Modifier.height(4.dp))
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
                 text = valueText,
                 style = MetricValue,
-                fontWeight = FontWeight.SemiBold,
-                color = valueColor
+                fontWeight = FontWeight.Bold,
+                color = valueColor,
+                maxLines = 1
             )
             if (unitText.isNotBlank()) {
                 Spacer(Modifier.width(3.dp))
@@ -273,16 +288,10 @@ fun MetricColumnItem(
                     text = unitText,
                     style = UnitLabel,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 3.dp)
+                    modifier = Modifier.padding(bottom = 2.dp),
+                    maxLines = 1
                 )
             }
         }
-        Spacer(Modifier.height(7.dp))
-        Box(
-            Modifier
-                .fillMaxWidth(if (isSelected) 0.6f else 0f)
-                .height(2.dp)
-                .background(if (isSelected) MaterialTheme.colorScheme.onSurface else Color.Transparent)
-        )
     }
 }

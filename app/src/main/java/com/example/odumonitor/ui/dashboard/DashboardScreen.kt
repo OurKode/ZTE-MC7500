@@ -1,6 +1,7 @@
 package com.example.odumonitor.ui.dashboard
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -29,6 +31,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Dp
@@ -51,9 +55,6 @@ import com.example.odumonitor.ui.radio.RadioControlScreen
 import com.example.odumonitor.ui.settings.SettingsScreen
 import com.example.odumonitor.ui.theme.*
 import com.example.odumonitor.util.FrequencyConverter
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -303,29 +304,32 @@ private fun MonitorContent(
             contentPadding = PaddingValues(horizontal = horizontalPad, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(spacing)
         ) {
-            item(key = "connection") {
+            item(key = "connection", contentType = "connection") {
                 ConnectionStatusBanner(
                     signal = signal,
                     routerHost = uiState.routerCredentials.host,
                     pollingInterval = uiState.pollingIntervalMs,
-                    chartTimeRange = uiState.chartTimeRange,
                     isRefreshing = uiState.isRefreshing,
                     onPollingIntervalSelected = onPollingIntervalSelected,
-                    onChartTimeRangeSelected = onChartTimeRangeSelected,
                     onRefresh = onRefresh,
-                    onOpenRouterSettings = onOpenSettings,
-                    isCollapsed = MonitorCard.CONNECTION in collapsed,
-                    onToggleCollapsed = { onToggleCard(MonitorCard.CONNECTION) }
+                    onOpenRouterSettings = onOpenSettings
+                )
+            }
+
+            item(key = "time-range", contentType = "time-range") {
+                ChartTimeRangeBar(
+                    selectedRange = uiState.chartTimeRange,
+                    onRangeSelected = onChartTimeRangeSelected
                 )
             }
 
             if (isConnected && packets.hasTrouble) {
-                item(key = "alert") {
+                item(key = "alert", contentType = "alert") {
                     PacketAlertStrip(signal = signal, isConnected = true)
                 }
             }
 
-            items(items = orderedCards, key = { it }) { cardId ->
+            items(items = orderedCards, key = { it }, contentType = { it }) { cardId ->
                 val dragging = reorder.draggingKey == cardId
                 val placement = if (dragging) Modifier else Modifier.animateItemPlacement()
                 Box(
@@ -340,6 +344,7 @@ private fun MonitorContent(
                             signal = signal,
                             history = uiState.signalHistory,
                             chartTimeRange = uiState.chartTimeRange,
+                            pollingIntervalMs = uiState.pollingIntervalMs,
                             onOpenSettings = onOpenSettings,
                             appearanceConfig = uiState.appearanceConfig,
                             isCollapsed = MonitorCard.TRAFFIC in collapsed,
@@ -427,8 +432,63 @@ private fun MonitorContent(
                 }
             }
 
-            item(key = "footer") {
+            item(key = "footer", contentType = "footer") {
                 Spacer(Modifier.height(12.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChartTimeRangeBar(
+    selectedRange: ChartTimeRange,
+    onRangeSelected: (ChartTimeRange) -> Unit
+) {
+    val motion = LocalMotionScale.current
+    InstrumentPlate(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ChartTimeRange.entries.forEach { rangeOption ->
+                val selected = selectedRange == rangeOption
+                val bg by animateColorAsState(
+                    targetValue = if (selected) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.surfaceVariant,
+                    animationSpec = RetroMotion.value(motion),
+                    label = "range-chip-bg"
+                )
+                val fg by animateColorAsState(
+                    targetValue = if (selected) MaterialTheme.colorScheme.onPrimary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    animationSpec = RetroMotion.value(motion),
+                    label = "range-chip-fg"
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(bg)
+                        .selectable(
+                            selected = selected,
+                            role = Role.Tab,
+                            onClick = { onRangeSelected(rangeOption) }
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = rangeOption.shortLabel,
+                        style = MonoLabel.copy(
+                            fontSize = 11.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                        ),
+                        color = fg
+                    )
+                }
             }
         }
     }
@@ -491,7 +551,7 @@ private fun DashboardTopBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.background)
+                .background(MaterialTheme.colorScheme.surface)
                 .statusBarsPadding()
                 .padding(horizontal = horizontalPad, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -506,18 +566,18 @@ private fun DashboardTopBar(
                     .background(signalContainer(level, night))
                     .border(
                         1.dp,
-                        signalColor(level, night).copy(alpha = 0.22f),
+                        signalColor(level, night).copy(alpha = 0.25f),
                         RoundedCornerShape(999.dp)
                     )
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                SignalLed(level = level, size = 5.dp)
+                SignalLed(level = level, size = 6.dp)
                 Spacer(Modifier.width(6.dp))
                 Text(
                     text = stringResource(if (isConnected) R.string.status_online else R.string.status_offline),
                     style = MonoLabel,
-                    color = signalColor(level, night)
+                    color = if (level == 0 && !night) PaleGreenInk else signalColor(level, night)
                 )
             }
 
@@ -525,8 +585,9 @@ private fun DashboardTopBar(
 
             Box(
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(48.dp)
                     .clip(MaterialTheme.shapes.small)
+                    .background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.small)
                     .border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.small)
                     .clickable(enabled = !isRefreshing, onClick = onRefresh),
                 contentAlignment = Alignment.Center
@@ -535,7 +596,7 @@ private fun DashboardTopBar(
                     CircularProgressIndicator(
                         modifier = Modifier.size(16.dp),
                         strokeWidth = 1.5.dp,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.primary
                     )
                 } else {
                     Icon(
@@ -559,65 +620,47 @@ private fun BottomNavigationBar(
     settingsLabel: String,
     onSelectTab: (Int) -> Unit
 ) {
-    Column(modifier = Modifier.background(MaterialTheme.colorScheme.background)) {
-        InstrumentDivider()
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .height(62.dp)
-        ) {
-            BottomNavItem(
-                selected = activeTab == DashboardNavTab.MONITOR,
-                onClick = { onSelectTab(DashboardNavTab.MONITOR.ordinal) },
-                icon = Icons.Default.SignalCellularAlt,
-                label = monitorLabel,
-                modifier = Modifier.weight(1f)
-            )
-            BottomNavItem(
-                selected = activeTab == DashboardNavTab.RADIO,
-                onClick = { onSelectTab(DashboardNavTab.RADIO.ordinal) },
-                icon = Icons.Default.SettingsInputAntenna,
-                label = radioLabel,
-                modifier = Modifier.weight(1f)
-            )
-            BottomNavItem(
-                selected = activeTab == DashboardNavTab.SETTINGS,
-                onClick = { onSelectTab(DashboardNavTab.SETTINGS.ordinal) },
-                icon = Icons.Default.Tune,
-                label = settingsLabel,
-                modifier = Modifier.weight(1f)
-            )
-        }
-    }
-}
+    val night = LocalRetroSkin.current == RetroSkin.CHARCOAL
+    val selectedText = if (night) MaterialTheme.colorScheme.primary else PaleBlueInk
+    val navColors = NavigationBarItemDefaults.colors(
+        selectedIconColor = MaterialTheme.colorScheme.primary,
+        selectedTextColor = selectedText,
+        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    val items = listOf(
+        Triple(DashboardNavTab.MONITOR, Icons.Default.SignalCellularAlt, monitorLabel),
+        Triple(DashboardNavTab.RADIO, Icons.Default.SettingsInputAntenna, radioLabel),
+        Triple(DashboardNavTab.SETTINGS, Icons.Default.Tune, settingsLabel)
+    )
 
-@Composable
-private fun BottomNavItem(
-    selected: Boolean,
-    onClick: () -> Unit,
-    icon: ImageVector,
-    label: String,
-    modifier: Modifier = Modifier
-) {
-    val tint = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-    Column(
-        modifier = modifier
-            .fillMaxHeight()
-            .clickable(onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Icon(imageVector = icon, contentDescription = label, tint = tint, modifier = Modifier.size(19.dp))
-        Spacer(Modifier.height(5.dp))
-        Text(text = label, style = UnitLabel, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Spacer(Modifier.height(4.dp))
-        Box(
-            Modifier
-                .width(16.dp)
-                .height(2.dp)
-                .background(if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent)
-        )
+    Column(modifier = Modifier.background(MaterialTheme.colorScheme.surface)) {
+        InstrumentDivider()
+        NavigationBar(
+            containerColor = MaterialTheme.colorScheme.surface,
+            tonalElevation = 0.dp
+        ) {
+            items.forEach { (tab, icon, label) ->
+                val selected = activeTab == tab
+                NavigationBarItem(
+                    selected = selected,
+                    onClick = { onSelectTab(tab.ordinal) },
+                    icon = { Icon(imageVector = icon, contentDescription = null) },
+                    label = {
+                        Text(
+                            text = label,
+                            style = UnitLabel.copy(
+                                fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Medium
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    colors = navColors
+                )
+            }
+        }
     }
 }
 
@@ -629,62 +672,45 @@ private fun SideNavigationRail(
     settingsLabel: String,
     onSelectTab: (Int) -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .width(92.dp)
-            .fillMaxHeight()
-            .background(MaterialTheme.colorScheme.surface)
-            .padding(vertical = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        RailNavItem(
-            selected = activeTab == DashboardNavTab.MONITOR,
-            onClick = { onSelectTab(DashboardNavTab.MONITOR.ordinal) },
-            icon = Icons.Default.SignalCellularAlt,
-            label = monitorLabel
-        )
-        Spacer(Modifier.height(8.dp))
-        RailNavItem(
-            selected = activeTab == DashboardNavTab.RADIO,
-            onClick = { onSelectTab(DashboardNavTab.RADIO.ordinal) },
-            icon = Icons.Default.SettingsInputAntenna,
-            label = radioLabel
-        )
-        Spacer(Modifier.height(8.dp))
-        RailNavItem(
-            selected = activeTab == DashboardNavTab.SETTINGS,
-            onClick = { onSelectTab(DashboardNavTab.SETTINGS.ordinal) },
-            icon = Icons.Default.Tune,
-            label = settingsLabel
-        )
-    }
-}
+    val night = LocalRetroSkin.current == RetroSkin.CHARCOAL
+    val selectedText = if (night) MaterialTheme.colorScheme.primary else PaleBlueInk
+    val railColors = NavigationRailItemDefaults.colors(
+        selectedIconColor = MaterialTheme.colorScheme.primary,
+        selectedTextColor = selectedText,
+        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    val items = listOf(
+        Triple(DashboardNavTab.MONITOR, Icons.Default.SignalCellularAlt, monitorLabel),
+        Triple(DashboardNavTab.RADIO, Icons.Default.SettingsInputAntenna, radioLabel),
+        Triple(DashboardNavTab.SETTINGS, Icons.Default.Tune, settingsLabel)
+    )
 
-@Composable
-private fun RailNavItem(
-    selected: Boolean,
-    onClick: () -> Unit,
-    icon: ImageVector,
-    label: String
-) {
-    val tint = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-    Column(
-        modifier = Modifier
-            .width(72.dp)
-            .clip(MaterialTheme.shapes.medium)
-            .clickable(onClick = onClick)
-            .padding(vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+    NavigationRail(
+        modifier = Modifier.fillMaxHeight(),
+        containerColor = MaterialTheme.colorScheme.surface
     ) {
-        Icon(imageVector = icon, contentDescription = label, tint = tint, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.height(6.dp))
-        Text(text = label, style = UnitLabel, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Spacer(Modifier.height(5.dp))
-        Box(
-            Modifier
-                .width(16.dp)
-                .height(2.dp)
-                .background(if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent)
-        )
+        Spacer(Modifier.height(16.dp))
+        items.forEach { (tab, icon, label) ->
+            val selected = activeTab == tab
+            NavigationRailItem(
+                selected = selected,
+                onClick = { onSelectTab(tab.ordinal) },
+                icon = { Icon(imageVector = icon, contentDescription = null) },
+                label = {
+                    Text(
+                        text = label,
+                        style = UnitLabel.copy(
+                            fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Medium
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
+                colors = railColors
+            )
+            Spacer(Modifier.height(8.dp))
+        }
     }
 }

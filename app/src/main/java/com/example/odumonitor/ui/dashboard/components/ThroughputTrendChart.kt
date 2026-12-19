@@ -1,20 +1,35 @@
 package com.example.odumonitor.ui.dashboard.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.odumonitor.R
 import com.example.odumonitor.data.local.ChartTimeRange
 import com.example.odumonitor.data.local.RetroSkin
@@ -23,9 +38,11 @@ import com.example.odumonitor.ui.common.TimedMetricPoint
 import com.example.odumonitor.ui.common.formatSpeed
 import com.example.odumonitor.ui.theme.LocalRetroSkin
 import com.example.odumonitor.ui.theme.MonoLabel
-import com.example.odumonitor.ui.theme.PaleBlue
 import com.example.odumonitor.ui.theme.PaleBlueInk
-import com.example.odumonitor.ui.theme.PlateLabel
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.abs
 
 @Composable
 fun ThroughputTrendChart(
@@ -35,195 +52,412 @@ fun ThroughputTrendChart(
     modifier: Modifier = Modifier
 ) {
     val isDark = LocalRetroSkin.current == RetroSkin.CHARCOAL
-    val dlColor = MaterialTheme.colorScheme.onSurface
-    val ulColor = if (isDark) PaleBlue else PaleBlueInk
-    val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
+    val dlColor = MaterialTheme.colorScheme.primary
+    val dlTextColor = if (isDark) dlColor else PaleBlueInk
+    val ulColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val crosshairColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+    val dotCenterColor = MaterialTheme.colorScheme.surface
+    val solidGridColor = MaterialTheme.colorScheme.outlineVariant
+    val dashedGridColor = MaterialTheme.colorScheme.outline
 
-    // Samples without traffic counters (guest session or rejected get_wwandst) are gaps,
-    // not 0 B/s, so they must not become a flat zero line.
-    val trafficHistory = if (isConnected) history.filter { it.trafficAvailable } else emptyList()
-    val dlPoints = trafficHistory.map { TimedMetricPoint(it.lastUpdated, it.downloadSpeedBps.toFloat()) }
-    val ulPoints = trafficHistory.map { TimedMetricPoint(it.lastUpdated, it.uploadSpeedBps.toFloat()) }
-
-    val avgDl = if (dlPoints.isNotEmpty()) dlPoints.map { it.value.toDouble() }.average().toLong() else 0L
-    val allValues = dlPoints.map { it.value } + ulPoints.map { it.value }
-    val actualMax = allValues.maxOrNull() ?: 0f
-
-    // A single burst must not flatten the rest of the range. Scale to the 95th percentile
-    // of the positive samples and let the peak readout report the real maximum.
-    val positiveValues = allValues.filter { it > 0f }.sorted()
-    val scaleMax = if (positiveValues.isEmpty()) {
-        actualMax
-    } else {
-        val index = ((positiveValues.size - 1) * 0.95f).toInt().coerceIn(0, positiveValues.lastIndex)
-        positiveValues[index]
-    }
-
-    val maxVal = if (scaleMax > 0f) scaleMax else 125_000f // Fallback to 1 Mbps when traffic is 0
-
-    val chartHeightDp = 76.dp
-
-    val windowEndMs = dlPoints.lastOrNull()?.timestampMs ?: System.currentTimeMillis()
+    val windowEndMs = history.lastOrNull()?.lastUpdated ?: System.currentTimeMillis()
     val windowDurationMs = chartTimeRange.durationMillis.coerceAtLeast(1000L)
     val windowStartMs = windowEndMs - windowDurationMs
     val maxGapMs = maxOf((windowDurationMs / 60L) * 4L, 15_000L)
 
-    Column(modifier = modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = "-${chartTimeRange.shortLabel.uppercase()}",
-                style = MonoLabel,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
-            )
-            Text(
-                text = stringResource(R.string.chart_scale, "0", formatSpeed(maxVal.toLong())),
-                style = MonoLabel,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
-            )
-            Text(
-                text = "0s",
-                style = MonoLabel,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
-            )
+    // Samples without traffic counters (guest session or rejected get_wwandst) are gaps,
+    // not 0 B/s, so they must not become a flat zero line. Filter to the active window so
+    // older samples never pile up at x = 0 during range switches.
+    val trafficHistory = remember(history, isConnected, windowStartMs) {
+        if (isConnected) history.filter { it.trafficAvailable && it.lastUpdated >= windowStartMs } else emptyList()
+    }
+    val dlPoints = remember(trafficHistory) {
+        trafficHistory.map { TimedMetricPoint(it.lastUpdated, it.downloadSpeedBps.toFloat()) }
+    }
+    val ulPoints = remember(trafficHistory) {
+        trafficHistory.map { TimedMetricPoint(it.lastUpdated, it.uploadSpeedBps.toFloat()) }
+    }
+
+    val (avgDl, actualMax, maxVal) = remember(dlPoints, ulPoints) {
+        val avg = if (dlPoints.isNotEmpty()) dlPoints.map { it.value.toDouble() }.average().toLong() else 0L
+        val allValues = dlPoints.map { it.value } + ulPoints.map { it.value }
+        val peak = allValues.maxOrNull() ?: 0f
+        val positiveValues = allValues.filter { it > 0f }.sorted()
+        val scaleMax = if (positiveValues.isEmpty()) {
+            peak
+        } else {
+            val index = ((positiveValues.size - 1) * 0.95f).toInt().coerceIn(0, positiveValues.lastIndex)
+            positiveValues[index]
         }
+        Triple(avg, peak, if (scaleMax > 0f) scaleMax else 125_000f)
+    }
+    val chartHeightDp = 132.dp
+    val yAxisWidth = 36.dp
 
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(chartHeightDp)
-                .padding(vertical = 4.dp)
-        ) {
-            if (!isConnected || history.isEmpty()) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = if (!isConnected) {
-                            stringResource(R.string.chart_paused_traffic)
-                        } else {
-                            stringResource(R.string.chart_collecting_samples)
-                        },
-                        style = MonoLabel,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                    )
-                }
-            } else if (trafficHistory.isEmpty()) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = stringResource(R.string.chart_traffic_unavailable),
-                        style = MonoLabel,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                    )
-                }
-            } else {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val w = size.width
-                    val h = size.height
-                    drawLine(gridColor, Offset(0f, 0f), Offset(w, 0f), 1f)
-                    drawLine(gridColor, Offset(0f, h * 0.5f), Offset(w, h * 0.5f), 1f)
-                    drawLine(gridColor, Offset(0f, h), Offset(w, h), 1f)
+    var scrubbedIndex by remember(trafficHistory.size, chartTimeRange) { mutableStateOf<Int?>(null) }
+    val timeFmtAxis = remember(chartTimeRange) {
+        SimpleDateFormat(
+            if (chartTimeRange == ChartTimeRange.ONE_MINUTE) "HH:mm:ss" else "HH:mm",
+            Locale.getDefault()
+        )
+    }
+    val timeFmtHms = remember { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }
+    val dashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f) }
+    val crosshairDash = remember { PathEffect.dashPathEffect(floatArrayOf(4f, 4f), 0f) }
 
-                    fun toTimedOffsets(pts: List<TimedMetricPoint>): List<Pair<Long, Offset>> {
-                        return pts.map { pt ->
-                            val timeFraction = ((pt.timestampMs - windowStartMs).toFloat() / windowDurationMs.toFloat()).coerceIn(0f, 1f)
-                            val x = timeFraction * w
-                            val norm = (pt.value / maxVal).coerceIn(0f, 1f)
-                            val y = h - (norm * (h - 4.dp.toPx())) - 2.dp.toPx()
-                            Pair(pt.timestampMs, Offset(x, y))
-                        }
-                    }
-
-                    fun drawLinearSeries(mapped: List<Pair<Long, Offset>>, color: Color) {
-                        if (mapped.isEmpty()) return
-                        if (mapped.size == 1) {
-                            drawCircle(color = color, radius = 3.dp.toPx(), center = mapped.first().second)
-                            return
-                        }
-
-                        val linePath = Path()
-                        val fillPath = Path()
-                        var segStartX = mapped.first().second.x
-
-                        linePath.moveTo(mapped.first().second.x, mapped.first().second.y)
-                        fillPath.moveTo(mapped.first().second.x, h)
-                        fillPath.lineTo(mapped.first().second.x, mapped.first().second.y)
-
-                        for (i in 1 until mapped.size) {
-                            val prev = mapped[i - 1]
-                            val curr = mapped[i]
-                            if (curr.first - prev.first > maxGapMs) {
-                                fillPath.lineTo(prev.second.x, h)
-                                fillPath.lineTo(segStartX, h)
-                                fillPath.close()
-
-                                segStartX = curr.second.x
-                                linePath.moveTo(curr.second.x, curr.second.y)
-                                fillPath.moveTo(curr.second.x, h)
-                                fillPath.lineTo(curr.second.x, curr.second.y)
-                            } else {
-                                linePath.lineTo(curr.second.x, curr.second.y)
-                                fillPath.lineTo(curr.second.x, curr.second.y)
-                            }
-                        }
-
-                        fillPath.lineTo(mapped.last().second.x, h)
-                        fillPath.lineTo(segStartX, h)
-                        fillPath.close()
-
-                        drawPath(
-                            path = fillPath,
-                            color = color.copy(alpha = 0.05f)
-                        )
-
-                        drawPath(
-                            path = linePath,
-                            color = color,
-                            style = Stroke(
-                                width = 1.75.dp.toPx(),
-                                cap = StrokeCap.Round,
-                                join = StrokeJoin.Round
-                            )
-                        )
-
-                        drawCircle(
-                            color = color,
-                            radius = 3.dp.toPx(),
-                            center = mapped.last().second
-                        )
-                    }
-
-                    drawLinearSeries(toTimedOffsets(dlPoints), dlColor)
-                    drawLinearSeries(toTimedOffsets(ulPoints), ulColor)
-                }
+    fun nearestIndexForX(x: Float, width: Float): Int? {
+        if (trafficHistory.isEmpty() || width <= 0f) return null
+        val targetMs = windowStartMs + ((x / width).coerceIn(0f, 1f) * windowDurationMs).toLong()
+        var bestIdx = 0
+        var bestDist = Long.MAX_VALUE
+        trafficHistory.forEachIndexed { idx, state ->
+            val d = abs(state.lastUpdated - targetMs)
+            if (d < bestDist) {
+                bestDist = d
+                bestIdx = idx
             }
         }
+        return bestIdx
+    }
 
+    Column(modifier = modifier.fillMaxWidth()) {
+        // Legend + Scrub Tooltip / Summary Row
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = stringResource(R.string.chart_traffic_title, chartTimeRange.shortLabel.uppercase()),
-                style = PlateLabel,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                text = stringResource(
-                    R.string.chart_average_peak,
-                    if (isConnected) formatSpeed(avgDl) else "--",
-                    if (isConnected) formatSpeed(actualMax.toLong()) else "--"
-                ),
-                style = MonoLabel,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
-            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(dlColor))
+                    Text(
+                        text = stringResource(R.string.chart_dl_legend),
+                        style = MonoLabel.copy(fontWeight = FontWeight.Bold),
+                        color = dlTextColor
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(ulColor))
+                    Text(
+                        text = stringResource(R.string.chart_ul_legend),
+                        style = MonoLabel.copy(fontWeight = FontWeight.Bold),
+                        color = ulColor
+                    )
+                }
+            }
+
+            Spacer(Modifier.width(8.dp))
+
+            val activeIdx = scrubbedIndex?.takeIf { it in trafficHistory.indices }
+            if (activeIdx != null) {
+                val pt = trafficHistory[activeIdx]
+                val stamp = timeFmtHms.format(Date(pt.lastUpdated))
+                Box(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(MaterialTheme.colorScheme.inverseSurface)
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                ) {
+                    Text(
+                        text = "$stamp · \u2193${formatCompactSpeed(pt.downloadSpeedBps)} \u2191${formatCompactSpeed(pt.uploadSpeedBps)}",
+                        style = MonoLabel.copy(fontSize = 10.sp),
+                        color = MaterialTheme.colorScheme.inverseOnSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            } else {
+                Text(
+                    text = stringResource(
+                        R.string.chart_average_peak,
+                        if (isConnected) formatSpeed(avgDl) else "--",
+                        if (isConnected) formatSpeed(actualMax.toLong()) else "--"
+                    ),
+                    style = MonoLabel.copy(fontSize = 10.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+            }
         }
+
+        Spacer(Modifier.height(6.dp))
+
+        if (!isConnected || history.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(chartHeightDp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = if (!isConnected) {
+                        stringResource(R.string.chart_paused_traffic)
+                    } else {
+                        stringResource(R.string.chart_collecting_samples)
+                    },
+                    style = MonoLabel,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                )
+            }
+        } else if (trafficHistory.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(chartHeightDp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = stringResource(R.string.chart_traffic_unavailable),
+                    style = MonoLabel,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                )
+            }
+        } else {
+            // Y-axis + 132dp Interactive Plot
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(chartHeightDp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(
+                    modifier = Modifier
+                        .width(yAxisWidth)
+                        .fillMaxHeight()
+                        .padding(end = 6.dp),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                    horizontalAlignment = Alignment.End
+                ) {
+                    Text(
+                        text = formatAxisSpeed(maxVal),
+                        style = MonoLabel.copy(fontSize = 9.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.End
+                    )
+                    Text(
+                        text = formatAxisSpeed(maxVal * 0.5f),
+                        style = MonoLabel.copy(fontSize = 9.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.End
+                    )
+                    Text(
+                        text = "0",
+                        style = MonoLabel.copy(fontSize = 9.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.End
+                    )
+                }
+
+                val chartA11ySummary = stringResource(
+                    R.string.chart_average_peak,
+                    formatSpeed(avgDl),
+                    formatSpeed(actualMax.toLong())
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .padding(vertical = 4.dp)
+                        .semantics { contentDescription = "Throughput chart, $chartA11ySummary" }
+                        .pointerInput(trafficHistory, windowStartMs, windowDurationMs) {
+                            detectTapGestures { offset ->
+                                val idx = nearestIndexForX(offset.x, size.width.toFloat())
+                                scrubbedIndex = if (scrubbedIndex == idx) null else idx
+                            }
+                        }
+                        .pointerInput(trafficHistory, windowStartMs, windowDurationMs) {
+                            detectHorizontalDragGestures(
+                                onDragStart = { offset ->
+                                    scrubbedIndex = nearestIndexForX(offset.x, size.width.toFloat())
+                                },
+                                onHorizontalDrag = { change, _ ->
+                                    change.consume()
+                                    scrubbedIndex = nearestIndexForX(change.position.x, size.width.toFloat())
+                                },
+                                onDragEnd = {},
+                                onDragCancel = {}
+                            )
+                        }
+                        .drawWithCache {
+                            val w = size.width
+                            val h = size.height
+                            val padY = 2.dp.toPx()
+                            val usableH = (h - 4.dp.toPx()).coerceAtLeast(1f)
+
+                            fun buildSeries(pts: List<TimedMetricPoint>): Triple<Path, Path, Offset?> {
+                                val linePath = Path()
+                                val fillPath = Path()
+                                if (pts.isEmpty()) return Triple(linePath, fillPath, null)
+                                fun mapPt(pt: TimedMetricPoint): Offset {
+                                    val timeFraction = ((pt.timestampMs - windowStartMs).toFloat() / windowDurationMs.toFloat()).coerceIn(0f, 1f)
+                                    val x = timeFraction * w
+                                    val norm = (pt.value / maxVal).coerceIn(0f, 1f)
+                                    val y = h - (norm * usableH) - padY
+                                    return Offset(x, y)
+                                }
+                                val firstOffset = mapPt(pts.first())
+                                if (pts.size == 1) return Triple(linePath, fillPath, firstOffset)
+
+                                var segStartX = firstOffset.x
+                                var prevOffset = firstOffset
+                                var prevTs = pts.first().timestampMs
+                                linePath.moveTo(firstOffset.x, firstOffset.y)
+                                fillPath.moveTo(firstOffset.x, h)
+                                fillPath.lineTo(firstOffset.x, firstOffset.y)
+
+                                for (i in 1 until pts.size) {
+                                    val pt = pts[i]
+                                    val currOffset = mapPt(pt)
+                                    if (pt.timestampMs - prevTs > maxGapMs) {
+                                        fillPath.lineTo(prevOffset.x, h)
+                                        fillPath.lineTo(segStartX, h)
+                                        fillPath.close()
+                                        segStartX = currOffset.x
+                                        linePath.moveTo(currOffset.x, currOffset.y)
+                                        fillPath.moveTo(currOffset.x, h)
+                                        fillPath.lineTo(currOffset.x, currOffset.y)
+                                    } else {
+                                        linePath.lineTo(currOffset.x, currOffset.y)
+                                        fillPath.lineTo(currOffset.x, currOffset.y)
+                                    }
+                                    prevOffset = currOffset
+                                    prevTs = pt.timestampMs
+                                }
+                                fillPath.lineTo(prevOffset.x, h)
+                                fillPath.lineTo(segStartX, h)
+                                fillPath.close()
+                                return Triple(linePath, fillPath, prevOffset)
+                            }
+
+                            val (dlLine, dlFill, dlLast) = buildSeries(dlPoints)
+                            val (ulLine, ulFill, ulLast) = buildSeries(ulPoints)
+                            val ulStroke = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                            val dlStroke = Stroke(width = 2.0.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                            val gridStrokePx = 1.dp.toPx()
+
+                            onDrawBehind {
+                                drawLine(solidGridColor, Offset(0f, 0f), Offset(w, 0f), gridStrokePx)
+                                drawLine(
+                                    color = dashedGridColor,
+                                    start = Offset(0f, h * 0.5f),
+                                    end = Offset(w, h * 0.5f),
+                                    strokeWidth = gridStrokePx,
+                                    pathEffect = dashEffect
+                                )
+                                drawLine(solidGridColor, Offset(0f, h), Offset(w, h), gridStrokePx)
+
+                                if (ulPoints.size > 1) {
+                                    drawPath(path = ulFill, color = ulColor.copy(alpha = 0.04f))
+                                    drawPath(path = ulLine, color = ulColor, style = ulStroke)
+                                } else if (ulLast != null) {
+                                    drawCircle(color = ulColor, radius = 3.5.dp.toPx(), center = ulLast)
+                                }
+
+                                if (dlPoints.size > 1) {
+                                    drawPath(path = dlFill, color = dlColor.copy(alpha = 0.12f))
+                                    drawPath(path = dlLine, color = dlColor, style = dlStroke)
+                                } else if (dlLast != null) {
+                                    drawCircle(color = dlColor, radius = 3.5.dp.toPx(), center = dlLast)
+                                }
+                            }
+                        }
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val w = size.width
+                        val h = size.height
+                        val padY = 2.dp.toPx()
+                        val usableH = (h - 4.dp.toPx()).coerceAtLeast(1f)
+                        fun mapPt(pt: TimedMetricPoint): Offset {
+                            val timeFraction = ((pt.timestampMs - windowStartMs).toFloat() / windowDurationMs.toFloat()).coerceIn(0f, 1f)
+                            val x = timeFraction * w
+                            val norm = (pt.value / maxVal).coerceIn(0f, 1f)
+                            val y = h - (norm * usableH) - padY
+                            return Offset(x, y)
+                        }
+
+                        val activeIdx = scrubbedIndex?.takeIf { it in dlPoints.indices && it in ulPoints.indices }
+                        if (activeIdx != null) {
+                            val dlPt = mapPt(dlPoints[activeIdx])
+                            val ulPt = mapPt(ulPoints[activeIdx])
+                            drawLine(
+                                color = crosshairColor,
+                                start = Offset(dlPt.x, 0f),
+                                end = Offset(dlPt.x, h),
+                                strokeWidth = 1.dp.toPx(),
+                                pathEffect = crosshairDash
+                            )
+                            drawCircle(color = ulColor, radius = 4.dp.toPx(), center = ulPt)
+                            drawCircle(color = dotCenterColor, radius = 2.dp.toPx(), center = ulPt)
+                            drawCircle(color = dlColor, radius = 5.dp.toPx(), center = dlPt)
+                            drawCircle(color = dotCenterColor, radius = 2.5.dp.toPx(), center = dlPt)
+                        } else if (dlPoints.isNotEmpty()) {
+                            val lastDl = mapPt(dlPoints.last())
+                            drawCircle(color = dlColor, radius = 3.5.dp.toPx(), center = lastDl)
+                            drawCircle(color = dotCenterColor, radius = 1.5.dp.toPx(), center = lastDl)
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(4.dp))
+
+            // Wall-clock X-axis timestamps
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = yAxisWidth),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                val midMs = windowStartMs + windowDurationMs / 2L
+                Text(
+                    text = timeFmtAxis.format(Date(windowStartMs)),
+                    style = MonoLabel.copy(fontSize = 9.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = timeFmtAxis.format(Date(midMs)),
+                    style = MonoLabel.copy(fontSize = 9.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = timeFmtAxis.format(Date(windowEndMs)),
+                    style = MonoLabel.copy(fontSize = 9.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+private fun formatAxisSpeed(bytesPerSec: Float): String {
+    if (!bytesPerSec.isFinite() || bytesPerSec <= 0f) return "0"
+    val bps = bytesPerSec * 8f
+    return when {
+        bps >= 1_000_000f -> String.format(Locale.US, "%.0fM", bps / 1_000_000f)
+        bps >= 1_000f -> String.format(Locale.US, "%.0fK", bps / 1_000f)
+        else -> String.format(Locale.US, "%.0fb", bps)
+    }
+}
+
+private fun formatCompactSpeed(bytesPerSec: Long): String {
+    if (bytesPerSec <= 0L) return "0b"
+    val bps = bytesPerSec * 8.0
+    return when {
+        bps >= 1_000_000.0 -> String.format(Locale.US, "%.1fM", bps / 1_000_000.0)
+        bps >= 1_000.0 -> String.format(Locale.US, "%.0fK", bps / 1_000.0)
+        else -> String.format(Locale.US, "%.0fb", bps)
     }
 }

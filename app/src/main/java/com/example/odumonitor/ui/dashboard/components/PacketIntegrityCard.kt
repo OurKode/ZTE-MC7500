@@ -54,19 +54,20 @@ fun PacketIntegrityCard(
         MaterialTheme.colorScheme.outline
     }
 
+    val motion = LocalMotionScale.current
     InstrumentPlate(
         modifier = modifier.fillMaxWidth(),
         color = cardColor,
         borderColor = borderColor
     ) {
-        Column(modifier = Modifier.padding(18.dp).animateContentSize()) {
+        Column(modifier = Modifier.padding(16.dp).animateContentSize(animationSpec = RetroMotion.layout(motion))) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 InstrumentDragHandle(dragHandleModifier)
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(6.dp))
                 Text(
                     text = stringResource(R.string.section_link_integrity),
                     style = EditorialTitle,
@@ -75,7 +76,7 @@ fun PacketIntegrityCard(
                 )
                 PacketStatusBadge(packets = packets, isConnected = isConnected, severity = severity)
 
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(6.dp))
                 InstrumentCollapseToggle(collapsed = isCollapsed, onToggle = onToggleCollapsed)
             }
 

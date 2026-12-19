@@ -12,6 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.odumonitor.R
 import com.example.odumonitor.data.local.AppearanceConfig
@@ -33,22 +34,24 @@ fun RouterTrafficCard(
     chartTimeRange: ChartTimeRange,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    pollingIntervalMs: Long = 3000L,
     appearanceConfig: AppearanceConfig = AppearanceConfig(),
     isCollapsed: Boolean = false,
     onToggleCollapsed: () -> Unit = {},
     dragHandleModifier: Modifier = Modifier
 ) {
-    val night = LocalRetroSkin.current == RetroSkin.CHARCOAL
     val motion = LocalMotionScale.current
-    val uploadColor = if (night) PaleBlue else PaleBlueInk
+    val downloadColor = MaterialTheme.colorScheme.primary
+    val uploadColor = MaterialTheme.colorScheme.onSurface
     val isConnected = signal.isConnected
+    val intervalTag = "${pollingIntervalMs / 1000}s"
 
     InstrumentPlate(modifier = modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .animateContentSize()
-                .padding(18.dp)
+                .animateContentSize(animationSpec = RetroMotion.layout(motion))
+                .padding(16.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -56,7 +59,7 @@ fun RouterTrafficCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 InstrumentDragHandle(dragHandleModifier)
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(6.dp))
                 Text(
                     text = stringResource(R.string.section_throughput),
                     style = EditorialTitle,
@@ -64,22 +67,24 @@ fun RouterTrafficCard(
                     modifier = Modifier.weight(1f)
                 )
 
+                val stateLabel = when {
+                    !isConnected -> stringResource(R.string.traffic_state_offline)
+                    signal.isRouterLoggedIn -> stringResource(R.string.traffic_state_admin)
+                    else -> stringResource(R.string.traffic_state_guest)
+                }
                 Box(
                     modifier = Modifier
-                        .heightIn(min = 32.dp)
-                        .clickable(onClick = onOpenSettings)
+                        .heightIn(min = 48.dp)
+                        .clickable(onClick = onOpenSettings),
+                    contentAlignment = Alignment.Center
                 ) {
                     InstrumentTag(
-                        text = when {
-                            !isConnected -> stringResource(R.string.traffic_state_offline)
-                            signal.isRouterLoggedIn -> stringResource(R.string.traffic_state_admin)
-                            else -> stringResource(R.string.traffic_state_guest)
-                        },
-                        selected = isConnected && signal.isRouterLoggedIn
+                        text = "$stateLabel \u00B7 $intervalTag",
+                        accent = isConnected && signal.isRouterLoggedIn
                     )
                 }
 
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(6.dp))
                 InstrumentCollapseToggle(collapsed = isCollapsed, onToggle = onToggleCollapsed)
             }
 
@@ -93,9 +98,9 @@ fun RouterTrafficCard(
                     )
                 )
             } else {
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(12.dp))
                 InstrumentDivider()
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(12.dp))
 
                 Row(
                     modifier = Modifier
@@ -106,7 +111,7 @@ fun RouterTrafficCard(
                         label = stringResource(R.string.traffic_download),
                         value = if (isConnected && signal.trafficAvailable) formatSpeed(signal.downloadSpeedBps) else null,
                         peak = if (isConnected) formatSpeed(signal.peakDownloadSpeedBps) else null,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = downloadColor,
                         motionScale = motion,
                         modifier = Modifier.weight(1f)
                     )
@@ -131,7 +136,7 @@ fun RouterTrafficCard(
                 }
 
                 if (appearanceConfig.showTrafficChart) {
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(12.dp))
                     InstrumentDivider()
                     Spacer(Modifier.height(12.dp))
                     ThroughputTrendChart(
@@ -178,13 +183,15 @@ private fun HeroReadout(
                 Crossfade(
                     targetState = numeral,
                     animationSpec = RetroMotion.value(motionScale),
-                    label = "hero-numeral"
+                    label = "hero-numeral",
+                    modifier = Modifier.weight(1f, fill = false)
                 ) { shown ->
                     Text(
                         text = shown,
                         style = HeroNumeral,
                         color = color,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 if (unit.isNotEmpty()) {
@@ -193,6 +200,7 @@ private fun HeroReadout(
                         text = unit,
                         style = UnitLabel,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
                         modifier = Modifier.padding(bottom = 8.dp)
                     )
                 }
@@ -202,7 +210,9 @@ private fun HeroReadout(
         Text(
             text = peak?.let { stringResource(R.string.traffic_peak, it) } ?: " ",
             style = MonoLabel,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

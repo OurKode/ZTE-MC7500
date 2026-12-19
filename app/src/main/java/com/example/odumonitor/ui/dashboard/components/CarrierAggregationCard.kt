@@ -23,18 +23,19 @@ fun CarrierAggregationCard(
     dragHandleModifier: Modifier = Modifier
 ) {
     val night = LocalRetroSkin.current == RetroSkin.CHARCOAL
+    val motion = LocalMotionScale.current
     val isConnected = signal.isConnected
     val isActive = isConnected && signal.isCaActive
 
     InstrumentPlate(modifier = modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(18.dp).animateContentSize()) {
+        Column(modifier = Modifier.padding(16.dp).animateContentSize(animationSpec = RetroMotion.layout(motion))) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 InstrumentDragHandle(dragHandleModifier)
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(6.dp))
                 Text(
                     text = stringResource(R.string.ca_title),
                     style = EditorialTitle,
@@ -51,14 +52,23 @@ fun CarrierAggregationCard(
                     selected = isActive
                 )
 
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(6.dp))
                 InstrumentCollapseToggle(collapsed = isCollapsed, onToggle = onToggleCollapsed)
             }
 
-            if (!isCollapsed) {
-                Spacer(Modifier.height(16.dp))
+            if (isCollapsed) {
+                Spacer(Modifier.height(8.dp))
+                InstrumentSummaryLine(
+                    text = if (isActive && signal.caDetails != "-") {
+                        signal.caDetails
+                    } else {
+                        stringResource(R.string.ca_inactive_detail)
+                    }
+                )
+            } else {
+                Spacer(Modifier.height(12.dp))
                 InstrumentDivider()
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(12.dp))
 
                 Text(
                     text = if (isActive && signal.caDetails != "-") {
@@ -67,7 +77,11 @@ fun CarrierAggregationCard(
                         stringResource(R.string.ca_inactive_detail)
                     },
                     style = MonoLabel,
-                    color = if (isActive) signalColor(0, night) else MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (isActive) {
+                        if (night) SignalExcellent else PaleGreenInk
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
                 )
 
                 Spacer(Modifier.height(12.dp))
