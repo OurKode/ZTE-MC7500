@@ -284,8 +284,8 @@ private fun DetailedSignalCard(
                 section.band?.let { band ->
                     PastelPill(
                         text = band,
-                        background = if (isFiveG) colors.infoContainer else colors.inset,
-                        foreground = if (isFiveG) colors.info else colors.ink2
+                        background = if (isFiveG) colors.accentContainer else colors.inset,
+                        foreground = if (isFiveG) colors.accent else colors.ink2
                     )
                 }
             }
@@ -461,7 +461,7 @@ private fun TrafficGatewayBentoCard(
             Text(
                 text = "\u2193 ${traffic.dlSpeed}",
                 style = TextStyle(
-                    color = colors.ink,
+                    color = colors.accent,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold
                 ),

@@ -232,8 +232,8 @@ private fun CompactNetworkCard(
                     Spacer(modifier = GlanceModifier.width(5.dp))
                     PastelPill(
                         text = band,
-                        background = if (isFiveG) colors.infoContainer else colors.inset,
-                        foreground = if (isFiveG) colors.info else colors.ink2
+                        background = if (isFiveG) colors.accentContainer else colors.inset,
+                        foreground = if (isFiveG) colors.accent else colors.ink2
                     )
                 }
                 Spacer(modifier = GlanceModifier.defaultWeight())

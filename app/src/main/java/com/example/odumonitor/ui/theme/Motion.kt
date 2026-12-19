@@ -9,6 +9,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntSize
 
 /**
  * One curve for the whole application. A meter's needle does not ease four
@@ -38,6 +39,9 @@ object RetroMotion {
 
     /** Generic so the same value-change curve can drive Dp, Color and Float alike. */
     fun <T> value(scale: Float) = tween<T>(durationMillis = (VALUE_MS * scale).toInt(), easing = Easing)
+
+    /** Non-bouncy layout fold/expand curve for card containers. */
+    fun layout(scale: Float) = tween<IntSize>(durationMillis = (SHEET_MS * scale).toInt(), easing = Easing)
 }
 
 /**

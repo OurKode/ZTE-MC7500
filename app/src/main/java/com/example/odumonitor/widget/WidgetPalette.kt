@@ -18,12 +18,16 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.example.odumonitor.data.local.RetroSkin
+import com.example.odumonitor.ui.theme.CharcoalAccent
+import com.example.odumonitor.ui.theme.CharcoalAccentContainer
 import com.example.odumonitor.ui.theme.CharcoalHairline
 import com.example.odumonitor.ui.theme.CharcoalInk
 import com.example.odumonitor.ui.theme.CharcoalInk2
 import com.example.odumonitor.ui.theme.CharcoalInset
 import com.example.odumonitor.ui.theme.CharcoalPlate
 import com.example.odumonitor.ui.theme.CharcoalShell
+import com.example.odumonitor.ui.theme.CreamAccent
+import com.example.odumonitor.ui.theme.CreamAccentContainer
 import com.example.odumonitor.ui.theme.CreamHairline
 import com.example.odumonitor.ui.theme.CreamInk
 import com.example.odumonitor.ui.theme.CreamInk2
@@ -64,7 +68,9 @@ data class WidgetColors(
     val bad: ColorProvider,
     val badContainer: ColorProvider,
     val info: ColorProvider,
-    val infoContainer: ColorProvider
+    val infoContainer: ColorProvider,
+    val accent: ColorProvider,
+    val accentContainer: ColorProvider
 ) {
     fun signalInk(level: Int): ColorProvider = when (level) {
         0 -> good
@@ -99,7 +105,9 @@ fun widgetColors(skin: RetroSkin): WidgetColors = WidgetColors(
     bad = pair(skin, SignalPoorLight, SignalPoor),
     badContainer = pair(skin, PaleRed, PaleRedNight),
     info = pair(skin, PaleBlueInk, PaleBlue),
-    infoContainer = pair(skin, PaleBlue, PaleBlueNight)
+    infoContainer = pair(skin, PaleBlue, PaleBlueNight),
+    accent = pair(skin, CreamAccent, CharcoalAccent),
+    accentContainer = pair(skin, CreamAccentContainer, CharcoalAccentContainer)
 )
 
 fun rsrpLevel(rsrp: Int): Int = when {

@@ -79,6 +79,8 @@
     <string name="chart_collecting_samples">COLLECTING SAMPLES</string>
     <string name="chart_traffic_unavailable">NO TRAFFIC DATA</string>
     <string name="chart_min_avg_max">MIN %1$s  AVG %2$s  MAX %3$s</string>
+    <string name="chart_dl_legend">DL</string>
+    <string name="chart_ul_legend">UL</string>
 
     <!-- Radio tech plates -->
     <string name="tech_5g">5G NR</string>

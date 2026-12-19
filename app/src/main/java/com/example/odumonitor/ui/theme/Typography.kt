@@ -49,14 +49,14 @@ private fun base(
 )
 
 /** The number you walk over to the screen to read. */
-val HeroNumeral = base(42, FontWeight.SemiBold, 46, tracking = -0.8f, tabular = true)
+val HeroNumeral = base(30, FontWeight.Bold, 34, tracking = -0.8f, tabular = true)
 
 /** Secondary reading, same anatomy one rank down. */
-val SubNumeral = base(24, FontWeight.SemiBold, 28, tabular = true)
+val SubNumeral = base(22, FontWeight.SemiBold, 26, tabular = true)
 
-/** Page and card titles. Editorial, tight, never uppercase. */
-val EditorialDisplay = base(34, FontWeight.Normal, 39, tracking = -0.7f, family = EditorialFamily)
-val EditorialTitle = base(21, FontWeight.Medium, 27, tracking = -0.3f, family = EditorialFamily)
+/** Page and card titles. Crisp sans-serif with tight tracking. */
+val EditorialDisplay = base(26, FontWeight.Bold, 31, tracking = -0.5f)
+val EditorialTitle = base(17, FontWeight.SemiBold, 22, tracking = -0.2f)
 
 /** Uppercase micro-label above a value. */
 val PlateLabel = base(10, FontWeight.SemiBold, 12, tracking = 1.1f)

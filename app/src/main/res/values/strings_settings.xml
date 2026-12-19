@@ -32,8 +32,8 @@
     <string name="settings_skin_label">Palette</string>
     <string name="settings_skin_system">System</string>
     <string name="settings_skin_system_hint">Follows your device light and dark theme</string>
-    <string name="settings_skin_cream">Bone</string>
-    <string name="settings_skin_charcoal">Charcoal</string>
+    <string name="settings_skin_cream">Glacier Light</string>
+    <string name="settings_skin_charcoal">Slate Dark</string>
     <string name="settings_chart_elements_title">Chart elements</string>
     <string name="settings_chart_traffic">Traffic chart (download and upload)</string>
     <string name="settings_chart_5g">5G NR signal chart</string>

@@ -1,7 +1,5 @@
 package com.example.odumonitor.ui.theme
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,10 +13,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -27,22 +25,23 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -57,7 +56,7 @@ import com.example.odumonitor.data.local.RetroSkin
 @Composable
 fun InstrumentPlate(
     modifier: Modifier = Modifier,
-    corner: Dp = 12.dp,
+    corner: Dp = 14.dp,
     color: Color = MaterialTheme.colorScheme.surface,
     borderColor: Color = MaterialTheme.colorScheme.outline,
     content: @Composable () -> Unit
@@ -123,13 +122,14 @@ fun InstrumentWordmark(
     barHeight: Dp = 15.dp
 ) {
     val tile = barHeight * 1.7f
-    val barColor = MaterialTheme.colorScheme.surface
+    val tileColor = MaterialTheme.colorScheme.primary
+    val barColor = MaterialTheme.colorScheme.onPrimary
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Box(
             modifier = Modifier
                 .size(tile)
-                .clip(RoundedCornerShape(6.dp))
-                .background(color),
+                .clip(RoundedCornerShape(7.dp))
+                .background(tileColor),
             contentAlignment = Alignment.Center
         ) {
             androidx.compose.foundation.Canvas(
@@ -152,34 +152,52 @@ fun InstrumentWordmark(
         Text(
             text = "ZTE MC7500",
             style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Bold,
             color = color,
-            letterSpacing = (-0.2).sp
+            letterSpacing = (-0.3).sp
         )
     }
 }
 
-/** Status tag. Pill-shaped, small, pastel, uppercase. */
+/** Status tag. Pill-shaped by default, or compact rounded badge when [accent] is true. */
 @Composable
-fun InstrumentTag(text: String, modifier: Modifier = Modifier, selected: Boolean = false) {
-    val shape = RoundedCornerShape(999.dp)
+fun InstrumentTag(
+    text: String,
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    accent: Boolean = false
+) {
+    val shape = RoundedCornerShape(if (accent) 6.dp else 999.dp)
     val night = LocalRetroSkin.current == RetroSkin.CHARCOAL
-    val background = if (selected) signalContainer(0, night) else MaterialTheme.colorScheme.surfaceVariant
-    val foreground = if (selected) signalColor(0, night) else MaterialTheme.colorScheme.onSurfaceVariant
+    val background = when {
+        accent -> MaterialTheme.colorScheme.primaryContainer
+        selected -> signalContainer(0, night)
+        else -> MaterialTheme.colorScheme.surfaceVariant
+    }
+    val foreground = when {
+        accent -> MaterialTheme.colorScheme.onPrimaryContainer
+        selected -> if (night) SignalExcellent else PaleGreenInk
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val border = when {
+        accent -> MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
+        selected -> signalColor(0, night).copy(alpha = 0.25f)
+        else -> MaterialTheme.colorScheme.outline
+    }
     Box(
         modifier
             .clip(shape)
             .background(background, shape)
-            .border(1.dp, if (selected) foreground.copy(alpha = 0.22f) else MaterialTheme.colorScheme.outline, shape)
-            .heightIn(min = 22.dp)
+            .border(1.dp, border, shape)
+            .heightIn(min = 24.dp)
             .padding(horizontal = 9.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = text,
             style = UnitLabel.copy(
-                fontWeight = FontWeight.Medium,
-                letterSpacing = 0.5.sp
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.4.sp
             ),
             color = foreground,
             maxLines = 1,
@@ -203,9 +221,9 @@ fun InstrumentCollapseToggle(
     )
     Box(
         modifier = modifier
-            .size(40.dp)
+            .size(48.dp)
             .clip(MaterialTheme.shapes.small)
-            .clickable(onClickLabel = description, onClick = onToggle),
+            .clickable(onClickLabel = description, role = Role.Button, onClick = onToggle),
         contentAlignment = Alignment.Center
     ) {
         Text(
@@ -224,14 +242,14 @@ fun InstrumentCollapseToggle(
 @Composable
 fun InstrumentDragHandle(modifier: Modifier = Modifier) {
     Box(
-        modifier = modifier.size(32.dp),
+        modifier = modifier.size(48.dp),
         contentAlignment = Alignment.Center
     ) {
         Icon(
             imageVector = Icons.Default.DragIndicator,
             contentDescription = stringResource(R.string.card_reorder),
             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
-            modifier = Modifier.size(16.dp)
+            modifier = Modifier.size(18.dp)
         )
     }
 }
@@ -261,48 +279,25 @@ fun InstrumentToggle(
     modifier: Modifier = Modifier,
     enabled: Boolean = true
 ) {
-    val motion = LocalMotionScale.current
-    val trackW = 44.dp
-    val trackH = 26.dp
-    val inset = 3.dp
-    val thumb = trackH - inset * 2
-    val travel = trackW - inset * 2 - thumb
-
-    val thumbOffset by animateDpAsState(
-        targetValue = if (checked) travel else 0.dp,
-        animationSpec = RetroMotion.value(motion),
-        label = "toggle-thumb"
-    )
-    val trackColor by animateColorAsState(
-        targetValue = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-        animationSpec = RetroMotion.value(motion),
-        label = "toggle-track"
-    )
-
-    val shape = RoundedCornerShape(999.dp)
-    Box(
-        modifier = modifier
-            .size(trackW, trackH)
-            .alpha(if (enabled) 1f else 0.45f)
-            .clip(shape)
-            .background(trackColor, shape)
-            .border(1.dp, MaterialTheme.colorScheme.outline, shape)
-            .clickable(enabled = enabled) { onCheckedChange(!checked) }
-            .padding(inset)
-    ) {
-        Box(
-            Modifier
-                .offset(x = thumbOffset)
-                .size(thumb)
-                .clip(CircleShape)
-                .background(if (checked) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.surface)
+    Switch(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        enabled = enabled,
+        modifier = modifier,
+        colors = SwitchDefaults.colors(
+            checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+            checkedTrackColor = MaterialTheme.colorScheme.primary,
+            checkedBorderColor = MaterialTheme.colorScheme.primary,
+            uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
+            uncheckedBorderColor = MaterialTheme.colorScheme.outline
         )
-    }
+    )
 }
 
 /**
  * A quiet tab strip: labels on one baseline, a hairline underneath, and a 2dp
- * ink rule marking the active item. No box, no sliding thumb.
+ * rule marking the active item.
  */
 @Composable
 fun InstrumentTabStrip(
@@ -311,6 +306,8 @@ fun InstrumentTabStrip(
     onSelected: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val night = LocalRetroSkin.current == RetroSkin.CHARCOAL
+    val selectedTextColor = if (night) MaterialTheme.colorScheme.primary else PaleBlueInk
     Column(modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
@@ -323,8 +320,12 @@ fun InstrumentTabStrip(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .heightIn(min = 44.dp)
-                        .clickable { onSelected(index) }
+                        .heightIn(min = 48.dp)
+                        .selectable(
+                            selected = selected,
+                            role = Role.Tab,
+                            onClick = { onSelected(index) }
+                        )
                         .padding(horizontal = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Bottom
@@ -332,7 +333,7 @@ fun InstrumentTabStrip(
                     Text(
                         text = title,
                         style = if (selected) {
-                            MaterialTheme.typography.labelLarge.copy(color = MaterialTheme.colorScheme.onSurface)
+                            MaterialTheme.typography.labelLarge.copy(color = selectedTextColor)
                         } else {
                             MaterialTheme.typography.labelLarge.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
                         },
@@ -344,7 +345,7 @@ fun InstrumentTabStrip(
                         Modifier
                             .fillMaxWidth()
                             .height(2.dp)
-                            .background(if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent)
+                            .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
                     )
                 }
             }
@@ -379,7 +380,7 @@ fun InstrumentChip(
     val fill = when {
         !enabled -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
         selected -> MaterialTheme.colorScheme.primary
-        else -> Color.Transparent
+        else -> MaterialTheme.colorScheme.surfaceVariant
     }
     val contentColor = when {
         !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
@@ -388,7 +389,7 @@ fun InstrumentChip(
     }
     Box(
         modifier = modifier
-            .heightIn(min = 40.dp)
+            .heightIn(min = 48.dp)
             .clip(shape)
             .background(fill, shape)
             .border(
@@ -396,7 +397,7 @@ fun InstrumentChip(
                 if (selected && enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                 shape
             )
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center
     ) {

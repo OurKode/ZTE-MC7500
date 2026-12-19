@@ -3,58 +3,56 @@ package com.example.odumonitor.ui.theme
 import androidx.compose.ui.graphics.Color
 
 /**
- * Warm monochrome. The canvas is bone, the cards are paper, the ink is charcoal
- * and the hairlines are barely there. Saturated colour is spent only where it
- * carries meaning: signal quality and packet trouble.
+ * Alpine Bulletin palette: glacier-slate canvas, crisp white plates, cool slate hairlines,
+ * ocean-blue primary data accent, and semantic RF threshold colors.
  */
 
-// Day: bone canvas, white card, warm grey secondary, ink primary.
-val CreamShell = Color(0xFFF7F6F3)
+// Day: glacier-slate canvas, white card, slate secondary, deep slate ink.
+val CreamShell = Color(0xFFF1F5F9)
 val CreamPlate = Color(0xFFFFFFFF)
-val CreamInset = Color(0xFFF1F0EC)
-val CreamInk = Color(0xFF111111)
-val CreamInk2 = Color(0xFF787774)
-val CreamHairline = Color(0xFFE6E4DE)
-val CreamHairlineSoft = Color(0xFFF0EFEB)
-val CreamAccent = Color(0xFF111111)
-val CreamAccentContainer = Color(0xFFF1F0EC)
+val CreamInset = Color(0xFFF8FAFC)
+val CreamInk = Color(0xFF0F172A)
+val CreamInk2 = Color(0xFF64748B)
+val CreamHairline = Color(0xFFCBD5E1)
+val CreamHairlineSoft = Color(0xFFE2E8F0)
+val CreamAccent = Color(0xFF0284C7)
+val CreamAccentContainer = Color(0xFFE0F2FE)
 
-// Night: the same paper under a lamp, not a blue-grey theme.
-val CharcoalShell = Color(0xFF121212)
-val CharcoalPlate = Color(0xFF1A1A1A)
-val CharcoalInset = Color(0xFF232323)
-val CharcoalInk = Color(0xFFF2F1EE)
-val CharcoalInk2 = Color(0xFFA3A09A)
-val CharcoalHairline = Color(0xFF2E2E2E)
-val CharcoalHairlineSoft = Color(0xFF262626)
-val CharcoalAccent = Color(0xFFF2F1EE)
-val CharcoalAccentContainer = Color(0xFF2A2A2A)
+// Night: cool-slate dark surfaces tuned for clear contrast.
+val CharcoalShell = Color(0xFF0B1120)
+val CharcoalPlate = Color(0xFF131C31)
+val CharcoalInset = Color(0xFF0F172A)
+val CharcoalInk = Color(0xFFF8FAFC)
+val CharcoalInk2 = Color(0xFF94A3B8)
+val CharcoalHairline = Color(0xFF1E293B)
+val CharcoalHairlineSoft = Color(0xFF1E293B)
+val CharcoalAccent = Color(0xFF38BDF8)
+val CharcoalAccentContainer = Color(0xFF0C2D48)
 
 /**
- * Signal semantics. These are the only hues allowed to carry meaning, and each
- * one is a washed pastel container paired with a readable ink.
+ * Signal semantics and RF quality thresholds.
  */
-val SignalExcellent = Color(0xFF9CC79C)
-val SignalFair = Color(0xFFE3C173)
-val SignalPoor = Color(0xFFE8A9A6)
+val SignalExcellent = Color(0xFF34D399)
+val SignalFair = Color(0xFFFBBF24)
+val SignalPoor = Color(0xFFF87171)
 
-val SignalExcellentLight = Color(0xFF346538)
-val SignalFairLight = Color(0xFF956400)
-val SignalPoorLight = Color(0xFF9F2F2D)
+val SignalExcellentLight = Color(0xFF16A34A)
+val SignalFairLight = Color(0xFFD97706)
+val SignalPoorLight = Color(0xFFDC2626)
 
-val PaleGreen = Color(0xFFEDF3EC)
-val PaleGreenInk = Color(0xFF346538)
-val PaleYellow = Color(0xFFFBF3DB)
-val PaleYellowInk = Color(0xFF956400)
-val PaleRed = Color(0xFFFDEBEC)
-val PaleRedInk = Color(0xFF9F2F2D)
-val PaleBlue = Color(0xFFE1F3FE)
-val PaleBlueInk = Color(0xFF1F6C9F)
+val PaleGreen = Color(0xFFDCFCE7)
+val PaleGreenInk = Color(0xFF166534)
+val PaleYellow = Color(0xFFFEF3C7)
+val PaleYellowInk = Color(0xFF92400E)
+val PaleRed = Color(0xFFFEE2E2)
+val PaleRedInk = Color(0xFF991B1B)
+val PaleBlue = Color(0xFFE0F2FE)
+val PaleBlueInk = Color(0xFF0369A1)
 
-val PaleGreenNight = Color(0xFF1E2A1F)
-val PaleYellowNight = Color(0xFF2E2716)
-val PaleRedNight = Color(0xFF2E1B1B)
-val PaleBlueNight = Color(0xFF16262F)
+val PaleGreenNight = Color(0xFF064E3B)
+val PaleYellowNight = Color(0xFF451A03)
+val PaleRedNight = Color(0xFF450A0A)
+val PaleBlueNight = Color(0xFF0C2D48)
 
 fun signalColor(level: Int, isDark: Boolean): Color = when (level) {
     0 -> if (isDark) SignalExcellent else SignalExcellentLight
