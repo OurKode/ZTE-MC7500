@@ -39,7 +39,7 @@ An Android application and homescreen widget suite (Jetpack Glance) built for mo
   - Immediate background notifications when the active cellular band changes, WAN IP changes, or the ODU goes offline.
 - **Homescreen Widgets (Jetpack Glance)**:
   - `OduCompactWidget` (2x2): Stacked 5G NR and 4G LTE network detail cards with RSRP, signal quality dot, band pill, and compact `SNR · RSRQ · PCI` metadata.
-  - `OduDetailedWidget` (4x4): 2x2 bento grid with 5G NR, 4G LTE, Packet Integrity (loss %, drops, errors, RX/TX split), and Traffic & Gateway (DL/UL speed, daily quota, WAN IP, CPU temp), synchronized with the app's `System` / `Bone` / `Charcoal` theme.
+  - `OduDetailedWidget` (4x4): 2x2 bento grid with 5G NR, 4G LTE, Packet Integrity (loss %, drops, errors, RX/TX split), and Traffic & Gateway (DL/UL speed, daily quota, WAN IP, CPU temp), synchronized with the app's `System` / `Glacier Light` / `Slate Dark` theme.
 
 ---
 
@@ -53,15 +53,16 @@ The Radio tab reads current modem state directly from the router and lets you wr
 
 ---
 
-## Interface: Utilitarian Minimalist UI
+## Interface: Alpine Bulletin
 
-The UI uses a warm monochrome editorial design system rather than a generic Material template:
+The UI uses a clean, daylight-legible technical bulletin design system built on Material 3:
 
-- **Warm monochrome + spot pastels**: `Bone` (`#F7F6F3` canvas, `#FFFFFF` cards, `#111111` ink) and `Charcoal` (`#121212` canvas, `#1A1A1A` cards, `#F2F1EE` ink), `1dp` hairline borders (`12dp` cards, `8dp` controls), zero elevation or gradients, and washed-out pastel semantic accents (`PaleGreen`, `PaleYellow`, `PaleRed`, `PaleBlue`).
-- **System-synchronized theming**: three selectable modes in Settings — `System` (default, follows Android light/dark mode), `Bone`, and `Charcoal` — synchronized across all app screens and both Glance widgets.
-- **Single-page editorial Settings**: Router credentials, Appearance, Home screen widget toggles, and Notifications & History in one scrollable page, with a confirmation dialog before clearing local chart history.
+- **Glacier Light & Slate Dark**: `Glacier Light` (`#F1F5F9` canvas, `#FFFFFF` cards, `#0F172A` ink, `#0284C7` Ocean Blue accent) and `Slate Dark` (`#0B1120` canvas, `#131C31` cards, `#F8FAFC` ink, `#38BDF8` Sky Blue accent), `1dp` hairline borders (`14dp` cards, `8dp` controls), zero drop shadows, and semantic RF threshold colors.
+- **Interactive 132dp telemetry charts**: Y-axis tick gutters, wall-clock X-axis timestamps (`HH:mm:ss` on `1m`, `HH:mm` on `5m–24h`), subtle Good/Fair/Poor RF threshold bands, tap/drag crosshair scrubbing with exact tooltips, and a shared `ChartTimeRangeBar` (`1m–24h`) on Monitor.
+- **System-synchronized theming**: three selectable modes in Settings — `System` (default, follows Android light/dark mode), `Glacier Light`, and `Slate Dark` — synchronized across all app screens and both Glance widgets.
+- **Single-page Settings**: Router credentials, Appearance, Home screen widget toggles, and Notifications & History in one scrollable page, with a confirmation dialog before clearing local chart history.
 - **Adaptive launcher icon**: warm bone canvas, white paper tile with hairline border, charcoal/green signal bars, and Android 13+ monochrome themed icon support.
-- **Motion discipline**: state changes only, honoring Android's "Remove animations" setting and battery saver.
+- **Motion discipline**: state changes only (`RetroMotion.layout` / `RetroMotion.value`), honoring Android's "Remove animations" setting and battery saver.
 
 All user-facing copy lives in `res/values/strings*.xml` and is written in English by default. No text is hardcoded in composables.
 
