@@ -2,6 +2,29 @@
 
 All notable changes to **ZTE MC7500 ODU Monitor** are documented in this file.
 
+## [1.7.0] - 2026-12-19
+
+### Added
+- **Interactive 132dp telemetry charts**: upgraded `ThroughputTrendChart` and `SignalLineChart` with Y-axis tick gutters, wall-clock X-axis timestamps (`HH:mm:ss` on `1m`, `HH:mm` on `5m–24h`), subtle Good/Fair/Poor RF threshold bands (`RSRP`, `SINR`, `RSRQ`), DL/UL legend, and tap/drag crosshair scrubbing with exact timestamped tooltips.
+- **Shared `ChartTimeRangeBar`**: unified `1m · 5m · 15m · 1h · 6h · 24h` selector directly below the connection strip on Monitor so all charts stay synchronized even when the Throughput card is collapsed or hidden.
+- **Unified layout motion token**: added `RetroMotion.layout(scale)` (`240ms`, non-bouncy ease) and `140ms` animated state feedback on range chips and RF metric tiles, automatically disabled when Reduce Motion or Battery Saver is active.
+
+### Changed
+- **Alpine Bulletin visual redesign**: replaced warm monochrome/serif styling across Monitor, Radio, Settings, and both Glance widgets (`OduCompactWidget`, `OduDetailedWidget`) with Glacier Light (`#F1F5F9` / `#FFFFFF` / `#0284C7`) and Slate Dark (`#0B1120` / `#131C31` / `#38BDF8`) palettes, tabular Barlow sans-serif numerals, `1dp` hairline cards (`14dp` radius), combined `5G NR · n41` / `4G LTE · B3` headers with inline `LOCK:` pills, and 3-column inset RF tiles.
+- **Palette labels**: renamed theme selector labels in Settings from `Bone`/`Charcoal` to `Glacier Light`/`Slate Dark`.
+- **Material 3 navigation, controls & edge-to-edge**: migrated bottom bar, tablet rail, and toggles to Material 3 `NavigationBar`, `NavigationRail`, and `Switch`; enabled `enableEdgeToEdge()` and `adjustResize` + `imePadding()` on Settings and Radio forms; raised all touch targets to `>= 48dp` with TalkBack roles and chart descriptions; improved small-text contrast in light mode (`#0369A1`).
+- **Card consistency**: unified `16dp` padding and `6dp` header spacing across all Monitor cards and added a collapsed summary line to `CarrierAggregationCard`.
+
+### Fixed
+- **System theme following OS dark mode**: added `values-night/themes.xml`, disabled `forceDarkAllowed`, and synced `SystemBarStyle` via `DisposableEffect(darkTheme)` so `System` mode tracks Android light/dark transitions cleanly.
+- **Chart time-range synchronization**: anchored `ThroughputTrendChart` and `SignalLineChart` to the same `windowEndMs`, filtered out-of-window samples before plotting/stats so points never pile up at `x = 0`, cancelled superseded range queries, and prevented stale polling from overwriting a newly selected range.
+- **Interrupted drags & concurrent actions**: added `DisposableEffect` cleanup for `CardReorderState`, anti-double-submit guards on radio commands and login tests, stale-range protection on manual refresh, and ellipsis/non-finite formatting guards on narrow viewports.
+
+### Performance
+- **SQLite bucket aggregation**: pushed `5m–24h` chart bucketing into `OduDatabaseHelper` (`GROUP BY bucket_id`) and cached cursor column indices via `CursorIndices` instead of loading thousands of rows into Kotlin.
+- **Zero-allocation chart scrubbing**: cached chart grid, threshold bands, area fills, and stroke `Path`s with `Modifier.drawWithCache`, moving crosshair rendering to a lightweight overlay `Canvas`.
+- **Recomposition hygiene**: replaced inline `MainActivity` lambdas with method references, added `contentType` to Monitor `LazyColumn` items, and memoized date formatters and chart statistics.
+
 ## [1.6.1] - 2026-12-10
 
 ### Fixed
