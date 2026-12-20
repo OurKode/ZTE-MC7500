@@ -43,10 +43,15 @@ class CardReorderState(
         private set
 
     private var autoScrollJob: Job? = null
+    private var lastItemOffset: Int? = null
+    private var lastItemIndex: Int? = null
 
     fun startDrag(key: String) {
         draggingKey = key
         dragDelta = 0f
+        val current = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }
+        lastItemOffset = current?.offset
+        lastItemIndex = current?.index
         autoScrollJob?.cancel()
         autoScrollJob = scope.launch {
             while (isActive && draggingKey != null) {
@@ -58,8 +63,6 @@ class CardReorderState(
 
     fun dragBy(dy: Float) {
         val key = draggingKey ?: return
-        dragDelta += dy
-
         val keys = cardKeys()
         val from = keys.indexOf(key)
         if (from < 0) {
@@ -69,14 +72,26 @@ class CardReorderState(
 
         val layout = listState.layoutInfo
         val current = layout.visibleItemsInfo.firstOrNull { it.key == key } ?: return
+
+        val prevOffset = lastItemOffset
+        val prevIndex = lastItemIndex
+        if (prevOffset != null && prevIndex != null && current.index != prevIndex) {
+            // Re-anchor dragDelta using LazyColumn's actual laid-out offset change so tall
+            // chart cards and scroll-anchor shifts never drift or snap the card under the finger.
+            dragDelta += (prevOffset - current.offset)
+        }
+        lastItemOffset = current.offset
+        lastItemIndex = current.index
+
+        dragDelta += dy
         val center = current.offset + current.size / 2f + dragDelta
 
         val nextKey = keys.getOrNull(from + 1)
         if (nextKey != null) {
             val next = layout.visibleItemsInfo.firstOrNull { it.key == nextKey }
-            if (next != null && center > next.offset + next.size / 2f) {
+            // Check laid-out index order to skip stale pre-swap layoutInfo frames.
+            if (next != null && next.index > current.index && center > next.offset + next.size / 2f) {
                 onMove(key, nextKey)
-                dragDelta -= next.size + spacingPx
                 return
             }
         }
@@ -84,9 +99,8 @@ class CardReorderState(
         val prevKey = keys.getOrNull(from - 1)
         if (prevKey != null) {
             val prev = layout.visibleItemsInfo.firstOrNull { it.key == prevKey }
-            if (prev != null && center < prev.offset + prev.size / 2f) {
+            if (prev != null && prev.index < current.index && center < prev.offset + prev.size / 2f) {
                 onMove(key, prevKey)
-                dragDelta += prev.size + spacingPx
             }
         }
     }
@@ -108,6 +122,8 @@ class CardReorderState(
     fun stopDrag() {
         draggingKey = null
         dragDelta = 0f
+        lastItemOffset = null
+        lastItemIndex = null
         autoScrollJob?.cancel()
         autoScrollJob = null
     }

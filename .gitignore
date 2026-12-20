@@ -18,18 +18,21 @@ build/
 app/build/
 .gradle/
 
-# Android Studio / IntelliJ IDEA
+# Android Studio / IntelliJ IDEA / VS Code
 .idea/
+.vscode/
 *.iml
 *.iws
 *.ipr
-out/
 
 # Local configuration & signing secrets
 local.properties
 *.keystore
 *.jks
 *.pem
+*.p12
+*.key
+*.har
 .env
 .env.*
 
@@ -43,17 +46,19 @@ local.properties
 .DS_Store
 Thumbs.db
 
-# Project documentation & raw HAR logs (except primary docs)
+# Project documentation (except primary docs)
 *.md
 !README.md
 !CHANGELOG.md
 !CONTRIBUTING.md
+!SECURITY.md
 !docs/*.md
 !docs/**/*.md
 !.github/**/*.md
 
 # Local tools & screenshots
 .codegraph/
+.impeccable/
 *.png
 !docs/screenshots/*.png
 zte-script-ng.js

@@ -6,6 +6,7 @@
     <string name="radio_confirm_title">Confirm radio change</string>
     <string name="radio_confirm_restart_warning">The device will restart in a few seconds and the connection will briefly drop.</string>
     <string name="radio_applied_title">Applied successfully</string>
+    <string name="radio_failed_title">Could not apply change</string>
     <string name="radio_ok">OK</string>
     <string name="radio_apply">Apply</string>
     <string name="radio_cancel">Cancel</string>

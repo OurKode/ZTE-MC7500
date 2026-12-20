@@ -1,6 +1,8 @@
 package com.example.odumonitor.data.remote
 
 import com.example.odumonitor.data.local.RouterCredentials
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
@@ -19,6 +21,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 class OduApiServiceWriteTest {
 
@@ -33,7 +38,7 @@ class OduApiServiceWriteTest {
 
     @Before
     fun setUp() {
-        recordedCalls = mutableListOf()
+        recordedCalls = java.util.Collections.synchronizedList(mutableListOf())
         OduApiService(context = null, client = OkHttpClient()).resetSession()
         OduApiService.clearReauthCooldown()
     }
@@ -145,8 +150,9 @@ class OduApiServiceWriteTest {
     }
 
     @Test
-    fun `executeAuthenticatedCommand re-authenticates after 5 -32002s and retries with fresh token`() = runBlocking {
+    fun `executeAuthenticatedCommand re-elevates then re-authenticates after repeated -32002s`() = runBlocking {
         var loginCount = 0
+        var devLoginCount = 0
         var writeAttempts = 0
         val service = buildMockService { call, _ ->
             when (call.method) {
@@ -155,11 +161,15 @@ class OduApiServiceWriteTest {
                     loginCount++
                     """[{"jsonrpc":"2.0","id":2,"result":[0,{"result":0,"ubus_rpc_session":"tok_$loginCount"}]}]"""
                 }
-                "web_developer_option_login" -> """[{"jsonrpc":"2.0","id":2,"result":[0,{"result":0}]}]"""
+                "web_developer_option_login" -> {
+                    devLoginCount++
+                    """[{"jsonrpc":"2.0","id":2,"result":[0,{"result":0}]}]"""
+                }
                 "nwinfo_set_netselect" -> {
                     writeAttempts++
-                    // First 5 attempts fail with -32002 on tok_1; after relogin (tok_2), 6th fails -32002, 7th succeeds
-                    if (writeAttempts <= 6) {
+                    // First 5 fail on tok_1, next 5 fail after developer re-elevation on tok_1;
+                    // after full relogin (tok_2), 11th fails -32002, 12th succeeds.
+                    if (writeAttempts <= 11) {
                         """[{"jsonrpc":"2.0","id":1,"error":{"code":-32002,"message":"Access denied"}}]"""
                     } else {
                         """[{"jsonrpc":"2.0","id":1,"result":[0,{}]}]"""
@@ -180,9 +190,10 @@ class OduApiServiceWriteTest {
 
         assertTrue(res.isSuccess)
         assertEquals(2, loginCount)
-        assertEquals(7, writeAttempts)
+        assertEquals(3, devLoginCount)
+        assertEquals(12, writeAttempts)
         val writeTokens = recordedCalls.filter { it.method == "nwinfo_set_netselect" }.map { it.sessionToken }
-        assertEquals(listOf("tok_1", "tok_1", "tok_1", "tok_1", "tok_1", "tok_2", "tok_2"), writeTokens)
+        assertEquals(List(10) { "tok_1" } + listOf("tok_2", "tok_2"), writeTokens)
     }
 
     @Test
@@ -199,5 +210,125 @@ class OduApiServiceWriteTest {
         assertTrue(res.isFailure)
         assertTrue(res.exceptionOrNull()?.message?.contains("45") == true)
         assertEquals(listOf("web_login_info"), recordedCalls.map { it.method })
+    }
+
+    @Test
+    fun `concurrent fetchTelemetry receiving -32002 on stale token does not re-login or kill refreshed token`() = runBlocking {
+        val loginCount = AtomicInteger(0)
+        val pollStarted = CountDownLatch(1)
+        val writeFinished = CountDownLatch(1)
+        val validNetInfoJson = """[{"jsonrpc":"2.0","id":1,"result":[0,{"network_type":"ENDC","signalbar":"5","lte_rsrp":-80,"lte_rsrq":-8,"lte_snr":"15","nr5g_rsrp":-78,"nr5g_rsrq":-10,"nr5g_snr":"18"}]}]"""
+        val expiredBatchJson = """[{"jsonrpc":"2.0","id":1,"error":{"code":-32002,"message":"Access denied"}}]"""
+
+        val service = buildMockService { call, _ ->
+            when (call.method) {
+                "web_login_info" -> """[{"jsonrpc":"2.0","id":1,"result":[0,{"zte_web_sault":"SALT1234"}]}]"""
+                "web_login" -> {
+                    val count = loginCount.incrementAndGet()
+                    """[{"jsonrpc":"2.0","id":2,"result":[0,{"result":0,"ubus_rpc_session":"tok_$count"}]}]"""
+                }
+                "web_developer_option_login" -> """[{"jsonrpc":"2.0","id":2,"result":[0,{"result":0}]}]"""
+                "nwinfo_set_netselect" -> {
+                    if (call.sessionToken == "tok_1") {
+                        """[{"jsonrpc":"2.0","id":1,"error":{"code":-32002,"message":"Access denied"}}]"""
+                    } else {
+                        """[{"jsonrpc":"2.0","id":1,"result":[0,{}]}]"""
+                    }
+                }
+                "nwinfo_get_netinfo" -> {
+                    if (call.sessionToken == "tok_1") {
+                        pollStarted.countDown()
+                        assertTrue("Timed out waiting for write rotation", writeFinished.await(5, TimeUnit.SECONDS))
+                        expiredBatchJson
+                    } else {
+                        validNetInfoJson
+                    }
+                }
+                else -> error("Unexpected method: ${call.method}")
+            }
+        }
+
+        val creds = RouterCredentials(host = "192.168.254.1", username = "Admin", password = "secret", isLoginEnabled = true)
+        assertTrue(service.login(creds.host, creds.username, creds.password).isSuccess)
+        assertEquals(1, loginCount.get())
+
+        val pollDeferred = async(Dispatchers.IO) { service.fetchTelemetry(creds) }
+        assertTrue("Timed out waiting for stale poll start", pollStarted.await(5, TimeUnit.SECONDS))
+
+        val writeRes = service.executeAuthenticatedCommand(
+            creds = creds,
+            service = "zte_nwinfo_api",
+            method = "nwinfo_set_netselect",
+            paramsJson = UbusPayloads.networkSelect("Only_5G"),
+            tag = "nwinfo_set_netselect"
+        )
+        assertTrue(writeRes.isSuccess)
+        assertEquals(2, loginCount.get())
+
+        writeFinished.countDown()
+        val pollRes = pollDeferred.await()
+
+        assertTrue(pollRes.isSuccess)
+        assertEquals(true, pollRes.getOrNull()?.isLoggedIn)
+        assertEquals(2, loginCount.get())
+        assertTrue(OduApiService.isCurrentlyLoggedIn)
+    }
+
+    @Test
+    fun `fetchTelemetry does not reset session on -32002 while write command is active`() = runBlocking {
+        val loginCount = AtomicInteger(0)
+        val writeInFlight = CountDownLatch(1)
+        val pollFinished = CountDownLatch(1)
+        val validNetInfoJson = """[{"jsonrpc":"2.0","id":1,"result":[0,{"network_type":"ENDC","signalbar":"5","lte_rsrp":-80}]}]"""
+        val expiredBatchJson = """[{"jsonrpc":"2.0","id":1,"error":{"code":-32002,"message":"Access denied"}}]"""
+
+        val service = buildMockService { call, _ ->
+            when (call.method) {
+                "web_login_info" -> """[{"jsonrpc":"2.0","id":1,"result":[0,{"zte_web_sault":"SALT1234"}]}]"""
+                "web_login" -> {
+                    val count = loginCount.incrementAndGet()
+                    """[{"jsonrpc":"2.0","id":2,"result":[0,{"result":0,"ubus_rpc_session":"tok_$count"}]}]"""
+                }
+                "web_developer_option_login" -> """[{"jsonrpc":"2.0","id":2,"result":[0,{"result":0}]}]"""
+                "nwinfo_set_netselect" -> {
+                    writeInFlight.countDown()
+                    assertTrue("Timed out waiting for poll completion", pollFinished.await(5, TimeUnit.SECONDS))
+                    """[{"jsonrpc":"2.0","id":1,"result":[0,{}]}]"""
+                }
+                "nwinfo_get_netinfo" -> {
+                    if (call.sessionToken == "00000000000000000000000000000000") {
+                        validNetInfoJson
+                    } else {
+                        expiredBatchJson
+                    }
+                }
+                else -> error("Unexpected method: ${call.method}")
+            }
+        }
+
+        val creds = RouterCredentials(host = "192.168.254.1", username = "Admin", password = "secret", isLoginEnabled = true)
+        assertTrue(service.login(creds.host, creds.username, creds.password).isSuccess)
+        assertEquals(1, loginCount.get())
+
+        val writeDeferred = async(Dispatchers.IO) {
+            service.executeAuthenticatedCommand(
+                creds = creds,
+                service = "zte_nwinfo_api",
+                method = "nwinfo_set_netselect",
+                paramsJson = UbusPayloads.networkSelect("Only_5G"),
+                tag = "nwinfo_set_netselect"
+            )
+        }
+        assertTrue("Timed out waiting for write to start", writeInFlight.await(5, TimeUnit.SECONDS))
+
+        val pollRes = service.fetchTelemetry(creds)
+        pollFinished.countDown()
+        val writeRes = writeDeferred.await()
+
+        assertTrue(pollRes.isSuccess)
+        assertEquals(false, pollRes.getOrNull()?.isLoggedIn)
+        assertTrue(writeRes.isSuccess)
+        assertEquals(1, loginCount.get())
+        assertTrue(OduApiService.isCurrentlyLoggedIn)
     }
 }

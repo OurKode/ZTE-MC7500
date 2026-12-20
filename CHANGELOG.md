@@ -2,6 +2,17 @@
 
 All notable changes to **ZTE MC7500 ODU Monitor** are documented in this file.
 
+## [1.7.1] - 2026-12-20
+
+### Fixed
+- **Persistent `-32002` (`Access denied`) during band/cell locking**: fixed a session-token race condition where background telemetry polls (`OduMonitorService` / `DashboardViewModel`) receiving `-32002` on a stale token reset and revoked the newly refreshed token used by active radio write commands; added `loginMutex`-guarded session resets, per-call token snapshotting, active-write guards, working re-auth cooldowns, and developer-elevation retry with unit test coverage.
+- **Monitor drag-and-drop bounce-back past expanded charts**: re-anchored `CardReorderState` `dragDelta` from `LazyColumn`'s actual laid-out item offset deltas with directional index guards so dragged cards pass expanded telemetry charts smoothly.
+- **Radio audit & status visibility**: pinned `CommandBanner` above the scroll container with semantic error styling and added an error `AlertDialog` on write failure so loading/error/success feedback is always visible without scrolling; fixed 5G `FULL_5G_BANDS` reporting as `AUTO`, strict `isCellLockActive()` detection, light-mode `StateTag` contrast, and hidden invalid band chips.
+
+### Changed
+- **Detailed Gateway data quota**: formatted `Today` and `Month` counters in `GatewayDetailsCard` with `formatBytesDetailed()` (e.g. `1.12 TB (1,147 GB)`, `14.52 GB`) and 2-line wrapping so high usage stays readable on narrow screens.
+- **5G quick band presets & grid alignment**: added `n28` and `n41` quick buttons (3×2 grid) and aligned the 4G single-band 3-column grid.
+
 ## [1.7.0] - 2026-12-19
 
 ### Added

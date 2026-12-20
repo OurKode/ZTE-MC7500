@@ -1,12 +1,14 @@
 package com.example.odumonitor.data.remote
 
 import android.content.Context
+import android.util.Log
 import com.example.odumonitor.R
 import com.example.odumonitor.data.local.CertificatePinChecker
 import com.example.odumonitor.data.local.CertificatePinStore
 import com.example.odumonitor.data.local.RouterCredentials
 import com.example.odumonitor.data.model.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -21,6 +23,7 @@ import java.io.IOException
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import javax.net.ssl.*
 
 class OduApiService(
@@ -82,6 +85,8 @@ class OduApiService(
             return sha256HexUpper(passHash + salt)
         }
 
+        private const val TAG = "OduApiService"
+
         private const val ZERO_TOKEN = "00000000000000000000000000000000"
 
         // One router session per process. The foreground service and the dashboard each
@@ -102,11 +107,14 @@ class OduApiService(
 
         private val loginMutex = Mutex()
 
+        private val activeWriteCommands = AtomicInteger(0)
+
         private const val REAUTH_COOLDOWN_MS = 60_000L
 
         // Writes get the same retry budget the vendor script uses for spurious -32002.
         private const val WRITE_MAX_ATTEMPTS = 5
         private const val WRITE_RETRY_DELAY_MS = 200L
+        private const val DEV_ELEVATE_MAX_ATTEMPTS = 2
 
         @Volatile
         private var lastReauthAtMs = 0L
@@ -119,20 +127,25 @@ class OduApiService(
         }
     }
 
-    fun resetSession() {
+    private fun resetSessionLocked() {
         sessionToken = ZERO_TOKEN
         sessionHost = null
         isCurrentlyLoggedIn = false
         isDeveloperElevated = false
     }
 
+    fun resetSession() {
+        resetSessionLocked()
+    }
+
     suspend fun login(host: String, username: String, password: String): Result<String> = withContext(Dispatchers.IO) {
         loginMutex.withLock {
+            lastReauthAtMs = 0L
             loginLocked(host, username, password)
         }
     }
 
-    private fun loginLocked(host: String, username: String, password: String): Result<String> {
+    private suspend fun loginLocked(host: String, username: String, password: String): Result<String> {
         return runCatching {
             if (password.isBlank()) {
                 isCurrentlyLoggedIn = false
@@ -184,7 +197,6 @@ class OduApiService(
                 sessionHost = cleanHost
                 isCurrentlyLoggedIn = true
                 isDeveloperElevated = false
-                lastReauthAtMs = 0L
                 elevateDeveloperSessionLocked(cleanHost, sessionToken, password)
                 sessionToken
             } else {
@@ -196,27 +208,64 @@ class OduApiService(
         }
     }
 
-    private fun elevateDeveloperSessionLocked(host: String, token: String, password: String): Boolean {
-        return runCatching {
-            val timestamp = System.currentTimeMillis()
-            val saltPayload = """[{"jsonrpc":"2.0","id":1,"method":"call","params":["$token","zwrt_web","web_login_info",{}]}]"""
-            val saltResp = executeRpc(host, "web_login_info", saltPayload, timestamp)
-            val saltJson = json.decodeFromString<List<UbusResponse>>(saltResp)
-            val salt = saltJson.firstOrNull()?.extractPayload<OduLoginInfoPayload>(json)?.zteWebSault
-            if (salt.isNullOrBlank()) return@runCatching false
+    private suspend fun elevateDeveloperSessionLocked(host: String, token: String, password: String): Boolean {
+        repeat(DEV_ELEVATE_MAX_ATTEMPTS) { attempt ->
+            var shouldRetry = false
+            val elevated = runCatching {
+                val timestamp = System.currentTimeMillis()
+                val saltPayload = """[{"jsonrpc":"2.0","id":1,"method":"call","params":["$token","zwrt_web","web_login_info",{}]}]"""
+                val saltResp = executeRpc(host, "web_login_info", saltPayload, timestamp)
+                val saltResponseObj = json.decodeFromString<List<UbusResponse>>(saltResp).firstOrNull()
+                if (saltResponseObj?.isAccessDenied() == true) {
+                    shouldRetry = true
+                    if (context != null) {
+                        runCatching { Log.w(TAG, "Developer elevation salt returned -32002 (attempt ${attempt + 1})") }
+                    }
+                    return@runCatching false
+                }
+                val salt = saltResponseObj?.extractPayload<OduLoginInfoPayload>(json)?.zteWebSault
+                if (salt.isNullOrBlank()) {
+                    if (context != null) {
+                        runCatching { Log.w(TAG, "Developer elevation salt empty (attempt ${attempt + 1})") }
+                    }
+                    return@runCatching false
+                }
 
-            val passwordHash = computeZtePasswordHash(password, salt)
-            val devPayload = """[{"jsonrpc":"2.0","id":2,"method":"call","params":["$token","zwrt_web","web_developer_option_login",{"password":"$passwordHash"}]}]"""
-            val devResp = executeRpc(host, "web_developer_option_login", devPayload, timestamp + 1)
-            val devJson = json.decodeFromString<List<UbusResponse>>(devResp)
-            val devResult = devJson.firstOrNull()?.extractPayload<OduLoginResultPayload>(json)
-            if (devResult?.result == 0) {
-                isDeveloperElevated = true
-                true
-            } else {
+                val passwordHash = computeZtePasswordHash(password, salt)
+                val devPayload = """[{"jsonrpc":"2.0","id":2,"method":"call","params":["$token","zwrt_web","web_developer_option_login",{"password":"$passwordHash"}]}]"""
+                val devResp = executeRpc(host, "web_developer_option_login", devPayload, timestamp + 1)
+                val devResponseObj = json.decodeFromString<List<UbusResponse>>(devResp).firstOrNull()
+                if (devResponseObj?.isAccessDenied() == true) {
+                    shouldRetry = true
+                    if (context != null) {
+                        runCatching { Log.w(TAG, "Developer login returned -32002 (attempt ${attempt + 1})") }
+                    }
+                    return@runCatching false
+                }
+                val devResult = devResponseObj?.extractPayload<OduLoginResultPayload>(json)
+                if (devResult?.result == 0) {
+                    isDeveloperElevated = true
+                    true
+                } else {
+                    if (context != null) {
+                        runCatching {
+                            Log.w(TAG, "Developer login returned non-zero result: ${devResult?.result}")
+                        }
+                    }
+                    false
+                }
+            }.getOrElse { err ->
+                if (context != null) {
+                    runCatching { Log.w(TAG, "Developer elevation failed: ${err.javaClass.simpleName}") }
+                }
                 false
             }
-        }.getOrDefault(false)
+
+            if (elevated) return true
+            if (!shouldRetry || attempt >= DEV_ELEVATE_MAX_ATTEMPTS - 1) return false
+            delay(WRITE_RETRY_DELAY_MS)
+        }
+        return false
     }
 
     suspend fun fetchTelemetry(creds: RouterCredentials): Result<OduTelemetryBundle> = withContext(Dispatchers.IO) {
@@ -227,43 +276,51 @@ class OduApiService(
         // A single mutex-guarded login keeps the dashboard and the service from opening
         // competing router sessions (the second login invalidates the first).
         if (canAuth && !inReauthCooldown()) {
-            if (sessionHost != null && sessionHost != cleanHost) resetSession()
-            if (!isCurrentlyLoggedIn || sessionToken == ZERO_TOKEN) {
+            val needsLogin = (sessionHost != null && sessionHost != cleanHost) ||
+                !isCurrentlyLoggedIn ||
+                sessionToken == ZERO_TOKEN
+            if (needsLogin) {
                 loginMutex.withLock {
+                    if (sessionHost != null && sessionHost != cleanHost) resetSessionLocked()
                     if (!isCurrentlyLoggedIn || sessionToken == ZERO_TOKEN) {
                         loginLocked(cleanHost, creds.username, creds.password).onFailure {
                             // Login failed, but don't hard crash: proceed unauthenticated so RF metrics still work
-                            isCurrentlyLoggedIn = false
-                            isDeveloperElevated = false
-                            sessionToken = ZERO_TOKEN
+                            resetSessionLocked()
                         }
                     }
                 }
             }
         }
 
-        var attemptResult = fetchTelemetryInternal(cleanHost, canAuth && isCurrentlyLoggedIn)
+        val usedToken = if (canAuth && isCurrentlyLoggedIn) sessionToken else ZERO_TOKEN
+        val attemptedAuth = canAuth && usedToken != ZERO_TOKEN
+        var attemptResult = fetchTelemetryInternal(cleanHost, attemptedAuth, usedToken)
 
         // Auto-reconnect if session timed out (-32002 Access Denied)
-        if (attemptResult.isFailure && canAuth) {
+        if (attemptResult.isFailure && attemptedAuth) {
             val err = attemptResult.exceptionOrNull()?.message ?: ""
             if (err.contains("-32002") || err.contains("Access denied") || err.contains("session")) {
-                if (inReauthCooldown()) {
-                    // The router accepted a fresh login but still rejects traffic; stop
-                    // hammering it with a login every poll and serve RF-only samples.
-                    resetSession()
+                if (activeWriteCommands.get() > 0) {
+                    // Do not disturb the session while an authenticated radio write is running.
+                    // Fall through to unauthenticated RF polling for this tick.
                 } else {
-                    lastReauthAtMs = System.currentTimeMillis()
-                    resetSession()
                     val relogin = loginMutex.withLock {
-                        if (isCurrentlyLoggedIn) {
+                        if (isCurrentlyLoggedIn && sessionToken != ZERO_TOKEN && sessionToken != usedToken) {
+                            // Another coroutine already rotated the session; reuse it.
                             Result.success(sessionToken)
+                        } else if (inReauthCooldown()) {
+                            // The router accepted a fresh login but still rejects traffic; stop
+                            // hammering it with a login every poll and serve RF-only samples.
+                            resetSessionLocked()
+                            Result.failure(IOException("Reauth cooldown"))
                         } else {
+                            lastReauthAtMs = System.currentTimeMillis()
+                            resetSessionLocked()
                             loginLocked(cleanHost, creds.username, creds.password)
                         }
                     }
-                    relogin.onSuccess {
-                        attemptResult = fetchTelemetryInternal(cleanHost, true)
+                    relogin.onSuccess { freshToken ->
+                        attemptResult = fetchTelemetryInternal(cleanHost, isAuth = true, token = freshToken)
                     }
                 }
             }
@@ -271,27 +328,31 @@ class OduApiService(
 
         // Final fallback: if authenticated fetch still failed, try unauthenticated RF polling
         if (attemptResult.isFailure) {
-            attemptResult = fetchTelemetryInternal(cleanHost, isAuth = false)
+            attemptResult = fetchTelemetryInternal(cleanHost, isAuth = false, token = ZERO_TOKEN)
         }
 
         attemptResult
     }
 
-    private fun fetchTelemetryInternal(host: String, isAuth: Boolean): Result<OduTelemetryBundle> {
+    private fun fetchTelemetryInternal(
+        host: String,
+        isAuth: Boolean,
+        token: String = if (isAuth) sessionToken else ZERO_TOKEN
+    ): Result<OduTelemetryBundle> {
         return runCatching {
             val timestamp = System.currentTimeMillis()
-            val token = if (isAuth) sessionToken else ZERO_TOKEN
+            val activeToken = if (isAuth) token else ZERO_TOKEN
 
             val payload = if (isAuth) {
                 // Batch query: netinfo + router status + traffic + sim info + thermal + device info in 1 single HTTP request
                 """[
-                    {"jsonrpc":"2.0","id":1,"method":"call","params":["$token","zte_nwinfo_api","nwinfo_get_netinfo",{}]},
-                    {"jsonrpc":"2.0","id":2,"method":"call","params":["$token","zwrt_router.api","router_get_status",{}]},
-                    {"jsonrpc":"2.0","id":3,"method":"call","params":["$token","zwrt_data","get_wwandst",{"source_module":"web","cid":1,"type":4}]},
-                    {"jsonrpc":"2.0","id":4,"method":"call","params":["$token","zwrt_zte_mdm.api","get_sim_info",{}]},
-                    {"jsonrpc":"2.0","id":5,"method":"call","params":["$token","zwrt_router.api","router_get_user_list_num",{}]},
-                    {"jsonrpc":"2.0","id":6,"method":"call","params":["$token","zwrt_bsp.thermal","get_cpu_temp",{}]},
-                    {"jsonrpc":"2.0","id":7,"method":"call","params":["$token","zwrt_mc.device.manager","get_device_info",{}]}
+                    {"jsonrpc":"2.0","id":1,"method":"call","params":["$activeToken","zte_nwinfo_api","nwinfo_get_netinfo",{}]},
+                    {"jsonrpc":"2.0","id":2,"method":"call","params":["$activeToken","zwrt_router.api","router_get_status",{}]},
+                    {"jsonrpc":"2.0","id":3,"method":"call","params":["$activeToken","zwrt_data","get_wwandst",{"source_module":"web","cid":1,"type":4}]},
+                    {"jsonrpc":"2.0","id":4,"method":"call","params":["$activeToken","zwrt_zte_mdm.api","get_sim_info",{}]},
+                    {"jsonrpc":"2.0","id":5,"method":"call","params":["$activeToken","zwrt_router.api","router_get_user_list_num",{}]},
+                    {"jsonrpc":"2.0","id":6,"method":"call","params":["$activeToken","zwrt_bsp.thermal","get_cpu_temp",{}]},
+                    {"jsonrpc":"2.0","id":7,"method":"call","params":["$activeToken","zwrt_mc.device.manager","get_device_info",{}]}
                 ]""".trimIndent()
             } else {
                 """[{"jsonrpc":"2.0","id":1,"method":"call","params":["00000000000000000000000000000000","zte_nwinfo_api","nwinfo_get_netinfo",{}]}]"""
@@ -387,56 +448,78 @@ class OduApiService(
         }
         val cleanHost = creds.host.trim().ifBlank { "192.168.254.1" }
 
-        // Ensure session is alive and developer-elevated
-        var activeToken: String = ZERO_TOKEN
-        val initLoginResult = loginMutex.withLock {
-            if (sessionHost != null && sessionHost != cleanHost) resetSession()
-            if (!isCurrentlyLoggedIn || sessionToken == ZERO_TOKEN) {
-                val res = loginLocked(cleanHost, creds.username, creds.password)
-                if (res.isFailure) return@withLock res
-            } else if (!isDeveloperElevated) {
-                elevateDeveloperSessionLocked(cleanHost, sessionToken, creds.password)
-            }
-            activeToken = sessionToken
-            Result.success(activeToken)
-        }
-        if (initLoginResult.isFailure) {
-            return@withContext Result.failure(
-                initLoginResult.exceptionOrNull()
-                    ?: IOException(text(R.string.api_auth_required, "This command needs a router login."))
-            )
-        }
-
-        val firstAttempt = attemptWriteWithRetries(cleanHost, activeToken, service, method, paramsJson, tag)
-        if (firstAttempt.isSuccess) return@withContext firstAttempt
-
-        val firstError = firstAttempt.exceptionOrNull()
-        if (firstError !is AccessDeniedException) {
-            return@withContext firstAttempt
-        }
-
-        // Every retry was access-denied, so the session probably is gone for real.
-        // Re-authenticate once and give the write a final retry budget.
-        val relogin = loginMutex.withLock {
-            if (sessionToken == activeToken || !isCurrentlyLoggedIn) {
-                resetSession()
-                loginLocked(cleanHost, creds.username, creds.password)
-            } else {
-                if (!isDeveloperElevated) {
+        activeWriteCommands.incrementAndGet()
+        try {
+            // Ensure session is alive and developer-elevated
+            var activeToken: String = ZERO_TOKEN
+            val initLoginResult = loginMutex.withLock {
+                if (sessionHost != null && sessionHost != cleanHost) resetSessionLocked()
+                if (!isCurrentlyLoggedIn || sessionToken == ZERO_TOKEN) {
+                    val res = loginLocked(cleanHost, creds.username, creds.password)
+                    if (res.isFailure) return@withLock res
+                } else if (!isDeveloperElevated) {
                     elevateDeveloperSessionLocked(cleanHost, sessionToken, creds.password)
                 }
-                Result.success(sessionToken)
+                activeToken = sessionToken
+                Result.success(activeToken)
             }
-        }
-        if (relogin.isFailure) {
-            return@withContext Result.failure(
-                relogin.exceptionOrNull()
-                    ?: firstError
-            )
-        }
+            if (initLoginResult.isFailure) {
+                return@withContext Result.failure(
+                    initLoginResult.exceptionOrNull()
+                        ?: IOException(text(R.string.api_auth_required, "This command needs a router login."))
+                )
+            }
 
-        val refreshedToken = relogin.getOrDefault(sessionToken)
-        attemptWriteWithRetries(cleanHost, refreshedToken, service, method, paramsJson, tag)
+            val firstAttempt = attemptWriteWithRetries(cleanHost, activeToken, service, method, paramsJson, tag)
+            if (firstAttempt.isSuccess) return@withContext firstAttempt
+
+            val firstError = firstAttempt.exceptionOrNull()
+            if (firstError !is AccessDeniedException) {
+                return@withContext firstAttempt
+            }
+
+            // First retry: developer elevation may have expired or silently failed while the
+            // regular web session stayed alive. Re-elevate on the same token before forcing a
+            // full re-login (which would invalidate the poller's active token).
+            val reelevated = loginMutex.withLock {
+                if (sessionToken == activeToken && isCurrentlyLoggedIn) {
+                    isDeveloperElevated = false
+                    elevateDeveloperSessionLocked(cleanHost, activeToken, creds.password)
+                } else {
+                    false
+                }
+            }
+            if (reelevated) {
+                val secondAttempt = attemptWriteWithRetries(cleanHost, activeToken, service, method, paramsJson, tag)
+                if (secondAttempt.isSuccess) return@withContext secondAttempt
+                val secondError = secondAttempt.exceptionOrNull()
+                if (secondError !is AccessDeniedException) return@withContext secondAttempt
+            }
+
+            // Every retry was access-denied, so the session probably is gone for real.
+            // Re-authenticate once and give the write a final retry budget.
+            val relogin = loginMutex.withLock {
+                if (sessionToken == activeToken || !isCurrentlyLoggedIn) {
+                    resetSessionLocked()
+                    loginLocked(cleanHost, creds.username, creds.password)
+                } else {
+                    isDeveloperElevated = false
+                    elevateDeveloperSessionLocked(cleanHost, sessionToken, creds.password)
+                    Result.success(sessionToken)
+                }
+            }
+            if (relogin.isFailure) {
+                return@withContext Result.failure(
+                    relogin.exceptionOrNull()
+                        ?: firstError
+                )
+            }
+
+            val refreshedToken = relogin.getOrDefault(sessionToken)
+            attemptWriteWithRetries(cleanHost, refreshedToken, service, method, paramsJson, tag)
+        } finally {
+            activeWriteCommands.decrementAndGet()
+        }
     }
 
     private suspend fun attemptWriteWithRetries(

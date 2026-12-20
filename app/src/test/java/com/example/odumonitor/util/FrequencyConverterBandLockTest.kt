@@ -36,6 +36,10 @@ class FrequencyConverterBandLockTest {
         assertEquals("n41, n40", FrequencyConverter.format5gBandLockCompact("N41, n40"))
         assertEquals("AUTO", FrequencyConverter.format5gBandLockCompact("0"))
         assertEquals("AUTO", FrequencyConverter.format5gBandLockCompact("auto"))
+        assertEquals(
+            "AUTO",
+            FrequencyConverter.format5gBandLockCompact(FrequencyConverter.FULL_5G_BANDS.joinToString(","))
+        )
         assertNull(FrequencyConverter.format5gBandLockCompact(null))
         assertNull(FrequencyConverter.format5gBandLockCompact(""))
     }

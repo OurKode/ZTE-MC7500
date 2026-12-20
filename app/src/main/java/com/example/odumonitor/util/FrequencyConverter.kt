@@ -153,16 +153,23 @@ object FrequencyConverter {
 
     fun format5gBandLockCompact(raw: String?): String? {
         val trimmed = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        val bands = trimmed.split(",")
-            .map { it.trim() }
-            .filter { it.isNotEmpty() && it != "0" && !it.equals("auto", ignoreCase = true) }
-        return if (bands.isEmpty()) {
+        val bands = parse5gActiveBands(trimmed)
+        return if (bands.isEmpty() || bands.containsAll(FULL_5G_BANDS)) {
             "AUTO"
         } else {
-            bands.joinToString(", ") { token ->
-                if (token.startsWith("n", ignoreCase = true)) "n${token.drop(1)}" else "n$token"
-            }
+            bands.joinToString(", ") { "n$it" }
         }
+    }
+
+    fun parse5gActiveBands(raw: String?): List<String> {
+        val trimmed = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return emptyList()
+        return trimmed.split(",")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && it != "0" && !it.equals("auto", ignoreCase = true) }
+            .map { token ->
+                if (token.startsWith("n", ignoreCase = true)) token.drop(1) else token
+            }
+            .distinct()
     }
 
     val FULL_5G_BANDS = listOf("1", "3", "7", "8", "20", "28", "38", "40", "41", "75", "77", "78")
@@ -171,8 +178,8 @@ object FrequencyConverter {
         return when (mode?.trim()) {
             "WL_AND_5G" -> "Auto (5G / 4G / 3G)"
             "LTE_AND_5G" -> "5G NSA + 4G LTE"
-            "Only_5G" -> "5G SA Saja"
-            "Only_LTE" -> "4G LTE Saja"
+            "Only_5G" -> "5G SA only"
+            "Only_LTE" -> "4G LTE only"
             else -> mode?.ifBlank { "Auto" } ?: "Auto"
         }
     }

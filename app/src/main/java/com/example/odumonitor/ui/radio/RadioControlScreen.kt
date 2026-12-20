@@ -63,9 +63,12 @@ import com.example.odumonitor.ui.theme.LocalRetroSkin
 import com.example.odumonitor.ui.theme.MonoLabel
 import com.example.odumonitor.ui.theme.PaleBlue
 import com.example.odumonitor.ui.theme.PaleBlueNight
+import com.example.odumonitor.ui.theme.PaleGreenInk
 import com.example.odumonitor.ui.theme.PaleRed
+import com.example.odumonitor.ui.theme.PaleRedInk
 import com.example.odumonitor.ui.theme.PaleRedNight
 import com.example.odumonitor.ui.theme.PaleYellow
+import com.example.odumonitor.ui.theme.PaleYellowInk
 import com.example.odumonitor.ui.theme.PaleYellowNight
 import com.example.odumonitor.ui.theme.PlateLabel
 import com.example.odumonitor.ui.theme.SignalLed
@@ -223,129 +226,172 @@ fun RadioControlScreen(
         )
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .imePadding()
-            .padding(horizontal = horizontalPad, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(
-                text = stringResource(R.string.radio_title),
-                style = EditorialDisplay,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = stringResource(R.string.radio_subtitle),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+    val isErrorDialogVisible = !isExecutingRadioCommand &&
+        radioSuccessDialogMessage == null &&
+        !radioCommandMessage.isNullOrBlank() &&
+        !radioCommandMessage.contains("successfully", ignoreCase = true)
 
+    if (isErrorDialogVisible) {
+        AlertDialog(
+            onDismissRequest = onClearRadioMessage,
+            shape = MaterialTheme.shapes.medium,
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = {
+                Text(
+                    text = stringResource(R.string.radio_failed_title),
+                    style = EditorialTitle,
+                    color = MaterialTheme.colorScheme.error
+                )
+            },
+            text = {
+                Text(
+                    text = radioCommandMessage.orEmpty(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                InstrumentButton(
+                    text = stringResource(R.string.radio_ok),
+                    onClick = onClearRadioMessage
+                )
+            }
+        )
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
         if (!radioCommandMessage.isNullOrBlank()) {
-            CommandBanner(
-                message = radioCommandMessage,
-                executing = isExecutingRadioCommand,
-                onDismiss = onClearRadioMessage
-            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = horizontalPad, vertical = 10.dp)
+            ) {
+                CommandBanner(
+                    message = radioCommandMessage,
+                    executing = isExecutingRadioCommand,
+                    isError = !isExecutingRadioCommand && !radioCommandMessage.contains("successfully", ignoreCase = true),
+                    onDismiss = onClearRadioMessage
+                )
+            }
         }
 
-        if (!signalState.isConnected || !signalState.isRouterLoggedIn) {
-            AccessGate(
-                isConnected = signalState.isConnected,
-                onGoToRouterLogin = onGoToRouterLogin
-            )
-        } else {
-            Disclaimer()
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .imePadding()
+                .padding(horizontal = horizontalPad, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    text = stringResource(R.string.radio_title),
+                    style = EditorialDisplay,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = stringResource(R.string.radio_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
 
-            StateSummary(signalState)
+            if (!signalState.isConnected || !signalState.isRouterLoggedIn) {
+                AccessGate(
+                    isConnected = signalState.isConnected,
+                    onGoToRouterLogin = onGoToRouterLogin
+                )
+            } else {
+                Disclaimer()
 
-            NetworkModeCard(
-                signalState = signalState,
-                isExecuting = isExecutingRadioCommand,
-                onSetNetworkSelect = onSetNetworkSelect,
-                onConfirm = { pendingConfirmation = it }
-            )
+                StateSummary(signalState)
 
-            BandLockCard4g(
-                signalState = signalState,
-                text = text4g,
-                parsed = parsed4g,
-                selectedBands = custom4gBands,
-                isExecuting = isExecutingRadioCommand,
-                onTextChange = { raw ->
-                    text4g = raw
-                    parseBandList(raw, 62, KNOWN_4G_BANDS)
-                        .takeIf { it.isValid }
-                        ?.let { onUpdateCustom4gBands(it.bands.toSet()) }
-                },
-                onRemoveBand = { band ->
-                    val updated = custom4gBands - band
-                    if (updated.isNotEmpty()) {
-                        onUpdateCustom4gBands(updated)
-                        text4g = updated.sorted().joinToString(", ")
-                    }
-                },
-                onConfirm = { pendingConfirmation = it },
-                onSet4gBandLock = onSet4gBandLock
-            )
+                NetworkModeCard(
+                    signalState = signalState,
+                    isExecuting = isExecutingRadioCommand,
+                    onSetNetworkSelect = onSetNetworkSelect,
+                    onConfirm = { pendingConfirmation = it }
+                )
 
-            BandLockCard5g(
-                signalState = signalState,
-                text = text5g,
-                parsed = parsed5g,
-                selectedBands = custom5gBands,
-                isExecuting = isExecutingRadioCommand,
-                onTextChange = { raw ->
-                    text5g = raw
-                    parseBandList(raw, 261, KNOWN_5G_BANDS)
-                        .takeIf { it.isValid }
-                        ?.let { onUpdateCustom5gBands(it.bands.toSet()) }
-                },
-                onRemoveBand = { band ->
-                    val updated = custom5gBands - band
-                    if (updated.isNotEmpty()) {
-                        onUpdateCustom5gBands(updated)
-                        text5g = updated.sorted().joinToString(", ")
-                    }
-                },
-                onConfirm = { pendingConfirmation = it },
-                onSet5gBandLock = onSet5gBandLock
-            )
+                BandLockCard4g(
+                    signalState = signalState,
+                    text = text4g,
+                    parsed = parsed4g,
+                    selectedBands = custom4gBands,
+                    isExecuting = isExecutingRadioCommand,
+                    onTextChange = { raw ->
+                        text4g = raw
+                        parseBandList(raw, 62, KNOWN_4G_BANDS)
+                            .takeIf { it.isValid }
+                            ?.let { onUpdateCustom4gBands(it.bands.toSet()) }
+                    },
+                    onRemoveBand = { band ->
+                        val updated = custom4gBands - band
+                        if (updated.isNotEmpty()) {
+                            onUpdateCustom4gBands(updated)
+                            text4g = updated.sorted().joinToString(", ")
+                        }
+                    },
+                    onConfirm = { pendingConfirmation = it },
+                    onSet4gBandLock = onSet4gBandLock
+                )
 
-            CellLockCard(
-                signalState = signalState,
-                isExecuting = isExecutingRadioCommand,
-                cell4gPci = cell4gPci,
-                cell4gEarfcn = cell4gEarfcn,
-                cell5gPci = cell5gPci,
-                cell5gArfcn = cell5gArfcn,
-                cell5gBand = cell5gBand,
-                onCell4gPciChange = { cell4gPci = it },
-                onCell4gEarfcnChange = { cell4gEarfcn = it },
-                onCell5gPciChange = { cell5gPci = it },
-                onCell5gArfcnChange = { cell5gArfcn = it },
-                onCell5gBandChange = { cell5gBand = it },
-                onUseCurrent4g = {
-                    cell4gPci = signalState.ltePci.takeIf { it > 0 }?.toString().orEmpty()
-                    cell4gEarfcn = signalState.lteEarfcn?.toString().orEmpty()
-                },
-                onUseCurrent5g = {
-                    cell5gPci = signalState.nrPci.takeIf { it > 0 }?.toString().orEmpty()
-                    cell5gArfcn = signalState.nrArfcn?.toString().orEmpty()
-                    cell5gBand = nrBandNumber(signalState.nrBand)?.toString().orEmpty()
-                },
-                onConfirm = { pendingConfirmation = it },
-                onLock4gCell = onLock4gCell,
-                onUnlock4gCell = onUnlock4gCell,
-                onLock5gCell = onLock5gCell,
-                onUnlock5gCell = onUnlock5gCell
-            )
+                BandLockCard5g(
+                    signalState = signalState,
+                    text = text5g,
+                    parsed = parsed5g,
+                    selectedBands = custom5gBands,
+                    isExecuting = isExecutingRadioCommand,
+                    onTextChange = { raw ->
+                        text5g = raw
+                        parseBandList(raw, 261, KNOWN_5G_BANDS)
+                            .takeIf { it.isValid }
+                            ?.let { onUpdateCustom5gBands(it.bands.toSet()) }
+                    },
+                    onRemoveBand = { band ->
+                        val updated = custom5gBands - band
+                        if (updated.isNotEmpty()) {
+                            onUpdateCustom5gBands(updated)
+                            text5g = updated.sorted().joinToString(", ")
+                        }
+                    },
+                    onConfirm = { pendingConfirmation = it },
+                    onSet5gBandLock = onSet5gBandLock
+                )
+
+                CellLockCard(
+                    signalState = signalState,
+                    isExecuting = isExecutingRadioCommand,
+                    cell4gPci = cell4gPci,
+                    cell4gEarfcn = cell4gEarfcn,
+                    cell5gPci = cell5gPci,
+                    cell5gArfcn = cell5gArfcn,
+                    cell5gBand = cell5gBand,
+                    onCell4gPciChange = { cell4gPci = it },
+                    onCell4gEarfcnChange = { cell4gEarfcn = it },
+                    onCell5gPciChange = { cell5gPci = it },
+                    onCell5gArfcnChange = { cell5gArfcn = it },
+                    onCell5gBandChange = { cell5gBand = it },
+                    onUseCurrent4g = {
+                        cell4gPci = signalState.ltePci.takeIf { it > 0 }?.toString().orEmpty()
+                        cell4gEarfcn = signalState.lteEarfcn?.toString().orEmpty()
+                    },
+                    onUseCurrent5g = {
+                        cell5gPci = signalState.nrPci.takeIf { it > 0 }?.toString().orEmpty()
+                        cell5gArfcn = signalState.nrArfcn?.toString().orEmpty()
+                        cell5gBand = nrBandNumber(signalState.nrBand)?.toString().orEmpty()
+                    },
+                    onConfirm = { pendingConfirmation = it },
+                    onLock4gCell = onLock4gCell,
+                    onUnlock4gCell = onUnlock4gCell,
+                    onLock5gCell = onLock5gCell,
+                    onUnlock5gCell = onUnlock5gCell
+                )
+            }
+
+            Spacer(Modifier.height(12.dp))
         }
-
-        Spacer(Modifier.height(12.dp))
     }
 }
 
@@ -353,16 +399,24 @@ fun RadioControlScreen(
 private fun CommandBanner(
     message: String,
     executing: Boolean,
+    isError: Boolean,
     onDismiss: () -> Unit
 ) {
     val night = LocalRetroSkin.current == RetroSkin.CHARCOAL
+    val bgColor = when {
+        executing -> if (night) PaleBlueNight else PaleBlue
+        isError -> signalContainer(2, night)
+        else -> MaterialTheme.colorScheme.surfaceVariant
+    }
+    val borderColor = if (isError) {
+        signalColor(2, night).copy(alpha = 0.3f)
+    } else {
+        MaterialTheme.colorScheme.outline
+    }
     InstrumentPlate(
         modifier = Modifier.fillMaxWidth(),
-        color = if (executing) {
-            if (night) PaleBlueNight else PaleBlue
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant
-        }
+        color = bgColor,
+        borderColor = borderColor
     ) {
         Row(
             modifier = Modifier
@@ -374,10 +428,10 @@ private fun CommandBanner(
                 CircularProgressIndicator(
                     modifier = Modifier.size(16.dp),
                     strokeWidth = 1.5.dp,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = MaterialTheme.colorScheme.primary
                 )
             } else {
-                SignalLed(level = 0, size = 6.dp)
+                SignalLed(level = if (isError) 2 else 0, size = 6.dp)
             }
             Spacer(Modifier.width(10.dp))
             Text(
@@ -713,6 +767,9 @@ private fun BandLockCard4g(
                             modifier = Modifier.weight(1f)
                         )
                     }
+                    repeat(3 - rowBands.size) {
+                        Spacer(Modifier.weight(1f))
+                    }
                 }
             }
         }
@@ -728,7 +785,7 @@ private fun BandLockCard4g(
             supportingIsWarning = warningText != null
         )
 
-        if (selectedBands.isNotEmpty()) {
+        if (parsed.isValid && selectedBands.isNotEmpty()) {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -781,7 +838,7 @@ private fun BandLockCard5g(
     onConfirm: (Pair<String, () -> Unit>) -> Unit,
     onSet5gBandLock: (String, String) -> Unit
 ) {
-    val singleBands = listOf(40, 1, 3, 78)
+    val singleBands = listOf(1, 3, 28, 40, 41, 78)
 
     val errorText = when (parsed.error) {
         BandListError.EMPTY -> stringResource(R.string.radio_band_set_empty_error)
@@ -827,7 +884,7 @@ private fun BandLockCard5g(
 
         MicroLabel(stringResource(R.string.radio_single_5g_band))
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            singleBands.chunked(2).forEach { rowBands ->
+            singleBands.chunked(3).forEach { rowBands ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -859,7 +916,7 @@ private fun BandLockCard5g(
             supportingIsWarning = warningText != null
         )
 
-        if (selectedBands.isNotEmpty()) {
+        if (parsed.isValid && selectedBands.isNotEmpty()) {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -1316,10 +1373,12 @@ private fun StateTag(text: String, level: Int?) {
     } else {
         MaterialTheme.colorScheme.surfaceVariant
     }
-    val foreground = if (level != null) {
-        signalColor(level, night)
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
+    val foreground = when {
+        level == 0 && !night -> PaleGreenInk
+        level == 1 && !night -> PaleYellowInk
+        level == 2 && !night -> PaleRedInk
+        level != null -> signalColor(level, night)
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     Box(
         modifier = Modifier
@@ -1353,24 +1412,29 @@ private fun fourGLockLabel(signalState: OduSignalState): String {
 @Composable
 private fun fiveGLockLabel(signalState: OduSignalState): String {
     val raw = signalState.nrBandLock ?: return stringResource(R.string.radio_state_not_reported)
-    val bands = raw.split(",")
-        .map { it.trim() }
-        .filter { it.isNotEmpty() && it != "0" && !it.equals("auto", ignoreCase = true) }
-    return if (bands.isEmpty()) {
+    val bands = FrequencyConverter.parse5gActiveBands(raw)
+    return if (bands.isEmpty() || bands.containsAll(FrequencyConverter.FULL_5G_BANDS)) {
         stringResource(R.string.radio_all_bands_auto)
     } else {
-        bands.joinToString(", ") { band -> if (band.startsWith("n", ignoreCase = true)) band else "n$band" }
+        bands.joinToString(", ") { "n$it" }
     }
 }
 
-private fun is4gCellLocked(signalState: OduSignalState): Boolean {
-    val raw = signalState.lockLteCell
-    return !raw.isNullOrBlank() && raw != "0,0"
-}
+private fun is4gCellLocked(signalState: OduSignalState): Boolean = isCellLockActive(signalState.lockLteCell)
 
-private fun is5gCellLocked(signalState: OduSignalState): Boolean {
-    val raw = signalState.lockNrCell
-    return !raw.isNullOrBlank() && raw != "0,0,0"
+private fun is5gCellLocked(signalState: OduSignalState): Boolean = isCellLockActive(signalState.lockNrCell)
+
+private fun isCellLockActive(raw: String?): Boolean {
+    val trimmed = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+    if (trimmed.equals("auto", ignoreCase = true) || trimmed.equals("none", ignoreCase = true)) {
+        return false
+    }
+    val tokens = trimmed.split(",", ";", " ")
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+    return tokens.any { token ->
+        token != "0" && token.toIntOrNull() != 0
+    }
 }
 
 private fun nrBandNumber(raw: String): Int? {

@@ -13,7 +13,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.odumonitor.R
 import com.example.odumonitor.data.model.OduSignalState
-import com.example.odumonitor.ui.common.formatBytes
+import com.example.odumonitor.ui.common.formatBytesDetailed
 import com.example.odumonitor.ui.theme.*
 import com.example.odumonitor.util.FrequencyConverter
 
@@ -55,11 +55,11 @@ fun GatewayDetailsCard(
         ),
         GatewayMetric(
             label = stringResource(R.string.metric_today),
-            value = if (isConnected && signal.dayRxBytes > 0) formatBytes(signal.dayRxBytes) else "-"
+            value = if (isConnected && signal.dayRxBytes > 0) formatBytesDetailed(signal.dayRxBytes) else "-"
         ),
         GatewayMetric(
             label = stringResource(R.string.metric_month),
-            value = if (isConnected && signal.monthRxBytes > 0) formatBytes(signal.monthRxBytes) else "-"
+            value = if (isConnected && signal.monthRxBytes > 0) formatBytesDetailed(signal.monthRxBytes) else "-"
         ),
         GatewayMetric(
             label = stringResource(R.string.metric_uptime),
@@ -150,7 +150,7 @@ private fun GatewayMetricItem(metric: GatewayMetric, modifier: Modifier = Modifi
             text = metric.value,
             style = if (metric.mono) MonoLabel.copy(fontSize = 12.sp) else GridValue,
             color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
     }

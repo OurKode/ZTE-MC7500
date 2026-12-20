@@ -27,6 +27,28 @@ fun formatBytes(bytes: Long): String {
     return String.format(Locale.US, "%.1f %s", bytes / Math.pow(1024.0, digitGroups.toDouble()), units[digitGroups])
 }
 
+/**
+ * Detailed quota string for the Gateway card so high usage shows exact GB/TB
+ * precision instead of rounding 1,147 GB down to "1.1 TB".
+ */
+fun formatBytesDetailed(bytes: Long): String {
+    if (bytes <= 0) return "0 B"
+    val kb = 1024.0
+    val mb = kb * 1024.0
+    val gb = mb * 1024.0
+    val tb = gb * 1024.0
+    return when {
+        bytes >= tb -> {
+            val tbVal = bytes / tb
+            val gbVal = bytes / gb
+            String.format(Locale.US, "%.2f TB (%s GB)", tbVal, formatCount(Math.round(gbVal)))
+        }
+        bytes >= gb -> String.format(Locale.US, "%.2f GB", bytes / gb)
+        bytes >= mb -> String.format(Locale.US, "%.1f MB", bytes / mb)
+        else -> formatBytes(bytes)
+    }
+}
+
 fun formatSpeed(bytesPerSec: Long): String {
     if (bytesPerSec <= 0) return "0 Mbps"
     val bitsPerSec = bytesPerSec * 8.0
