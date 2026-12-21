@@ -33,7 +33,7 @@ An Android application and homescreen widget suite (Jetpack Glance) built for mo
   - Multi-query batch payloads bundled into a single HTTP request to minimize router CPU usage.
 - **Radio & Band Control Tools**:
   - Bearer network selection: Auto (`5G/4G/3G`), `5G NSA + 4G`, `5G SA only`, or `4G LTE only`.
-  - Free-form 4G LTE band list locking (converted to decimal bitmasks) and 5G NR band list locking, with live active band lock status (`B3, B5` / `n41, n40` / `AUTO`) shown on both Monitor and Radio tabs.
+  - Free-form 4G LTE (`nwinfo_set_lte_ext_band`) and 5G NR (`nwinfo_set_sa_bandlock`) band list locking using comma-separated band lists pre-filled from live active router state, with live lock status (`B3, B5` / `n41, n40` / `AUTO`) shown on both Monitor and Radio tabs.
   - Momentary cell locking (PCI and EARFCN/ARFCN) with before-apply confirmation dialogs and before/after device-restart notices on every modem write.
 - **Real-Time System Notifications**:
   - Immediate background notifications when the active cellular band changes, WAN IP changes, or the ODU goes offline.
@@ -47,7 +47,7 @@ An Android application and homescreen widget suite (Jetpack Glance) built for mo
 
 The Radio tab reads current modem state directly from the router and lets you write band and cell locks without rigid presets:
 
-- **Free-form band lists** (`RadioInput.kt`): enter comma-separated band numbers for 4G LTE (converted with `FrequencyConverter.calculate4gBandMask`, setting bit `n-1` for band `n`) and 5G NR (`n`-prefixed or numeric), with live active lock status displayed on both Monitor and Radio tabs.
+- **Free-form band lists** (`RadioInput.kt`): enter comma-separated band numbers for 4G LTE (`nwinfo_set_lte_ext_band`) and 5G NR (`nwinfo_set_sa_bandlock`), pre-filled from the router's live active lock or serving band rather than hardcoded templates or operator presets, with live active lock status displayed on both Monitor and Radio tabs.
 - **Momentary cell locking**: lock onto a specific 4G (`PCI` + `EARFCN`) or 5G (`PCI` + `ARFCN` + `Band`) cell, or unlock back to automatic selection.
 - **Confirmation & restart notices on every write**: every mode, band, or cell change opens a confirmation dialog with the exact values and a device-restart warning before sending the ubus command, followed by a success dialog once applied.
 
@@ -165,7 +165,7 @@ Comprehensive technical specifications of the ZTE MC7500 internal OpenWrt ubus J
 - Mandatory HTTP headers and gateway endpoints
 - Double-SHA256 salted password hashing algorithm
 - Batch telemetry JSON request and response payloads
-- Decimal bitmask calculations for 4G LTE band locking
+- 4G LTE and 5G NR band locking payloads (`nwinfo_set_lte_ext_band`, `nwinfo_set_sa_bandlock`)
 - 3GPP channel-to-frequency conversion formulas (TS 36.101 and TS 38.104)
 
 [docs/REFERENCE-SCRIPT.md](docs/REFERENCE-SCRIPT.md) maps the vendor script
@@ -175,21 +175,23 @@ script is authoritative.
 
 ### Write payload contract
 
-Radio write calls follow the vendor script (`zte-script-ng.js`), which is the
-source of truth when it disagrees with older notes. The payload builders live in
+Radio write calls are verified directly against the MC7500 (`MC8830` firmware)
+web UI (`service_rpc.js` / `developer_options.js`), which supersedes
+`zte-script-ng.js` where they differ. The payload builders live in
 `data/remote/UbusPayloads.kt` and are covered by unit tests:
 
 | Action | ubus method | Keys |
 | --- | --- | --- |
 | Bearer mode | `nwinfo_set_netselect` | `net_select` |
-| 4G band lock | `nwinfo_set_gwl_bandlock` | `is_gw_band`, `gw_band_mask`, `is_lte_band`, `lte_band_mask` |
-| 5G band lock | `nwinfo_set_nrbandlock` | `nr5g_type`, `nr5g_band` |
-| 4G cell lock | `nwinfo_lock_lte_cell` | `lock_lte_pci`, `lock_lte_earfcn` |
-| 5G cell lock | `nwinfo_lock_nr_cell` | `lock_nr_pci`, `lock_nr_earfcn`, `lock_nr_cell_band` |
+| 4G band lock | `nwinfo_set_lte_ext_band` | `lte_band` |
+| 5G band lock | `nwinfo_set_sa_bandlock` | `nr5g_sa_band_lock` |
+| 4G cell lock | `nwinfo_lock_lte_cell` | `lock_lte_pci`, `lock_lte_earfcn`, `source_module` |
+| 5G cell lock | `nwinfo_lock_nr_cell` | `lock_nr_pci`, `lock_nr_earfcn`, `lock_nr_cell_band`, `source_module` |
 
-All values are sent as strings. Unlocking a cell is the same call with zeroes.
-These payloads were verified statically against the script and the unit tests;
-no write was executed against a live ODU during development.
+All values are sent as strings (`source_module` is `"web"`). Unlocking a cell
+is the same call with zeroes. These payloads were verified statically against
+the router's JS and unit tests; no write was executed against a live ODU during
+development.
 
 ---
 

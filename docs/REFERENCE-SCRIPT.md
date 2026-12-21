@@ -41,8 +41,8 @@ firmware update, suspect an API change first, not an app bug.
 | `updateDeviceInfo()`, lines 986-993 | batch of 5 calls | `OduApiService.fetchTelemetry()` |
 | lines 129-178 | `zwrt_web` / `web_developer_option_login` | `OduApiService.elevateDeveloperSessionLocked()` |
 | lines 1043-1044 | `zte_nwinfo_api` / `nwinfo_set_netselect` | `OduRepository.setNetworkSelect()` |
-| lines 1051-1052 | `zte_nwinfo_api` / `nwinfo_set_gwl_bandlock` | `OduRepository.set4gBandLock()` |
-| lines 1066-1067 | `zte_nwinfo_api` / `nwinfo_set_nrbandlock` | `OduRepository.set5gBandLock()` |
+| lines 1051-1052 | `zte_nwinfo_api` / `nwinfo_set_lte_ext_band` (MC7500 override; script used `nwinfo_set_gwl_bandlock`) | `OduRepository.set4gBandLock()` |
+| lines 1066-1067 | `zte_nwinfo_api` / `nwinfo_set_sa_bandlock` (MC7500 override; script used `nwinfo_set_nrbandlock`) | `OduRepository.set5gBandLock()` |
 | lines 1078-1079 | `zte_nwinfo_api` / `nwinfo_lock_nr_cell` | `OduRepository.lock5gCell()` / `unlock5gCell()` |
 | lines 1094-1095 | `zte_nwinfo_api` / `nwinfo_lock_lte_cell` | `OduRepository.lock4gCell()` / `unlock4gCell()` |
 | EARFCN / ARFCN conversion | none (pure arithmetic) | `FrequencyConverter.convert4gEarfcnToMhz()` / `convert5gArfcnToMhz()` |
@@ -60,17 +60,16 @@ names can be tested without touching a device.
 | Action | Method | Payload |
 |---|---|---|
 | Network mode | `nwinfo_set_netselect` | `{"net_select":"<mode>"}` |
-| 4G band lock | `nwinfo_set_gwl_bandlock` | `{"is_gw_band":"0","gw_band_mask":"0","is_lte_band":"1","lte_band_mask":"<decimal>"}` |
-| 5G band lock | `nwinfo_set_nrbandlock` | `{"nr5g_type":"SA","nr5g_band":"1,3,28,40,78"}` |
-| 4G cell lock | `nwinfo_lock_lte_cell` | `{"lock_lte_pci":"<pci>","lock_lte_earfcn":"<earfcn>"}` |
-| 5G cell lock | `nwinfo_lock_nr_cell` | `{"lock_nr_pci":"<pci>","lock_nr_earfcn":"<arfcn>","lock_nr_cell_band":"<band>"}` |
+| 4G band lock | `nwinfo_set_lte_ext_band` | `{"lte_band":"1,3,8,40"}` |
+| 5G band lock | `nwinfo_set_sa_bandlock` | `{"nr5g_sa_band_lock":"1,3,28,40,78"}` |
+| 4G cell lock | `nwinfo_lock_lte_cell` | `{"lock_lte_pci":"<pci>","lock_lte_earfcn":"<earfcn>","source_module":"web"}` |
+| 5G cell lock | `nwinfo_lock_nr_cell` | `{"lock_nr_pci":"<pci>","lock_nr_earfcn":"<arfcn>","lock_nr_cell_band":"<band>","source_module":"web"}` |
 
 Unlocking a cell is the same call with `0` values.
 
-**Correction history**: an earlier build sent `nr5g_CellLockType` / `nr5g_pci` /
-`nr5g_arfcn` / `nr5g_band` / `nr5g_scs` for the 5G cell lock. The script (lines
-1076-1086) uses three `lock_nr_*` keys with string values, and that is what the
-firmware accepts. The old keys are gone; `UbusPayloadsTest` fails if they return.
+**Correction history**:
+- An earlier build sent `nr5g_CellLockType` / `nr5g_pci` / `nr5g_arfcn` / `nr5g_band` / `nr5g_scs` for the 5G cell lock. The script (lines 1076-1086) uses three `lock_nr_*` keys with string values, and that is what the firmware accepts. The old keys are gone; `UbusPayloadsTest` fails if they return.
+- Verified on a live MC7500 (`DEVICE_MODEL: "MC8830"`) via `js/service_rpc.js` and `js/auth/adm/developer_options.js`: the firmware does **not** expose `nwinfo_set_gwl_bandlock` or `nwinfo_set_nrbandlock` (calling them returns ubus `-32002 Access denied` even after re-authentication). The router's own web UI uses `nwinfo_set_lte_ext_band` (`{"lte_band":"..."}`), `nwinfo_set_sa_bandlock` (`{"nr5g_sa_band_lock":"..."}`), and adds `"source_module":"web"` to `nwinfo_lock_lte_cell` and `nwinfo_lock_nr_cell`.
 
 All values are sent as strings, numbers included, exactly as the script does
 (`pci.toString()`).

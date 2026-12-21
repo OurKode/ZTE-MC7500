@@ -258,21 +258,13 @@ Request:
 
 ### 4G LTE Band Locking
 
-4G LTE band locking operates through decimal bitmask representation. Band $N$ corresponds to bit $2^{N-1}$. Multiple bands are combined via bitwise OR before converting to a decimal string.
+Verified directly on the MC7500 (`MC8830` firmware) `js/service_rpc.js` and `js/auth/adm/developer_options.js`. Note that `nwinfo_set_gwl_bandlock` from `zte-script-ng.js` is not exposed on this firmware and returns `-32002 (Access denied)`.
 
 - **Service:** `zte_nwinfo_api`
-- **Method:** `nwinfo_set_gwl_bandlock`
-- **Z-Tag:** `nwinfo_set_gwl_bandlock`
+- **Method:** `nwinfo_set_lte_ext_band`
+- **Z-Tag:** `nwinfo_set_lte_ext_band`
 
-Decimal bitmask reference table:
-- Band 1 (2100 MHz): $2^0 = 1$
-- Band 3 (1800 MHz): $2^2 = 4$
-- Band 5 (850 MHz): $2^4 = 16$
-- Band 8 (900 MHz): $2^7 = 128$
-- Band 40 (2300 MHz): $2^{39} = 549755813888$
-- All Bands (Unlock): `0`
-
-Example request to lock Band 1 + Band 3 (mask = $1 + 4 = 5$):
+Example request to lock Band 1 + Band 3 + Band 8:
 ```json
 [
   {
@@ -282,12 +274,9 @@ Example request to lock Band 1 + Band 3 (mask = $1 + 4 = 5$):
     "params": [
       "<TOKEN>",
       "zte_nwinfo_api",
-      "nwinfo_set_gwl_bandlock",
+      "nwinfo_set_lte_ext_band",
       {
-        "is_gw_band": "0",
-        "gw_band_mask": "0",
-        "is_lte_band": "1",
-        "lte_band_mask": "5"
+        "lte_band": "1,3,8"
       }
     ]
   }
@@ -296,11 +285,11 @@ Example request to lock Band 1 + Band 3 (mask = $1 + 4 = 5$):
 
 ### 5G NR Band Locking
 
-5G NR band locking takes a comma-separated list of band numbers.
+Verified directly on the MC7500 (`MC8830` firmware) `js/service_rpc.js` and `js/auth/adm/developer_options.js`. Note that `nwinfo_set_nrbandlock` from `zte-script-ng.js` is not exposed on this firmware and returns `-32002 (Access denied)`.
 
 - **Service:** `zte_nwinfo_api`
-- **Method:** `nwinfo_set_nrbandlock`
-- **Z-Tag:** `nwinfo_set_nrbandlock`
+- **Method:** `nwinfo_set_sa_bandlock`
+- **Z-Tag:** `nwinfo_set_sa_bandlock`
 
 Request:
 ```json
@@ -312,17 +301,14 @@ Request:
     "params": [
       "<TOKEN>",
       "zte_nwinfo_api",
-      "nwinfo_set_nrbandlock",
+      "nwinfo_set_sa_bandlock",
       {
-        "nr5g_type": "SA",
-        "nr5g_band": "1,3,40"
+        "nr5g_sa_band_lock": "1,3,40"
       }
     ]
   }
 ]
 ```
-
-Note: To unlock all 5G bands, send `"nr5g_band": "ALL"`.
 
 ### 4G LTE Cell Locking
 
@@ -345,14 +331,15 @@ Request:
       "nwinfo_lock_lte_cell",
       {
         "lock_lte_pci": "342",
-        "lock_lte_earfcn": "1825"
+        "lock_lte_earfcn": "1825",
+        "source_module": "web"
       }
     ]
   }
 ]
 ```
 
-Note: To unlock 4G cell locking, send `"0"` for both `lock_lte_pci` and `lock_lte_earfcn`.
+Note: To unlock 4G cell locking, send `"0"` for both `lock_lte_pci` and `lock_lte_earfcn` (with `"source_module": "web"`).
 
 ### 5G NR Cell Locking
 
@@ -374,14 +361,15 @@ Request:
       {
         "lock_nr_pci": "120",
         "lock_nr_earfcn": "472000",
-        "lock_nr_cell_band": "40"
+        "lock_nr_cell_band": "40",
+        "source_module": "web"
       }
     ]
   }
 ]
 ```
 
-Note: To unlock 5G cell locking, send `"0"` for all three parameters.
+Note: To unlock 5G cell locking, send `"0"` for all three lock parameters (with `"source_module": "web"`).
 
 ---
 
