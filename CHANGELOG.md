@@ -2,6 +2,18 @@
 
 All notable changes to **ZTE MC7500 ODU Monitor** are documented in this file.
 
+## [1.7.2] - 2026-12-21
+
+### Fixed
+- **MC7500 band lock `-32002 (Access denied)`**: switched 4G LTE band locking to `nwinfo_set_lte_ext_band` (`{"lte_band":"1,3,8,..."}`) and 5G NR SA band locking to `nwinfo_set_sa_bandlock` (`{"nr5g_sa_band_lock":"1,3,28,40,78"}`), matching the MC7500 (`MC8830` firmware) web UI (`service_rpc.js` / `developer_options.js`) instead of the unexposed `nwinfo_set_gwl_bandlock` / `nwinfo_set_nrbandlock` methods.
+- **Cell lock payload contract**: added `"source_module":"web"` to `nwinfo_lock_lte_cell` and `nwinfo_lock_nr_cell`.
+- **CSV `lte_band_lock` parsing**: added comma-separated band list fallback to `FrequencyConverter.parse4gActiveBands()` alongside existing decimal and hex bitmask parsing.
+
+### Changed
+- **Live active Radio inputs**: pre-filled 4G/5G band inputs, chips, and cell-lock fields from live router telemetry (`signalState`) instead of hardcoded app templates; removed unused persisted `custom4gBands` / `custom5gBands` state.
+- **Removed carrier presets & assumptions**: dropped hardcoded 4G operator preset buttons and carrier-specific 5G hint copy in favor of neutral, factual descriptions.
+- **Polished empty band input state**: cleared red error styling when a band field is empty and kept the disabled `Apply` button label clean (`Apply`).
+
 ## [1.7.1] - 2026-12-20
 
 ### Fixed
