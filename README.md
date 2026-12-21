@@ -144,13 +144,13 @@ analytics, no crash reports and no telemetry anywhere else.
   body is logged.
 - **Backups are off** (`android:allowBackup="false"`), so preferences are not extractable
   through `adb backup`.
-- **Cleartext traffic is allowed.** The router serves a plain HTTP API, and its address
-  is user-configurable, so `network_security_config.xml` permits cleartext instead of
-  pinning one host. Everything sent to the router, including the admin password and the
-  session token, crosses your LAN unencrypted. Requests try HTTPS first and fall back to
-  HTTP, but the client accepts any certificate and any hostname from the router, so that
-  HTTPS attempt is not a defence against an active attacker. Keep the app on a network
-  you trust.
+- **HTTPS-only transport with TOFU pinning**: `network_security_config.xml` sets
+  `cleartextTrafficPermitted="false"` with no HTTP downgrade fallback. Because the router
+  presents a self-signed certificate, `RouterTrustManager` / `CertificatePinStore` pin
+  the first certificate seen per peer and reject any later change; use **"Forget pinned
+  certificate"** in Settings after a router reset or replacement. Session `HttpOnly`
+  `webtoken` cookies are kept in memory only (`RouterCookieJar`) and cleared on session
+  reset.
 - **Radio writes always confirm**: band and cell locks pass through a confirmation
   dialog, and every write payload is covered by unit tests.
 
