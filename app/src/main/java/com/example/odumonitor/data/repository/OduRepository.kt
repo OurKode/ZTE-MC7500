@@ -248,29 +248,54 @@ class OduRepository(
             service = "zte_nwinfo_api",
             method = "nwinfo_set_netselect",
             paramsJson = UbusPayloads.networkSelect(mode),
-            tag = "nwinfo_set_netselect"
+            tag = "nwinfo_set_netselect",
+            verifyApplied = { it.netSelect?.trim().equals(mode.trim(), ignoreCase = true) }
         )
     }
 
     suspend fun set4gBandLock(bandsCommaSeparated: String): Result<Boolean> {
         val creds = widgetPrefs?.getRouterCredentials() ?: RouterCredentials()
+        val expectedBands = com.example.odumonitor.util.FrequencyConverter
+            .parse4gActiveBands(bandsCommaSeparated)
+            ?.toSet()
+            ?: bandsCommaSeparated.split(",").mapNotNull { it.trim().toIntOrNull() }.toSet()
+        val isUnlockAll = expectedBands.containsAll(com.example.odumonitor.util.FrequencyConverter.SUPPORTED_4G_BANDS)
         return apiService.executeAuthenticatedCommand(
             creds = creds,
             service = "zte_nwinfo_api",
             method = "nwinfo_set_lte_ext_band",
             paramsJson = UbusPayloads.lock4gBands(bandsCommaSeparated),
-            tag = "nwinfo_set_lte_ext_band"
+            tag = "nwinfo_set_lte_ext_band",
+            verifyApplied = { netInfo ->
+                val actual = com.example.odumonitor.util.FrequencyConverter
+                    .parse4gActiveBands(netInfo.lteBandLock)
+                    ?.toSet()
+                actual != null && (
+                    actual == expectedBands ||
+                        (isUnlockAll && (actual.isEmpty() || actual.containsAll(com.example.odumonitor.util.FrequencyConverter.SUPPORTED_4G_BANDS)))
+                    )
+            }
         )
     }
 
     suspend fun set5gBandLock(bandsCommaSeparated: String): Result<Boolean> {
         val creds = widgetPrefs?.getRouterCredentials() ?: RouterCredentials()
+        val expectedBands = com.example.odumonitor.util.FrequencyConverter
+            .parse5gActiveBands(bandsCommaSeparated)
+            .toSet()
+        val isUnlockAll = expectedBands.containsAll(com.example.odumonitor.util.FrequencyConverter.FULL_5G_BANDS)
         return apiService.executeAuthenticatedCommand(
             creds = creds,
             service = "zte_nwinfo_api",
             method = "nwinfo_set_sa_bandlock",
             paramsJson = UbusPayloads.lock5gBands(bandsCommaSeparated),
-            tag = "nwinfo_set_sa_bandlock"
+            tag = "nwinfo_set_sa_bandlock",
+            verifyApplied = { netInfo ->
+                val raw = netInfo.nrBandLock?.takeIf { it.isNotBlank() } ?: netInfo.nr5gSaBandLock
+                val actual = com.example.odumonitor.util.FrequencyConverter.parse5gActiveBands(raw).toSet()
+                actual == expectedBands ||
+                    (isUnlockAll && (actual.isEmpty() || actual.containsAll(com.example.odumonitor.util.FrequencyConverter.FULL_5G_BANDS)))
+            }
         )
     }
 
@@ -281,7 +306,15 @@ class OduRepository(
             service = "zte_nwinfo_api",
             method = "nwinfo_lock_lte_cell",
             paramsJson = UbusPayloads.lock4gCell(pci, earfcn),
-            tag = "nwinfo_lock_lte_cell"
+            tag = "nwinfo_lock_lte_cell",
+            verifyApplied = { netInfo ->
+                val raw = netInfo.lockLteCell?.trim().orEmpty()
+                if (pci == 0 && earfcn == 0) {
+                    raw.isEmpty() || raw == "0" || raw == "0,0"
+                } else {
+                    raw.contains(pci.toString()) && raw.contains(earfcn.toString())
+                }
+            }
         )
     }
 
@@ -301,7 +334,15 @@ class OduRepository(
             service = "zte_nwinfo_api",
             method = "nwinfo_lock_nr_cell",
             paramsJson = UbusPayloads.lock5gCell(pci, earfcnOrArfcn, bandNumber),
-            tag = "nwinfo_lock_nr_cell"
+            tag = "nwinfo_lock_nr_cell",
+            verifyApplied = { netInfo ->
+                val raw = netInfo.lockNrCell?.trim().orEmpty()
+                if (pci == 0 && earfcnOrArfcn == 0 && bandNumber == 0) {
+                    raw.isEmpty() || raw == "0" || raw == "0,0,0"
+                } else {
+                    raw.contains(pci.toString()) && raw.contains(earfcnOrArfcn.toString())
+                }
+            }
         )
     }
 

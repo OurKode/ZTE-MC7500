@@ -23,6 +23,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.net.SocketTimeoutException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -407,5 +408,103 @@ class OduApiServiceWriteTest {
 
         OduApiService(context = null, client = OkHttpClient()).resetSession()
         assertTrue(jar.loadForRequest(routerUrl).isEmpty())
+    }
+
+    @Test
+    fun `executeAuthenticatedCommand verifies applied state after read timeout on router restart`() = runBlocking {
+        var netinfoProbes = 0
+        val service = buildMockService { call, _ ->
+            when (call.method) {
+                "web_login_info" -> """[{"jsonrpc":"2.0","id":1,"result":[0,{"zte_web_sault":"SALT1234"}]}]"""
+                "web_login" -> """[{"jsonrpc":"2.0","id":2,"result":[0,{"result":0,"ubus_rpc_session":"tok_rst"}]}]"""
+                "web_developer_option_login" -> """[{"jsonrpc":"2.0","id":2,"result":[0,{"result":0}]}]"""
+                "nwinfo_set_lte_ext_band" -> throw SocketTimeoutException("timeout")
+                "nwinfo_get_netinfo" -> {
+                    netinfoProbes++
+                    if (netinfoProbes == 1) throw SocketTimeoutException("failed to connect to /192.168.254.1")
+                    """[{"jsonrpc":"2.0","id":1,"result":[0,{"network_type":"ENDC","lte_band_lock":"0x000000014","wan_active_band":"LTE BAND 3"}]}]"""
+                }
+                else -> error("Unexpected method: ${call.method}")
+            }
+        }
+
+        val creds = RouterCredentials(host = "192.168.254.1", username = "Admin", password = "secret", isLoginEnabled = true)
+        val res = service.executeAuthenticatedCommand(
+            creds = creds,
+            service = "zte_nwinfo_api",
+            method = "nwinfo_set_lte_ext_band",
+            paramsJson = UbusPayloads.lock4gBands("3,5"),
+            tag = "nwinfo_set_lte_ext_band",
+            verifyApplied = { it.lteBandLock == "0x000000014" },
+            verifyPollDelayMs = 0L
+        )
+
+        assertTrue(res.isSuccess)
+        assertEquals(2, netinfoProbes)
+        assertFalse(OduApiService.isCurrentlyLoggedIn)
+    }
+
+    @Test
+    fun `executeAuthenticatedCommand does not verify on connect timeout`() = runBlocking {
+        var netinfoProbes = 0
+        val service = buildMockService { call, _ ->
+            when (call.method) {
+                "web_login_info" -> """[{"jsonrpc":"2.0","id":1,"result":[0,{"zte_web_sault":"SALT1234"}]}]"""
+                "web_login" -> """[{"jsonrpc":"2.0","id":2,"result":[0,{"result":0,"ubus_rpc_session":"tok_conn"}]}]"""
+                "web_developer_option_login" -> """[{"jsonrpc":"2.0","id":2,"result":[0,{"result":0}]}]"""
+                "nwinfo_set_lte_ext_band" -> throw SocketTimeoutException("failed to connect to /192.168.254.1")
+                "nwinfo_get_netinfo" -> {
+                    netinfoProbes++
+                    """[{"jsonrpc":"2.0","id":1,"result":[0,{"network_type":"ENDC","lte_band_lock":"0x000000014"}]}]"""
+                }
+                else -> error("Unexpected method: ${call.method}")
+            }
+        }
+
+        val creds = RouterCredentials(host = "192.168.254.1", username = "Admin", password = "secret", isLoginEnabled = true)
+        val res = service.executeAuthenticatedCommand(
+            creds = creds,
+            service = "zte_nwinfo_api",
+            method = "nwinfo_set_lte_ext_band",
+            paramsJson = UbusPayloads.lock4gBands("3,5"),
+            tag = "nwinfo_set_lte_ext_band",
+            verifyApplied = { it.lteBandLock == "0x000000014" },
+            verifyPollDelayMs = 0L
+        )
+
+        assertTrue(res.isFailure)
+        assertEquals(0, netinfoProbes)
+    }
+
+    @Test
+    fun `executeAuthenticatedCommand fails verification when router comes back with old band lock`() = runBlocking {
+        var netinfoProbes = 0
+        val service = buildMockService { call, _ ->
+            when (call.method) {
+                "web_login_info" -> """[{"jsonrpc":"2.0","id":1,"result":[0,{"zte_web_sault":"SALT1234"}]}]"""
+                "web_login" -> """[{"jsonrpc":"2.0","id":2,"result":[0,{"result":0,"ubus_rpc_session":"tok_old"}]}]"""
+                "web_developer_option_login" -> """[{"jsonrpc":"2.0","id":2,"result":[0,{"result":0}]}]"""
+                "nwinfo_set_lte_ext_band" -> throw SocketTimeoutException("timeout")
+                "nwinfo_get_netinfo" -> {
+                    netinfoProbes++
+                    """[{"jsonrpc":"2.0","id":1,"result":[0,{"network_type":"ENDC","lte_band_lock":"0x000000010"}]}]"""
+                }
+                else -> error("Unexpected method: ${call.method}")
+            }
+        }
+
+        val creds = RouterCredentials(host = "192.168.254.1", username = "Admin", password = "secret", isLoginEnabled = true)
+        val res = service.executeAuthenticatedCommand(
+            creds = creds,
+            service = "zte_nwinfo_api",
+            method = "nwinfo_set_lte_ext_band",
+            paramsJson = UbusPayloads.lock4gBands("3,5"),
+            tag = "nwinfo_set_lte_ext_band",
+            verifyApplied = { it.lteBandLock == "0x000000014" },
+            verifyPollDelayMs = 0L
+        )
+
+        assertTrue(res.isFailure)
+        assertEquals(2, netinfoProbes)
     }
 }

@@ -22,7 +22,10 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.EOFException
 import java.io.IOException
+import java.net.SocketException
+import java.net.SocketTimeoutException
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
@@ -160,8 +163,33 @@ class OduApiService(
         // Writes get the same retry budget the vendor script uses for spurious -32002.
         private const val WRITE_MAX_ATTEMPTS = 5
         private const val WRITE_RETRY_DELAY_MS = 200L
-        private const val WRITE_READ_TIMEOUT_SECONDS = 25L
+        private const val WRITE_READ_TIMEOUT_SECONDS = 10L
+        private const val VERIFY_MAX_ATTEMPTS = 12
+        private const val VERIFY_POLL_DELAY_MS = 2_000L
+        private const val VERIFY_ONLINE_MISMATCH_LIMIT = 2
         private const val DEV_ELEVATE_MAX_ATTEMPTS = 2
+
+        internal fun isPostSendRestartDisconnect(error: Throwable?): Boolean {
+            if (error == null) return false
+            val causes = generateSequence(error) { it.cause }
+            return causes.any { cause ->
+                when (cause) {
+                    is EOFException -> true
+                    is SocketTimeoutException -> {
+                        val msg = cause.message.orEmpty()
+                        !msg.contains("failed to connect", ignoreCase = true) &&
+                            !msg.contains("connect timed out", ignoreCase = true)
+                    }
+                    is SocketException -> {
+                        val msg = cause.message.orEmpty()
+                        msg.contains("reset", ignoreCase = true) ||
+                            msg.contains("closed", ignoreCase = true) ||
+                            msg.contains("broken pipe", ignoreCase = true)
+                    }
+                    else -> false
+                }
+            }
+        }
 
         @Volatile
         private var lastReauthAtMs = 0L
@@ -499,7 +527,9 @@ class OduApiService(
         service: String,
         method: String,
         paramsJson: String,
-        tag: String
+        tag: String,
+        verifyApplied: ((OduNetInfoPayload) -> Boolean)? = null,
+        verifyPollDelayMs: Long = VERIFY_POLL_DELAY_MS
     ): Result<Boolean> = withContext(Dispatchers.IO) {
         if (creds.password.isBlank()) {
             return@withContext Result.failure(
@@ -535,6 +565,11 @@ class OduApiService(
 
             val firstError = firstAttempt.exceptionOrNull()
             if (firstError !is AccessDeniedException) {
+                if (verifyApplied != null && isPostSendRestartDisconnect(firstError)) {
+                    if (verifyWriteAppliedAfterRestart(cleanHost, verifyApplied, verifyPollDelayMs)) {
+                        return@withContext Result.success(true)
+                    }
+                }
                 return@withContext firstAttempt
             }
 
@@ -553,7 +588,14 @@ class OduApiService(
                 val secondAttempt = attemptWriteWithRetries(cleanHost, activeToken, service, method, paramsJson, tag)
                 if (secondAttempt.isSuccess) return@withContext secondAttempt
                 val secondError = secondAttempt.exceptionOrNull()
-                if (secondError !is AccessDeniedException) return@withContext secondAttempt
+                if (secondError !is AccessDeniedException) {
+                    if (verifyApplied != null && isPostSendRestartDisconnect(secondError)) {
+                        if (verifyWriteAppliedAfterRestart(cleanHost, verifyApplied, verifyPollDelayMs)) {
+                            return@withContext Result.success(true)
+                        }
+                    }
+                    return@withContext secondAttempt
+                }
             }
 
             // Every retry was access-denied, so the session probably is gone for real.
@@ -576,10 +618,40 @@ class OduApiService(
             }
 
             val refreshedToken = relogin.getOrDefault(sessionToken)
-            attemptWriteWithRetries(cleanHost, refreshedToken, service, method, paramsJson, tag)
+            val finalAttempt = attemptWriteWithRetries(cleanHost, refreshedToken, service, method, paramsJson, tag)
+            if (finalAttempt.isFailure && verifyApplied != null && isPostSendRestartDisconnect(finalAttempt.exceptionOrNull())) {
+                if (verifyWriteAppliedAfterRestart(cleanHost, verifyApplied, verifyPollDelayMs)) {
+                    return@withContext Result.success(true)
+                }
+            }
+            finalAttempt
         } finally {
             activeWriteCommands.decrementAndGet()
         }
+    }
+
+    private suspend fun verifyWriteAppliedAfterRestart(
+        host: String,
+        verifyApplied: (OduNetInfoPayload) -> Boolean,
+        pollDelayMs: Long
+    ): Boolean {
+        var onlinePollsWithoutMatch = 0
+        repeat(VERIFY_MAX_ATTEMPTS) { attempt ->
+            if (attempt > 0 && pollDelayMs > 0L) delay(pollDelayMs)
+            val probe = fetchTelemetryInternal(host, isAuth = false, token = ZERO_TOKEN)
+            val netInfo = probe.getOrNull()?.netInfo
+            if (netInfo != null) {
+                if (verifyApplied(netInfo)) {
+                    loginMutex.withLock { resetSessionLocked() }
+                    return true
+                }
+                onlinePollsWithoutMatch++
+                if (onlinePollsWithoutMatch >= VERIFY_ONLINE_MISMATCH_LIMIT) {
+                    return false
+                }
+            }
+        }
+        return false
     }
 
     private suspend fun attemptWriteWithRetries(
