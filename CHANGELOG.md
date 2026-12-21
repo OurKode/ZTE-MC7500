@@ -2,6 +2,11 @@
 
 All notable changes to **ZTE MC7500 ODU Monitor** are documented in this file.
 
+## [1.7.5] - 2026-12-21
+
+### Fixed
+- **Post-apply radio success dialog copy**: updated `vm_applied` so it no longer claims the router is about to restart after it has already restarted and reconnected.
+
 ## [1.7.4] - 2026-12-21
 
 ### Fixed
