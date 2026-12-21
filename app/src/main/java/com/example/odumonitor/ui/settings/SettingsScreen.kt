@@ -238,7 +238,7 @@ fun SettingsScreen(
                         trailingContent = {
                             IconButton(
                                 onClick = { showPassword = !showPassword },
-                                modifier = Modifier.size(44.dp)
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(
                                     imageVector = if (showPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,

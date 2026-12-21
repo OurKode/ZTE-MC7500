@@ -61,8 +61,8 @@ class OduMonitorService : Service() {
 
         val cached = repository.getLastCachedSignal() ?: OduSignalState(
             isConnected = false,
-            connectionType = "Menghubungkan",
-            provider = "ODU ZTE MC7500"
+            connectionType = getString(R.string.service_connecting),
+            provider = "ZTE MC7500"
         )
         previousState = cached
 

@@ -195,6 +195,7 @@
     <string name="notif_lost_body">The router did not respond: %1$s</string>
     <string name="notif_back_online_title">ODU back online</string>
     <string name="notif_back_online_body">Connected to %1$s (%2$s)</string>
+    <string name="service_connecting">Connecting\u2026</string>
     <string name="service_connection_lost">Connection to the ODU was lost</string>
 
 </resources>

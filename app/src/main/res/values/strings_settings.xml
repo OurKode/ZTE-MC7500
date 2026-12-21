@@ -4,12 +4,6 @@
     <string name="settings_title">Settings</string>
     <string name="settings_subtitle">Router access, appearance, widgets, and alerts</string>
 
-    <!-- Sub-tabs -->
-    <string name="settings_tab_router">Router</string>
-    <string name="settings_tab_display">Display</string>
-    <string name="settings_tab_widget">Widget</string>
-    <string name="settings_tab_notifications">Notifications</string>
-
     <!-- Router sub-tab -->
     <string name="settings_router_credentials_title">Router credentials</string>
     <string name="settings_router_credentials_desc">Login unlocks quota, real-time throughput, and WAN status</string>
