@@ -2,6 +2,11 @@
 
 All notable changes to **ZTE MC7500 ODU Monitor** are documented in this file.
 
+## [1.7.4] - 2026-12-21
+
+### Fixed
+- **False timeout error dialog after successful radio changes**: when the MC7500 restarts immediately after accepting a band lock, cell lock, or network-mode write (dropping the HTTP connection before replying), `OduApiService` now polls `nwinfo_get_netinfo` once the router reconnects to verify whether the requested change actually took effect and reports `"Applied successfully"` instead of `"The router took too long to respond"`.
+
 ## [1.7.3] - 2026-12-21
 
 ### Fixed
