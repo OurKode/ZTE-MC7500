@@ -15,6 +15,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.Cookie
+import okhttp3.CookieJar
+import okhttp3.HttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -22,9 +25,45 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import javax.net.ssl.*
+
+internal class RouterCookieJar : CookieJar {
+    private val store = ConcurrentHashMap<String, ConcurrentHashMap<String, Cookie>>()
+
+    override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
+        if (cookies.isEmpty()) return
+        val hostCookies = store.getOrPut(url.host) { ConcurrentHashMap() }
+        val now = System.currentTimeMillis()
+        for (cookie in cookies) {
+            if (cookie.expiresAt < now) {
+                hostCookies.remove(cookie.name)
+            } else {
+                hostCookies[cookie.name] = cookie
+            }
+        }
+    }
+
+    override fun loadForRequest(url: HttpUrl): List<Cookie> {
+        val hostCookies = store[url.host] ?: return emptyList()
+        val now = System.currentTimeMillis()
+        val active = mutableListOf<Cookie>()
+        for ((name, cookie) in hostCookies) {
+            if (cookie.expiresAt < now) {
+                hostCookies.remove(name)
+            } else if (cookie.matches(url)) {
+                active.add(cookie)
+            }
+        }
+        return active
+    }
+
+    fun clear() {
+        store.clear()
+    }
+}
 
 class OduApiService(
     private val context: Context? = null,
@@ -33,6 +72,10 @@ class OduApiService(
 ) {
     private val client: OkHttpClient =
         client ?: buildClient(context?.let { CertificatePinStore(it) })
+
+    private val writeClient: OkHttpClient = this.client.newBuilder()
+        .readTimeout(WRITE_READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        .build()
 
     private fun text(resId: Int, fallback: String, vararg args: Any): String =
         context?.getString(resId, *args) ?: fallback
@@ -55,8 +98,11 @@ class OduApiService(
          * disabled because the certificate CN does not match the router address; the
          * pin is what actually authenticates the peer.
          */
+        internal val sharedCookieJar = RouterCookieJar()
+
         private fun buildClient(pins: CertificatePinChecker?): OkHttpClient {
             val builder = OkHttpClient.Builder()
+                .cookieJar(sharedCookieJar)
                 .connectTimeout(4, TimeUnit.SECONDS)
                 .readTimeout(5, TimeUnit.SECONDS)
                 .writeTimeout(4, TimeUnit.SECONDS)
@@ -114,6 +160,7 @@ class OduApiService(
         // Writes get the same retry budget the vendor script uses for spurious -32002.
         private const val WRITE_MAX_ATTEMPTS = 5
         private const val WRITE_RETRY_DELAY_MS = 200L
+        private const val WRITE_READ_TIMEOUT_SECONDS = 25L
         private const val DEV_ELEVATE_MAX_ATTEMPTS = 2
 
         @Volatile
@@ -132,6 +179,7 @@ class OduApiService(
         sessionHost = null
         isCurrentlyLoggedIn = false
         isDeveloperElevated = false
+        sharedCookieJar.clear()
     }
 
     fun resetSession() {
@@ -395,15 +443,27 @@ class OduApiService(
         }
     }
 
-    private fun executeRpc(host: String, tag: String, jsonBody: String, timestamp: Long): String {
+    private fun executeRpc(
+        host: String,
+        tag: String,
+        jsonBody: String,
+        timestamp: Long,
+        httpClient: OkHttpClient = client
+    ): String {
         // HTTPS only. The old code retried over plain HTTP whenever TLS failed, which
         // let anyone on the network force the login hash and session token through
         // unencrypted. A router without HTTPS is now a visible error, not a downgrade.
         val url = "https://$host/ubus/?t=$timestamp"
-        return executeRequest(url, tag, jsonBody, host)
+        return executeRequest(url, tag, jsonBody, host, httpClient)
     }
 
-    private fun executeRequest(targetUrl: String, tag: String, jsonBody: String, host: String): String {
+    private fun executeRequest(
+        targetUrl: String,
+        tag: String,
+        jsonBody: String,
+        host: String,
+        httpClient: OkHttpClient = client
+    ): String {
         val isHttps = targetUrl.startsWith("https", ignoreCase = true)
         val scheme = if (isHttps) "https" else "http"
         val origin = "$scheme://$host"
@@ -422,7 +482,7 @@ class OduApiService(
             .header("Z-Tag", tag)
             .build()
 
-        client.newCall(request).execute().use { response ->
+        httpClient.newCall(request).execute().use { response ->
             val bodyString = response.body?.string() ?: ""
             if (!response.isSuccessful) {
                 throw IOException("HTTP error ${response.code}")
@@ -569,14 +629,22 @@ class OduApiService(
     ): Boolean {
         val timestamp = System.currentTimeMillis()
         val payload = """[{"jsonrpc":"2.0","id":1,"method":"call","params":["$token","$service","$method",$paramsJson]}]"""
-        val respStr = executeRpc(host, tag, payload, timestamp)
+        val respStr = executeRpc(host, tag, payload, timestamp, httpClient = writeClient)
         val resp = json.decodeFromString<List<UbusResponse>>(respStr).firstOrNull()
             ?: throw IOException(text(R.string.api_empty_response, "The router returned an empty response."))
 
-        if (resp.isAccessDenied()) throw AccessDeniedException()
+        if (resp.isAccessDenied()) {
+            if (context != null) {
+                runCatching { Log.w(TAG, "Write $method returned -32002 (Access denied)") }
+            }
+            throw AccessDeniedException()
+        }
 
         if (resp.isFailed()) {
             val code = resp.callStatus()
+            if (context != null) {
+                runCatching { Log.w(TAG, "Write $method failed with status=$code error=${resp.error != null}") }
+            }
             throw IOException(
                 if (code != null) {
                     text(

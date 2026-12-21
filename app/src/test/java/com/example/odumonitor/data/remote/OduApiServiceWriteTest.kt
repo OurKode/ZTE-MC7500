@@ -8,6 +8,8 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.Cookie
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -373,5 +375,37 @@ class OduApiServiceWriteTest {
         assertEquals("zte_nwinfo_api", bandCalls[1].service)
         assertEquals("nwinfo_set_sa_bandlock", bandCalls[1].method)
         assertEquals(setOf("nr5g_sa_band_lock"), bandCalls[1].paramsKeys)
+    }
+
+    @Test
+    fun `routerCookieJar stores quoted webtoken, rotates, isolates hosts, and clears on reset`() {
+        val jar = OduApiService.sharedCookieJar
+        jar.clear()
+        val routerUrl = "https://192.168.254.1/ubus/?t=1".toHttpUrl()
+        val otherUrl = "https://192.168.1.1/ubus/?t=1".toHttpUrl()
+
+        val initialCookie = Cookie.parse(
+            routerUrl,
+            """webtoken="D926CCA3E059A3E9A021F257A3505BD55B5583C8A23395A0DB4721BF83D0CF14";path=/;HttpOnly"""
+        )!!
+        jar.saveFromResponse(routerUrl, listOf(initialCookie))
+
+        val loaded = jar.loadForRequest(routerUrl)
+        assertEquals(1, loaded.size)
+        assertEquals("webtoken", loaded[0].name)
+        assertEquals(""""D926CCA3E059A3E9A021F257A3505BD55B5583C8A23395A0DB4721BF83D0CF14"""", loaded[0].value)
+        assertTrue(jar.loadForRequest(otherUrl).isEmpty())
+
+        val rotatedCookie = Cookie.parse(
+            routerUrl,
+            """webtoken="NEWTOKEN1234";path=/;HttpOnly"""
+        )!!
+        jar.saveFromResponse(routerUrl, listOf(rotatedCookie))
+        val afterRotate = jar.loadForRequest(routerUrl)
+        assertEquals(1, afterRotate.size)
+        assertEquals(""""NEWTOKEN1234"""", afterRotate[0].value)
+
+        OduApiService(context = null, client = OkHttpClient()).resetSession()
+        assertTrue(jar.loadForRequest(routerUrl).isEmpty())
     }
 }
