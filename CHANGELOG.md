@@ -2,6 +2,12 @@
 
 All notable changes to **ZTE MC7500 ODU Monitor** are documented in this file.
 
+## [1.7.3] - 2026-12-21
+
+### Fixed
+- **Persistent `-32002 (Access denied)` on MC7500 developer login & radio writes**: added a process-wide `RouterCookieJar` in `OduApiService` so the router's `HttpOnly` `webtoken` cookie is preserved across requests and cleared on session reset.
+- **False timeout error after applying radio changes**: increased the HTTP read timeout for authenticated radio write commands to 25 seconds (keeping 5 seconds for telemetry polling) so slow modem writes return their actual success response.
+
 ## [1.7.2] - 2026-12-21
 
 ### Fixed
