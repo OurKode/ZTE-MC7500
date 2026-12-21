@@ -2,6 +2,15 @@
 
 All notable changes to **ZTE MC7500 ODU Monitor** are documented in this file.
 
+## [1.7.6] - 2026-12-21
+
+### Fixed
+- **Foreground service status copy**: replaced hardcoded `"Menghubungkan"` / `"ODU ZTE MC7500"` in `OduMonitorService` with `R.string.service_connecting` (`"Connecting…"`) and `"ZTE MC7500"`.
+- **Password toggle touch target**: increased the show/hide password icon button in `SettingsScreen` from `44dp` to `48dp`.
+
+### Changed
+- **Pre-release cleanup & docs**: removed 4 unused Settings sub-tab strings from `strings_settings.xml` and aligned the `README.md` security section with HTTPS-only TOFU certificate pinning and in-memory `RouterCookieJar` handling.
+
 ## [1.7.5] - 2026-12-21
 
 ### Fixed
