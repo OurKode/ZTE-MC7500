@@ -20,10 +20,11 @@ class UbusPayloadsTest {
     fun `5g cell lock uses script key names and string values`() {
         val obj = fields(UbusPayloads.lock5gCell(pci = 412, earfcn = 627264, band = 78))
 
-        assertEquals(setOf("lock_nr_pci", "lock_nr_earfcn", "lock_nr_cell_band"), obj.keys)
+        assertEquals(setOf("lock_nr_pci", "lock_nr_earfcn", "lock_nr_cell_band", "source_module"), obj.keys)
         assertEquals("412", obj.getValue("lock_nr_pci").jsonPrimitive.content)
         assertEquals("627264", obj.getValue("lock_nr_earfcn").jsonPrimitive.content)
         assertEquals("78", obj.getValue("lock_nr_cell_band").jsonPrimitive.content)
+        assertEquals("web", obj.getValue("source_module").jsonPrimitive.content)
     }
 
     @Test
@@ -33,6 +34,7 @@ class UbusPayloadsTest {
         assertEquals("0", obj.getValue("lock_nr_pci").jsonPrimitive.content)
         assertEquals("0", obj.getValue("lock_nr_earfcn").jsonPrimitive.content)
         assertEquals("0", obj.getValue("lock_nr_cell_band").jsonPrimitive.content)
+        assertEquals("web", obj.getValue("source_module").jsonPrimitive.content)
     }
 
     @Test
@@ -45,22 +47,25 @@ class UbusPayloadsTest {
     }
 
     @Test
-    fun `4g cell lock sends pci and earfcn as strings`() {
+    fun `4g cell lock sends pci and earfcn as strings with source_module`() {
         val obj = fields(UbusPayloads.lock4gCell(pci = 137, earfcn = 1650))
 
+        assertEquals(setOf("lock_lte_pci", "lock_lte_earfcn", "source_module"), obj.keys)
         assertEquals("137", obj.getValue("lock_lte_pci").jsonPrimitive.content)
         assertEquals("1650", obj.getValue("lock_lte_earfcn").jsonPrimitive.content)
+        assertEquals("web", obj.getValue("source_module").jsonPrimitive.content)
     }
 
     @Test
-    fun `4g band lock carries the decimal mask and disables the gw side`() {
-        val mask = FrequencyConverter.calculate4gBandMask(listOf(1, 3, 8))
-        val obj = fields(UbusPayloads.lock4gBands(mask.toString()))
+    fun `4g band lock uses MC7500 lte_band CSV key without legacy mask keys`() {
+        val payload = UbusPayloads.lock4gBands("1,3,8")
+        val obj = fields(payload)
 
-        assertEquals("0", obj.getValue("is_gw_band").jsonPrimitive.content)
-        assertEquals("0", obj.getValue("gw_band_mask").jsonPrimitive.content)
-        assertEquals("1", obj.getValue("is_lte_band").jsonPrimitive.content)
-        assertEquals(mask.toString(), obj.getValue("lte_band_mask").jsonPrimitive.content)
+        assertEquals(setOf("lte_band"), obj.keys)
+        assertEquals("1,3,8", obj.getValue("lte_band").jsonPrimitive.content)
+        listOf("is_gw_band", "gw_band_mask", "is_lte_band", "lte_band_mask").forEach { key ->
+            assert(!payload.contains(key)) { "legacy key $key is still present in $payload" }
+        }
     }
 
     @Test
@@ -81,11 +86,15 @@ class UbusPayloadsTest {
     }
 
     @Test
-    fun `5g band lock sends the comma separated band list`() {
-        val obj = fields(UbusPayloads.lock5gBands("1,3,28,40,78"))
+    fun `5g band lock uses MC7500 nr5g_sa_band_lock key without legacy keys`() {
+        val payload = UbusPayloads.lock5gBands("1,3,28,40,78")
+        val obj = fields(payload)
 
-        assertEquals("SA", obj.getValue("nr5g_type").jsonPrimitive.content)
-        assertEquals("1,3,28,40,78", obj.getValue("nr5g_band").jsonPrimitive.content)
+        assertEquals(setOf("nr5g_sa_band_lock"), obj.keys)
+        assertEquals("1,3,28,40,78", obj.getValue("nr5g_sa_band_lock").jsonPrimitive.content)
+        listOf("nr5g_type", "nr5g_band").forEach { key ->
+            assert(!payload.contains(key)) { "legacy key $key is still present in $payload" }
+        }
     }
 
     @Test

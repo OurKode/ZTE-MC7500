@@ -15,6 +15,13 @@ class FrequencyConverterBandLockTest {
     }
 
     @Test
+    fun `parse4gActiveBands and format4gBandLockCompact handle CSV band lists`() {
+        assertEquals(listOf(1, 3, 8), FrequencyConverter.parse4gActiveBands("1,3,8"))
+        assertEquals(listOf(1, 3, 8), FrequencyConverter.parse4gActiveBands("B8, b1, 3, 3"))
+        assertEquals("B1, B3, B8", FrequencyConverter.format4gBandLockCompact("1,3,8"))
+    }
+
+    @Test
     fun `parse4gActiveBands handles wide masks beyond 44 bits`() {
         val band48Mask = BigInteger.ONE.shiftLeft(47).toString()
         assertEquals(listOf(48), FrequencyConverter.parse4gActiveBands(band48Mask))

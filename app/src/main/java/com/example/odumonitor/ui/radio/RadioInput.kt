@@ -1,5 +1,7 @@
 package com.example.odumonitor.ui.radio
 
+import com.example.odumonitor.util.FrequencyConverter
+
 /**
  * Parsing for the free-form radio fields. The vendor script accepts `1+3+20`
  * or `1,3,20` and only checks that every token is a number; this keeps the same
@@ -86,3 +88,36 @@ fun parsePositiveInt(raw: String): Int? {
 }
 
 private fun String.isAsciiDigits(): Boolean = all { it in '0'..'9' }
+
+private val BAND_EXTRACT_SEPARATORS = Regex("[+,;/\\s_]+")
+private val BAND_TOKEN_REGEX = Regex("^(?:[BbNn])?(\\d{1,3})$")
+
+fun extractBandNumbers(raw: String?, maxBand: Int): List<Int> {
+    val trimmed = raw?.trim()?.takeIf { it.isNotEmpty() && it != "-" } ?: return emptyList()
+    return trimmed.split(BAND_EXTRACT_SEPARATORS)
+        .mapNotNull { token ->
+            val match = BAND_TOKEN_REGEX.matchEntire(token.trim()) ?: return@mapNotNull null
+            match.groupValues[1].toIntOrNull()?.takeIf { it in 1..maxBand }
+        }
+        .distinct()
+        .sorted()
+}
+
+fun active4gBandsFromState(lteBandLock: String?, lteBand: String): List<Int> {
+    val locked = FrequencyConverter.parse4gActiveBands(lteBandLock)
+    if (!locked.isNullOrEmpty() && !locked.containsAll(FrequencyConverter.SUPPORTED_4G_BANDS)) {
+        return locked.distinct().sorted()
+    }
+    return extractBandNumbers(lteBand, 62)
+}
+
+fun active5gBandsFromState(nrBandLock: String?, nrBand: String): List<Int> {
+    val locked = FrequencyConverter.parse5gActiveBands(nrBandLock)
+    if (locked.isNotEmpty() && !locked.containsAll(FrequencyConverter.FULL_5G_BANDS)) {
+        val parsed = locked.mapNotNull { it.toIntOrNull()?.takeIf { b -> b in 1..261 } }
+            .distinct()
+            .sorted()
+        if (parsed.isNotEmpty()) return parsed
+    }
+    return extractBandNumbers(nrBand, 261)
+}

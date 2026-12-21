@@ -331,4 +331,47 @@ class OduApiServiceWriteTest {
         assertEquals(1, loginCount.get())
         assertTrue(OduApiService.isCurrentlyLoggedIn)
     }
+
+    @Test
+    fun `executeAuthenticatedCommand sends MC7500 band lock methods and keys`() = runBlocking {
+        val service = buildMockService { call, _ ->
+            when (call.method) {
+                "web_login_info" -> """[{"jsonrpc":"2.0","id":1,"result":[0,{"zte_web_sault":"SALT1234"}]}]"""
+                "web_login" -> """[{"jsonrpc":"2.0","id":2,"result":[0,{"result":0,"ubus_rpc_session":"tok_band"}]}]"""
+                "web_developer_option_login" -> """[{"jsonrpc":"2.0","id":2,"result":[0,{"result":0}]}]"""
+                "nwinfo_set_lte_ext_band",
+                "nwinfo_set_sa_bandlock" -> """[{"jsonrpc":"2.0","id":1,"result":[0,{}]}]"""
+                else -> error("Unexpected method: ${call.method}")
+            }
+        }
+
+        val creds = RouterCredentials(host = "192.168.254.1", username = "Admin", password = "secret", isLoginEnabled = true)
+        val res4g = service.executeAuthenticatedCommand(
+            creds = creds,
+            service = "zte_nwinfo_api",
+            method = "nwinfo_set_lte_ext_band",
+            paramsJson = UbusPayloads.lock4gBands("1,3,8"),
+            tag = "nwinfo_set_lte_ext_band"
+        )
+        val res5g = service.executeAuthenticatedCommand(
+            creds = creds,
+            service = "zte_nwinfo_api",
+            method = "nwinfo_set_sa_bandlock",
+            paramsJson = UbusPayloads.lock5gBands("40,78"),
+            tag = "nwinfo_set_sa_bandlock"
+        )
+
+        assertTrue(res4g.isSuccess)
+        assertTrue(res5g.isSuccess)
+        val bandCalls = recordedCalls.filter {
+            it.method == "nwinfo_set_lte_ext_band" || it.method == "nwinfo_set_sa_bandlock"
+        }
+        assertEquals(2, bandCalls.size)
+        assertEquals("zte_nwinfo_api", bandCalls[0].service)
+        assertEquals("nwinfo_set_lte_ext_band", bandCalls[0].method)
+        assertEquals(setOf("lte_band"), bandCalls[0].paramsKeys)
+        assertEquals("zte_nwinfo_api", bandCalls[1].service)
+        assertEquals("nwinfo_set_sa_bandlock", bandCalls[1].method)
+        assertEquals(setOf("nr5g_sa_band_lock"), bandCalls[1].paramsKeys)
+    }
 }

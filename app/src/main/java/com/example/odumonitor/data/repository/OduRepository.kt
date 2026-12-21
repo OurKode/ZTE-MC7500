@@ -252,14 +252,14 @@ class OduRepository(
         )
     }
 
-    suspend fun set4gBandLock(maskDecimalString: String): Result<Boolean> {
+    suspend fun set4gBandLock(bandsCommaSeparated: String): Result<Boolean> {
         val creds = widgetPrefs?.getRouterCredentials() ?: RouterCredentials()
         return apiService.executeAuthenticatedCommand(
             creds = creds,
             service = "zte_nwinfo_api",
-            method = "nwinfo_set_gwl_bandlock",
-            paramsJson = UbusPayloads.lock4gBands(maskDecimalString),
-            tag = "nwinfo_set_gwl_bandlock"
+            method = "nwinfo_set_lte_ext_band",
+            paramsJson = UbusPayloads.lock4gBands(bandsCommaSeparated),
+            tag = "nwinfo_set_lte_ext_band"
         )
     }
 
@@ -268,9 +268,9 @@ class OduRepository(
         return apiService.executeAuthenticatedCommand(
             creds = creds,
             service = "zte_nwinfo_api",
-            method = "nwinfo_set_nrbandlock",
+            method = "nwinfo_set_sa_bandlock",
             paramsJson = UbusPayloads.lock5gBands(bandsCommaSeparated),
-            tag = "nwinfo_set_nrbandlock"
+            tag = "nwinfo_set_sa_bandlock"
         )
     }
 

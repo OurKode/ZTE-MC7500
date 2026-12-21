@@ -53,8 +53,6 @@ class MainActivity : ComponentActivity() {
                     onSelectTab = viewModel::setSelectedTab,
                     onToggleCardCollapsed = viewModel::toggleCardCollapsed,
                     onReorderCard = viewModel::reorderCard,
-                    onUpdateCustom4gBands = viewModel::setCustom4gBands,
-                    onUpdateCustom5gBands = viewModel::setCustom5gBands,
                     onUpdateHistoryRetention = viewModel::updateHistoryRetention,
                     onClearHistory = viewModel::clearSignalHistory,
                     onAppearanceConfigChanged = viewModel::updateAppearanceConfig,

@@ -38,8 +38,6 @@ data class DashboardUiState(
     val selected5gMetric: String = "SINR",
     val selected4gMetric: String = "SINR",
     val selectedTab: Int = 0,
-    val custom4gBands: Set<Int> = setOf(1, 3, 8, 40),
-    val custom5gBands: Set<Int> = setOf(1, 3, 28, 40, 78),
     val collapsedCards: Set<String> = emptySet(),
     val cardOrder: List<String> = MonitorCard.defaultOrder,
     val historyRetention: HistoryRetention = HistoryRetention.TWENTY_FOUR_HOURS,
@@ -71,8 +69,6 @@ class DashboardViewModel(
             selected5gMetric = initialUiPrefs.selected5gMetric,
             selected4gMetric = initialUiPrefs.selected4gMetric,
             selectedTab = initialUiPrefs.lastSelectedTab,
-            custom4gBands = initialUiPrefs.custom4gBands,
-            custom5gBands = initialUiPrefs.custom5gBands,
             collapsedCards = initialUiPrefs.collapsedCards,
             cardOrder = normalizeCardOrder(initialUiPrefs.cardOrder),
             historyRetention = repository.getHistoryRetention(),
@@ -100,8 +96,6 @@ class DashboardViewModel(
                 selected5gMetric = state.selected5gMetric,
                 selected4gMetric = state.selected4gMetric,
                 lastSelectedTab = state.selectedTab,
-                custom4gBands = state.custom4gBands,
-                custom5gBands = state.custom5gBands,
                 collapsedCards = state.collapsedCards,
                 cardOrder = state.cardOrder
             )
@@ -178,18 +172,6 @@ class DashboardViewModel(
 
     fun setSelectedTab(tabIndex: Int) {
         val nextState = _uiState.value.copy(selectedTab = tabIndex.coerceIn(0, 2))
-        _uiState.value = nextState
-        persistCurrentUiPreferences(nextState)
-    }
-
-    fun setCustom4gBands(bands: Set<Int>) {
-        val nextState = _uiState.value.copy(custom4gBands = bands)
-        _uiState.value = nextState
-        persistCurrentUiPreferences(nextState)
-    }
-
-    fun setCustom5gBands(bands: Set<Int>) {
-        val nextState = _uiState.value.copy(custom5gBands = bands)
         _uiState.value = nextState
         persistCurrentUiPreferences(nextState)
     }
@@ -382,9 +364,9 @@ class DashboardViewModel(
         }
     }
 
-    fun set4gBandLock(maskStr: String, label: String) {
+    fun set4gBandLock(bandsStr: String, label: String) {
         executeRadioAction(context.getString(R.string.vm_action_lock_4g_band, label)) {
-            repository.set4gBandLock(maskStr)
+            repository.set4gBandLock(bandsStr)
         }
     }
 

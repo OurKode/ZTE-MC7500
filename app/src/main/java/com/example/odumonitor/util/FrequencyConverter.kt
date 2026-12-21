@@ -124,6 +124,16 @@ object FrequencyConverter {
 
     fun parse4gActiveBands(raw: String?): List<Int>? {
         val trimmed = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        if (trimmed.contains(",")) {
+            val csvBands = trimmed.split(",")
+                .mapNotNull { token ->
+                    val cleaned = token.trim().removePrefix("B").removePrefix("b")
+                    cleaned.toIntOrNull()?.takeIf { it in 1..62 }
+                }
+                .distinct()
+                .sorted()
+            return csvBands.takeIf { it.isNotEmpty() }
+        }
         val mask = try {
             if (trimmed.startsWith("0x", ignoreCase = true)) {
                 java.math.BigInteger(trimmed.substring(2), 16)

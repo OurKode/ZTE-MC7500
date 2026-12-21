@@ -46,13 +46,10 @@
     <string name="radio_section_4g_band">4G LTE bands</string>
     <string name="radio_4g_hint">Lock the modem to a set of LTE bands. The link reconnects after each write.</string>
     <string name="radio_lock_status">Locked to: %1$s</string>
-    <string name="radio_operator_profiles">Operator presets</string>
-    <string name="radio_confirm_lock_4g_profile">Lock 4G bands to %1$s? The modem will disconnect and reconnect.</string>
     <string name="radio_single_4g_band">Single band</string>
     <string name="radio_confirm_lock_4g_single">Lock the modem to 4G band %1$d only?</string>
     <string name="radio_band_set_field">Bands</string>
-    <string name="radio_band_set_hint">Comma, plus, or space separated. Saved automatically.</string>
-    <string name="radio_band_set_empty_error">Enter at least one band number.</string>
+    <string name="radio_band_set_hint">Comma, plus, or space separated.</string>
     <string name="radio_band_set_invalid_error">Use whole band numbers only, e.g. 1, 3, 28.</string>
     <string name="radio_band_set_duplicate_error">Remove duplicate bands.</string>
     <string name="radio_band_set_range_4g">LTE bands must be between 1 and 62.</string>
@@ -66,7 +63,7 @@
     <string name="radio_auto_all">Auto / All</string>
 
     <string name="radio_section_5g_band">5G NR bands</string>
-    <string name="radio_5g_band_hint">5G Standalone bands. n40 is used by Telkomsel and Smartfren; n1, n3, and n78 are common elsewhere.</string>
+    <string name="radio_5g_band_hint">Lock the modem to a set of 5G NR bands. The link reconnects after each write.</string>
     <string name="radio_single_5g_band">Single band</string>
     <string name="radio_confirm_lock_5g_single">Lock the 5G SA frequency to band n%1$s?</string>
     <string name="radio_confirm_lock_5g_custom">Lock the 5G band set to %1$s?</string>

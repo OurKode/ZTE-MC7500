@@ -83,10 +83,6 @@ fun RadioControlScreen(
     horizontalPad: Dp,
     isExecutingRadioCommand: Boolean,
     radioCommandMessage: String?,
-    custom4gBands: Set<Int> = setOf(1, 3, 8, 40),
-    custom5gBands: Set<Int> = setOf(1, 3, 28, 40, 78),
-    onUpdateCustom4gBands: (Set<Int>) -> Unit = {},
-    onUpdateCustom5gBands: (Set<Int>) -> Unit = {},
     onSetNetworkSelect: (String) -> Unit,
     onSet4gBandLock: (String, String) -> Unit,
     onSet5gBandLock: (String, String) -> Unit,
@@ -101,37 +97,46 @@ fun RadioControlScreen(
 ) {
     var pendingConfirmation by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
 
-    var text4g by rememberSaveable { mutableStateOf(custom4gBands.sorted().joinToString(", ")) }
+    val live4gBands = remember(signalState.lteBandLock, signalState.lteBand) {
+        active4gBandsFromState(signalState.lteBandLock, signalState.lteBand)
+    }
+    var hasEdited4g by rememberSaveable { mutableStateOf(false) }
+    var text4g by rememberSaveable { mutableStateOf(live4gBands.joinToString(", ")) }
     val parsed4g = remember(text4g) { parseBandList(text4g, 62, KNOWN_4G_BANDS) }
-    LaunchedEffect(custom4gBands) {
-        val current = parseBandList(text4g, 62, KNOWN_4G_BANDS)
-        val normalized = custom4gBands.sorted()
-        if (current.bands != normalized &&
-            (current.error == null || current.error == BandListError.EMPTY)
-        ) {
-            text4g = normalized.joinToString(", ")
+    LaunchedEffect(live4gBands) {
+        if (!hasEdited4g) {
+            text4g = live4gBands.joinToString(", ")
         }
     }
 
-    var text5g by rememberSaveable { mutableStateOf(custom5gBands.sorted().joinToString(", ")) }
+    val live5gBands = remember(signalState.nrBandLock, signalState.nrBand) {
+        active5gBandsFromState(signalState.nrBandLock, signalState.nrBand)
+    }
+    var hasEdited5g by rememberSaveable { mutableStateOf(false) }
+    var text5g by rememberSaveable { mutableStateOf(live5gBands.joinToString(", ")) }
     val parsed5g = remember(text5g) { parseBandList(text5g, 261, KNOWN_5G_BANDS) }
-    LaunchedEffect(custom5gBands) {
-        val current = parseBandList(text5g, 261, KNOWN_5G_BANDS)
-        val normalized = custom5gBands.sorted()
-        if (current.bands != normalized &&
-            (current.error == null || current.error == BandListError.EMPTY)
-        ) {
-            text5g = normalized.joinToString(", ")
+    LaunchedEffect(live5gBands) {
+        if (!hasEdited5g) {
+            text5g = live5gBands.joinToString(", ")
         }
     }
 
-    // Cell locks are momentary: start from the serving cell and never persist a draft.
+    // Cell locks are momentary: track live serving cell until the user edits a field.
+    var hasEdited4gCell by rememberSaveable { mutableStateOf(false) }
     var cell4gPci by remember {
         mutableStateOf(signalState.ltePci.takeIf { it > 0 }?.toString().orEmpty())
     }
     var cell4gEarfcn by remember {
         mutableStateOf(signalState.lteEarfcn?.toString().orEmpty())
     }
+    LaunchedEffect(signalState.ltePci, signalState.lteEarfcn) {
+        if (!hasEdited4gCell) {
+            cell4gPci = signalState.ltePci.takeIf { it > 0 }?.toString().orEmpty()
+            cell4gEarfcn = signalState.lteEarfcn?.toString().orEmpty()
+        }
+    }
+
+    var hasEdited5gCell by rememberSaveable { mutableStateOf(false) }
     var cell5gPci by remember {
         mutableStateOf(signalState.nrPci.takeIf { it > 0 }?.toString().orEmpty())
     }
@@ -140,6 +145,13 @@ fun RadioControlScreen(
     }
     var cell5gBand by remember {
         mutableStateOf(nrBandNumber(signalState.nrBand)?.toString().orEmpty())
+    }
+    LaunchedEffect(signalState.nrPci, signalState.nrArfcn, signalState.nrBand) {
+        if (!hasEdited5gCell) {
+            cell5gPci = signalState.nrPci.takeIf { it > 0 }?.toString().orEmpty()
+            cell5gArfcn = signalState.nrArfcn?.toString().orEmpty()
+            cell5gBand = nrBandNumber(signalState.nrBand)?.toString().orEmpty()
+        }
     }
 
     if (pendingConfirmation != null) {
@@ -318,46 +330,48 @@ fun RadioControlScreen(
                     signalState = signalState,
                     text = text4g,
                     parsed = parsed4g,
-                    selectedBands = custom4gBands,
+                    selectedBands = parsed4g.bands.toSet(),
                     isExecuting = isExecutingRadioCommand,
                     onTextChange = { raw ->
+                        hasEdited4g = true
                         text4g = raw
-                        parseBandList(raw, 62, KNOWN_4G_BANDS)
-                            .takeIf { it.isValid }
-                            ?.let { onUpdateCustom4gBands(it.bands.toSet()) }
                     },
                     onRemoveBand = { band ->
-                        val updated = custom4gBands - band
+                        val updated = parsed4g.bands - band
                         if (updated.isNotEmpty()) {
-                            onUpdateCustom4gBands(updated)
+                            hasEdited4g = true
                             text4g = updated.sorted().joinToString(", ")
                         }
                     },
                     onConfirm = { pendingConfirmation = it },
-                    onSet4gBandLock = onSet4gBandLock
+                    onSet4gBandLock = { bands, label ->
+                        hasEdited4g = false
+                        onSet4gBandLock(bands, label)
+                    }
                 )
 
                 BandLockCard5g(
                     signalState = signalState,
                     text = text5g,
                     parsed = parsed5g,
-                    selectedBands = custom5gBands,
+                    selectedBands = parsed5g.bands.toSet(),
                     isExecuting = isExecutingRadioCommand,
                     onTextChange = { raw ->
+                        hasEdited5g = true
                         text5g = raw
-                        parseBandList(raw, 261, KNOWN_5G_BANDS)
-                            .takeIf { it.isValid }
-                            ?.let { onUpdateCustom5gBands(it.bands.toSet()) }
                     },
                     onRemoveBand = { band ->
-                        val updated = custom5gBands - band
+                        val updated = parsed5g.bands - band
                         if (updated.isNotEmpty()) {
-                            onUpdateCustom5gBands(updated)
+                            hasEdited5g = true
                             text5g = updated.sorted().joinToString(", ")
                         }
                     },
                     onConfirm = { pendingConfirmation = it },
-                    onSet5gBandLock = onSet5gBandLock
+                    onSet5gBandLock = { bands, label ->
+                        hasEdited5g = false
+                        onSet5gBandLock(bands, label)
+                    }
                 )
 
                 CellLockCard(
@@ -368,16 +382,33 @@ fun RadioControlScreen(
                     cell5gPci = cell5gPci,
                     cell5gArfcn = cell5gArfcn,
                     cell5gBand = cell5gBand,
-                    onCell4gPciChange = { cell4gPci = it },
-                    onCell4gEarfcnChange = { cell4gEarfcn = it },
-                    onCell5gPciChange = { cell5gPci = it },
-                    onCell5gArfcnChange = { cell5gArfcn = it },
-                    onCell5gBandChange = { cell5gBand = it },
+                    onCell4gPciChange = {
+                        hasEdited4gCell = true
+                        cell4gPci = it
+                    },
+                    onCell4gEarfcnChange = {
+                        hasEdited4gCell = true
+                        cell4gEarfcn = it
+                    },
+                    onCell5gPciChange = {
+                        hasEdited5gCell = true
+                        cell5gPci = it
+                    },
+                    onCell5gArfcnChange = {
+                        hasEdited5gCell = true
+                        cell5gArfcn = it
+                    },
+                    onCell5gBandChange = {
+                        hasEdited5gCell = true
+                        cell5gBand = it
+                    },
                     onUseCurrent4g = {
+                        hasEdited4gCell = false
                         cell4gPci = signalState.ltePci.takeIf { it > 0 }?.toString().orEmpty()
                         cell4gEarfcn = signalState.lteEarfcn?.toString().orEmpty()
                     },
                     onUseCurrent5g = {
+                        hasEdited5gCell = false
                         cell5gPci = signalState.nrPci.takeIf { it > 0 }?.toString().orEmpty()
                         cell5gArfcn = signalState.nrArfcn?.toString().orEmpty()
                         cell5gBand = nrBandNumber(signalState.nrBand)?.toString().orEmpty()
@@ -673,16 +704,10 @@ private fun BandLockCard4g(
     onConfirm: (Pair<String, () -> Unit>) -> Unit,
     onSet4gBandLock: (String, String) -> Unit
 ) {
-    val profiles = listOf(
-        Triple("Telkomsel", listOf(1, 3, 8, 40), "Telkomsel (B1, B3, B8, B40)"),
-        Triple("XL Axiata", listOf(1, 3, 8), "XL Axiata (B1, B3, B8)"),
-        Triple("Indosat", listOf(1, 3, 8), "Indosat (B1, B3, B8)"),
-        Triple("Smartfren", listOf(28, 40), "Smartfren (B28, B40)")
-    )
     val singleBands = listOf(1, 3, 8, 28, 40)
 
     val errorText = when (parsed.error) {
-        BandListError.EMPTY -> stringResource(R.string.radio_band_set_empty_error)
+        BandListError.EMPTY -> null
         BandListError.INVALID_TOKEN -> stringResource(R.string.radio_band_set_invalid_error)
         BandListError.DUPLICATE -> stringResource(R.string.radio_band_set_duplicate_error)
         BandListError.OUT_OF_RANGE -> stringResource(R.string.radio_band_set_range_4g)
@@ -703,7 +728,7 @@ private fun BandLockCard4g(
         R.string.radio_custom_label,
         parsed.bands.joinToString(", ") { "B$it" }
     )
-    val applyMask = FrequencyConverter.calculate4gBandMask(parsed.bands).toString()
+    val applyBands = parsed.bands.joinToString(",")
     val confirmCustom = stringResource(R.string.radio_confirm_lock_4g_custom, customLabel)
     val unlockAllPrompt = stringResource(R.string.radio_confirm_unlock_all_4g)
     val autoLabel = stringResource(R.string.radio_auto_all)
@@ -723,30 +748,6 @@ private fun BandLockCard4g(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        MicroLabel(stringResource(R.string.radio_operator_profiles))
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            profiles.chunked(2).forEach { rowProfiles ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    rowProfiles.forEach { (name, bands, desc) ->
-                        val prompt = stringResource(R.string.radio_confirm_lock_4g_profile, desc)
-                        val mask = FrequencyConverter.calculate4gBandMask(bands).toString()
-                        InstrumentButton(
-                            text = name,
-                            onClick = {
-                                onConfirm(prompt to { onSet4gBandLock(mask, desc) })
-                            },
-                            enabled = !isExecuting,
-                            filled = false,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-            }
-        }
-
         MicroLabel(stringResource(R.string.radio_single_4g_band))
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             singleBands.chunked(3).forEach { rowBands ->
@@ -756,11 +757,10 @@ private fun BandLockCard4g(
                 ) {
                     rowBands.forEach { band ->
                         val prompt = stringResource(R.string.radio_confirm_lock_4g_single, band)
-                        val mask = FrequencyConverter.calculate4gBandMask(listOf(band)).toString()
                         InstrumentButton(
                             text = "B$band",
                             onClick = {
-                                onConfirm(prompt to { onSet4gBandLock(mask, "Band $band") })
+                                onConfirm(prompt to { onSet4gBandLock(band.toString(), "Band $band") })
                             },
                             enabled = !isExecuting,
                             filled = false,
@@ -802,9 +802,13 @@ private fun BandLockCard4g(
         }
 
         InstrumentButton(
-            text = stringResource(R.string.radio_apply_selection, customLabel),
+            text = if (parsed.bands.isEmpty()) {
+                stringResource(R.string.radio_apply)
+            } else {
+                stringResource(R.string.radio_apply_selection, customLabel)
+            },
             onClick = {
-                onConfirm(confirmCustom to { onSet4gBandLock(applyMask, customLabel) })
+                onConfirm(confirmCustom to { onSet4gBandLock(applyBands, customLabel) })
             },
             enabled = parsed.isValid && !isExecuting,
             modifier = Modifier.fillMaxWidth()
@@ -815,7 +819,7 @@ private fun BandLockCard4g(
             onClick = {
                 onConfirm(
                     unlockAllPrompt to {
-                        onSet4gBandLock(FrequencyConverter.FULL_4G_MASK.toString(), autoLabel)
+                        onSet4gBandLock(FrequencyConverter.SUPPORTED_4G_BANDS.joinToString(","), autoLabel)
                     }
                 )
             },
@@ -841,7 +845,7 @@ private fun BandLockCard5g(
     val singleBands = listOf(1, 3, 28, 40, 41, 78)
 
     val errorText = when (parsed.error) {
-        BandListError.EMPTY -> stringResource(R.string.radio_band_set_empty_error)
+        BandListError.EMPTY -> null
         BandListError.INVALID_TOKEN -> stringResource(R.string.radio_band_set_invalid_error)
         BandListError.DUPLICATE -> stringResource(R.string.radio_band_set_duplicate_error)
         BandListError.OUT_OF_RANGE -> stringResource(R.string.radio_band_set_range_5g)
@@ -933,7 +937,11 @@ private fun BandLockCard5g(
         }
 
         InstrumentButton(
-            text = stringResource(R.string.radio_apply_selection, customLabel),
+            text = if (parsed.bands.isEmpty()) {
+                stringResource(R.string.radio_apply)
+            } else {
+                stringResource(R.string.radio_apply_selection, customLabel)
+            },
             onClick = {
                 onConfirm(confirmCustom to { onSet5gBandLock(payload, customLabel) })
             },
