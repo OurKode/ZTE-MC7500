@@ -116,7 +116,7 @@
     <string name="vm_login_failed">Failed: %1$s</string>
     <string name="vm_certificate_pin_forgotten">Pinned certificate cleared. The next connection will trust the router\'s current certificate.</string>
     <string name="vm_applying">Applying %1$s\u2026</string>
-    <string name="vm_applied">%1$s applied successfully. The device will restart in a few seconds and reconnect automatically.</string>
+    <string name="vm_applied">%1$s applied successfully. The router state has been updated.</string>
     <string name="vm_apply_failed">Could not apply %1$s: %2$s</string>
     <string name="vm_action_network_mode">network mode (%1$s)</string>
     <string name="vm_action_lock_4g_band">4G band lock (%1$s)</string>
