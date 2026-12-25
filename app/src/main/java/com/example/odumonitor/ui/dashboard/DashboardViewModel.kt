@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.odumonitor.BuildConfig
 import com.example.odumonitor.R
 import com.example.odumonitor.data.local.AppearanceConfig
 import com.example.odumonitor.data.local.ChartTimeRange
@@ -15,8 +16,11 @@ import com.example.odumonitor.data.local.WidgetConfig
 import com.example.odumonitor.data.local.WidgetPreferences
 import com.example.odumonitor.data.model.OduSignalState
 import com.example.odumonitor.data.repository.OduRepository
+import com.example.odumonitor.data.update.AppUpdateService
+import com.example.odumonitor.data.update.AppUpdateState
 import com.example.odumonitor.service.OduMonitorService
 import com.example.odumonitor.worker.WidgetUpdateManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,6 +28,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 data class DashboardUiState(
     val signalState: OduSignalState = OduSignalState(
@@ -51,7 +56,10 @@ data class DashboardUiState(
     val isTestingLogin: Boolean = false,
     val isExecutingRadioCommand: Boolean = false,
     val radioCommandMessage: String? = null,
-    val radioSuccessDialogMessage: String? = null
+    val radioCommandSucceeded: Boolean? = null,
+    val radioSuccessDialogMessage: String? = null,
+    val appUpdateState: AppUpdateState = AppUpdateState.Idle,
+    val isUpdateBannerDismissed: Boolean = false
 )
 
 class DashboardViewModel(
@@ -61,6 +69,7 @@ class DashboardViewModel(
 
     private val widgetPrefs = WidgetPreferences(context)
     private val initialUiPrefs = widgetPrefs.getUiPreferences()
+    private val updateService = AppUpdateService()
 
     private val _uiState = MutableStateFlow(
         DashboardUiState(
@@ -83,10 +92,22 @@ class DashboardViewModel(
     private var pollingJob: Job? = null
     private var rangeLoadJob: Job? = null
     private var refreshJob: Job? = null
+    private var updateCheckJob: Job? = null
+    private var updateDownloadJob: Job? = null
+
+    private companion object {
+        const val OTA_AUTO_CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L
+    }
 
     init {
         startPolling()
+        val elapsedSinceLastCheck = System.currentTimeMillis() - widgetPrefs.getLastOtaCheckMs()
+        if (elapsedSinceLastCheck >= OTA_AUTO_CHECK_INTERVAL_MS) {
+            checkForAppUpdate(silent = true)
+        }
     }
+
+    private fun localizedContext(): Context = com.example.odumonitor.util.LocaleHelper.wrap(context)
 
     private fun persistCurrentUiPreferences(state: DashboardUiState = _uiState.value) {
         widgetPrefs.saveUiPreferences(
@@ -204,8 +225,10 @@ class DashboardViewModel(
     }
 
     fun updateHistoryRetention(retention: HistoryRetention) {
-        repository.saveHistoryRetention(retention)
         _uiState.value = _uiState.value.copy(historyRetention = retention)
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.saveHistoryRetention(retention)
+        }
     }
 
     fun clearSignalHistory() {
@@ -268,14 +291,15 @@ class DashboardViewModel(
                 loginStatusMessage = null
             )
             val res = repository.testLogin(effectiveCreds)
+            val lctx = localizedContext()
             val msg = if (res.isSuccess) {
-                context.getString(R.string.vm_login_success, "${res.getOrNull()?.take(8)}")
+                lctx.getString(R.string.vm_login_success, "${res.getOrNull()?.take(8)}")
             } else {
                 val friendlyErr = com.example.odumonitor.data.remote.ErrorMessageMapper.toUserMessage(
-                    context,
+                    lctx,
                     res.exceptionOrNull()
                 )
-                context.getString(R.string.vm_login_failed, friendlyErr)
+                lctx.getString(R.string.vm_login_failed, friendlyErr)
             }
             if (res.isSuccess) {
                 val newState = repository.fetchCurrentSignalOnce()
@@ -312,7 +336,7 @@ class DashboardViewModel(
     fun forgetPinnedCertificate() {
         repository.forgetPinnedCertificates()
         _uiState.value = _uiState.value.copy(
-            loginStatusMessage = context.getString(R.string.vm_certificate_pin_forgotten),
+            loginStatusMessage = localizedContext().getString(R.string.vm_certificate_pin_forgotten),
             loginStatusSuccess = true
         )
         refreshImmediately()
@@ -331,23 +355,26 @@ class DashboardViewModel(
     private fun executeRadioAction(actionName: String, block: suspend () -> Result<Boolean>) {
         if (_uiState.value.isExecutingRadioCommand) return
         viewModelScope.launch {
+            val lctx = localizedContext()
             _uiState.value = _uiState.value.copy(
                 isExecutingRadioCommand = true,
-                radioCommandMessage = context.getString(R.string.vm_applying, actionName)
+                radioCommandMessage = lctx.getString(R.string.vm_applying, actionName),
+                radioCommandSucceeded = null
             )
             val res = block()
             val msg = if (res.isSuccess) {
-                context.getString(R.string.vm_applied, actionName)
+                lctx.getString(R.string.vm_applied, actionName)
             } else {
                 val friendlyErr = com.example.odumonitor.data.remote.ErrorMessageMapper.toUserMessage(
-                    context,
+                    lctx,
                     res.exceptionOrNull()
                 )
-                context.getString(R.string.vm_apply_failed, actionName, friendlyErr)
+                lctx.getString(R.string.vm_apply_failed, actionName, friendlyErr)
             }
             _uiState.value = _uiState.value.copy(
                 isExecutingRadioCommand = false,
                 radioCommandMessage = msg,
+                radioCommandSucceeded = res.isSuccess,
                 radioSuccessDialogMessage = if (res.isSuccess) msg else _uiState.value.radioSuccessDialogMessage
             )
             if (res.isSuccess) {
@@ -359,55 +386,166 @@ class DashboardViewModel(
 
     fun setNetworkSelect(mode: String) {
         val label = com.example.odumonitor.util.FrequencyConverter.formatBearerModeName(mode)
-        executeRadioAction(context.getString(R.string.vm_action_network_mode, label)) {
+        executeRadioAction(localizedContext().getString(R.string.vm_action_network_mode, label)) {
             repository.setNetworkSelect(mode)
         }
     }
 
     fun set4gBandLock(bandsStr: String, label: String) {
-        executeRadioAction(context.getString(R.string.vm_action_lock_4g_band, label)) {
+        executeRadioAction(localizedContext().getString(R.string.vm_action_lock_4g_band, label)) {
             repository.set4gBandLock(bandsStr)
         }
     }
 
     fun set5gBandLock(bandsStr: String, label: String) {
-        executeRadioAction(context.getString(R.string.vm_action_lock_5g_band, label)) {
+        executeRadioAction(localizedContext().getString(R.string.vm_action_lock_5g_band, label)) {
             repository.set5gBandLock(bandsStr)
         }
     }
 
     fun lock4gCell(pci: Int, earfcn: Int) {
-        executeRadioAction(context.getString(R.string.vm_action_lock_4g_cell, pci, earfcn)) {
+        executeRadioAction(localizedContext().getString(R.string.vm_action_lock_4g_cell, pci, earfcn)) {
             repository.lock4gCell(pci, earfcn)
         }
     }
 
     fun unlock4gCell() {
-        executeRadioAction(context.getString(R.string.vm_action_unlock_4g_cell)) {
+        executeRadioAction(localizedContext().getString(R.string.vm_action_unlock_4g_cell)) {
             repository.unlock4gCell()
         }
     }
 
     fun lock5gCell(pci: Int, earfcnOrArfcn: Int, bandNumber: Int) {
         executeRadioAction(
-            context.getString(R.string.vm_action_lock_5g_cell, pci, earfcnOrArfcn, bandNumber)
+            localizedContext().getString(R.string.vm_action_lock_5g_cell, pci, earfcnOrArfcn, bandNumber)
         ) {
             repository.lock5gCell(pci, earfcnOrArfcn, bandNumber)
         }
     }
 
     fun unlock5gCell() {
-        executeRadioAction(context.getString(R.string.vm_action_unlock_5g_cell)) {
+        executeRadioAction(localizedContext().getString(R.string.vm_action_unlock_5g_cell)) {
             repository.unlock5gCell()
         }
     }
 
     fun clearRadioCommandMessage() {
-        _uiState.value = _uiState.value.copy(radioCommandMessage = null)
+        _uiState.value = _uiState.value.copy(
+            radioCommandMessage = null,
+            radioCommandSucceeded = null
+        )
     }
 
     fun clearRadioSuccessDialog() {
         _uiState.value = _uiState.value.copy(radioSuccessDialogMessage = null)
+    }
+
+    fun checkForAppUpdate(silent: Boolean = false) {
+        if (updateCheckJob?.isActive == true || updateDownloadJob?.isActive == true) return
+        if (!silent) {
+            _uiState.value = _uiState.value.copy(
+                appUpdateState = AppUpdateState.Checking,
+                isUpdateBannerDismissed = false
+            )
+        }
+        updateCheckJob = viewModelScope.launch {
+            val result = updateService.checkForUpdate(BuildConfig.VERSION_NAME)
+            result.onSuccess { info ->
+                widgetPrefs.saveLastOtaCheckMs(System.currentTimeMillis())
+                _uiState.value = _uiState.value.copy(
+                    appUpdateState = if (info != null) {
+                        AppUpdateState.Available(info)
+                    } else if (!silent) {
+                        AppUpdateState.UpToDate(BuildConfig.VERSION_NAME)
+                    } else {
+                        AppUpdateState.Idle
+                    },
+                    isUpdateBannerDismissed = if (info != null) false else _uiState.value.isUpdateBannerDismissed
+                )
+            }.onFailure { err ->
+                if (!silent) {
+                    _uiState.value = _uiState.value.copy(
+                        appUpdateState = AppUpdateState.Error(
+                            err.message ?: context.getString(R.string.ota_error_generic)
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun downloadAppUpdate() {
+        val currentState = _uiState.value.appUpdateState
+        val info = when (currentState) {
+            is AppUpdateState.Available -> currentState.info
+            is AppUpdateState.Error -> currentState.info
+            else -> null
+        } ?: return
+        if (updateDownloadJob?.isActive == true) return
+
+        _uiState.value = _uiState.value.copy(
+            appUpdateState = AppUpdateState.Downloading(
+                info = info,
+                progressPercent = 0,
+                downloadedBytes = 0L,
+                totalBytes = info.assetSizeBytes
+            )
+        )
+        val updatesDir = File(context.cacheDir, "updates")
+        updateDownloadJob = viewModelScope.launch {
+            try {
+                val result = updateService.downloadApk(
+                    info = info,
+                    targetDir = updatesDir
+                ) { downloaded, total, percent ->
+                    _uiState.value = _uiState.value.copy(
+                        appUpdateState = AppUpdateState.Downloading(
+                            info = info,
+                            progressPercent = percent,
+                            downloadedBytes = downloaded,
+                            totalBytes = total
+                        )
+                    )
+                }
+                result.onSuccess { apkFile ->
+                    _uiState.value = _uiState.value.copy(
+                        appUpdateState = AppUpdateState.ReadyToInstall(info, apkFile.absolutePath)
+                    )
+                }.onFailure { err ->
+                    _uiState.value = _uiState.value.copy(
+                        appUpdateState = AppUpdateState.Error(
+                            message = err.message ?: context.getString(R.string.ota_download_failed),
+                            info = info
+                        )
+                    )
+                }
+            } catch (_: CancellationException) {
+                _uiState.value = _uiState.value.copy(
+                    appUpdateState = AppUpdateState.Available(info)
+                )
+            }
+        }
+    }
+
+    fun cancelAppUpdateDownload() {
+        updateDownloadJob?.cancel()
+        updateDownloadJob = null
+    }
+
+    fun dismissUpdateBanner() {
+        _uiState.value = _uiState.value.copy(isUpdateBannerDismissed = true)
+    }
+
+    fun reportUpdateError(message: String) {
+        val info = when (val state = _uiState.value.appUpdateState) {
+            is AppUpdateState.ReadyToInstall -> state.info
+            is AppUpdateState.Available -> state.info
+            is AppUpdateState.Error -> state.info
+            else -> null
+        }
+        _uiState.value = _uiState.value.copy(
+            appUpdateState = AppUpdateState.Error(message, info)
+        )
     }
 
     class Factory(private val context: Context) : ViewModelProvider.Factory {

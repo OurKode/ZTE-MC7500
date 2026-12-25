@@ -2,6 +2,10 @@
 
 package com.example.odumonitor.ui.radio
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +23,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -58,7 +63,10 @@ import com.example.odumonitor.ui.theme.InstrumentButton
 import com.example.odumonitor.ui.theme.InstrumentChip
 import com.example.odumonitor.ui.theme.InstrumentDivider
 import com.example.odumonitor.ui.theme.InstrumentPlate
+import com.example.odumonitor.ui.theme.InstrumentTabStrip
+import com.example.odumonitor.ui.theme.InstrumentTag
 import com.example.odumonitor.ui.theme.InstrumentTextField
+import com.example.odumonitor.ui.theme.LocalMotionScale
 import com.example.odumonitor.ui.theme.LocalRetroSkin
 import com.example.odumonitor.ui.theme.MonoLabel
 import com.example.odumonitor.ui.theme.PaleBlue
@@ -71,10 +79,18 @@ import com.example.odumonitor.ui.theme.PaleYellow
 import com.example.odumonitor.ui.theme.PaleYellowInk
 import com.example.odumonitor.ui.theme.PaleYellowNight
 import com.example.odumonitor.ui.theme.PlateLabel
+import com.example.odumonitor.ui.theme.RetroMotion
 import com.example.odumonitor.ui.theme.SignalLed
 import com.example.odumonitor.ui.theme.signalColor
 import com.example.odumonitor.ui.theme.signalContainer
 import com.example.odumonitor.util.FrequencyConverter
+
+private enum class RadioSection {
+    MODE,
+    BAND_4G,
+    BAND_5G,
+    CELL_LOCK
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -83,6 +99,7 @@ fun RadioControlScreen(
     horizontalPad: Dp,
     isExecutingRadioCommand: Boolean,
     radioCommandMessage: String?,
+    radioCommandSucceeded: Boolean? = null,
     onSetNetworkSelect: (String) -> Unit,
     onSet4gBandLock: (String, String) -> Unit,
     onSet5gBandLock: (String, String) -> Unit,
@@ -241,7 +258,7 @@ fun RadioControlScreen(
     val isErrorDialogVisible = !isExecutingRadioCommand &&
         radioSuccessDialogMessage == null &&
         !radioCommandMessage.isNullOrBlank() &&
-        !radioCommandMessage.contains("successfully", ignoreCase = true)
+        radioCommandSucceeded == false
 
     if (isErrorDialogVisible) {
         AlertDialog(
@@ -271,157 +288,208 @@ fun RadioControlScreen(
         )
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        if (!radioCommandMessage.isNullOrBlank()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = horizontalPad, vertical = 10.dp)
-            ) {
-                CommandBanner(
-                    message = radioCommandMessage,
-                    executing = isExecutingRadioCommand,
-                    isError = !isExecutingRadioCommand && !radioCommandMessage.contains("successfully", ignoreCase = true),
-                    onDismiss = onClearRadioMessage
-                )
-            }
-        }
+    var activeSection by rememberSaveable { mutableStateOf(RadioSection.MODE) }
+    val motion = LocalMotionScale.current
+    val hasAccess = signalState.isConnected && signalState.isRouterLoggedIn
+    val tabItems = listOf(
+        stringResource(R.string.radio_tab_overview),
+        stringResource(R.string.radio_tab_4g),
+        stringResource(R.string.radio_tab_5g),
+        stringResource(R.string.radio_tab_cell)
+    )
 
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter
+    ) {
         Column(
             modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .imePadding()
-                .padding(horizontal = horizontalPad, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .widthIn(max = 860.dp)
+                .fillMaxSize()
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(
-                    text = stringResource(R.string.radio_title),
-                    style = EditorialDisplay,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = stringResource(R.string.radio_subtitle),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            if (!radioCommandMessage.isNullOrBlank()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = horizontalPad, vertical = 10.dp)
+                ) {
+                    CommandBanner(
+                        message = radioCommandMessage,
+                        executing = isExecutingRadioCommand,
+                        isError = !isExecutingRadioCommand && radioCommandSucceeded == false,
+                        onDismiss = onClearRadioMessage
+                    )
+                }
             }
 
-            if (!signalState.isConnected || !signalState.isRouterLoggedIn) {
-                AccessGate(
-                    isConnected = signalState.isConnected,
-                    onGoToRouterLogin = onGoToRouterLogin
-                )
+            // Pinned sub-tabs directly under the compact top bar
+            if (hasAccess) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = horizontalPad, end = horizontalPad, top = 2.dp)
+                ) {
+                    InstrumentTabStrip(
+                        items = tabItems,
+                        selectedIndex = activeSection.ordinal,
+                        onSelected = { idx ->
+                            RadioSection.entries.getOrNull(idx)?.let { activeSection = it }
+                        }
+                    )
+                }
+            }
+
+            if (!hasAccess) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .imePadding()
+                        .padding(horizontal = horizontalPad, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    AccessGate(
+                        isConnected = signalState.isConnected,
+                        onGoToRouterLogin = onGoToRouterLogin
+                    )
+                }
             } else {
-                Disclaimer()
-
-                StateSummary(signalState)
-
-                NetworkModeCard(
-                    signalState = signalState,
-                    isExecuting = isExecutingRadioCommand,
-                    onSetNetworkSelect = onSetNetworkSelect,
-                    onConfirm = { pendingConfirmation = it }
-                )
-
-                BandLockCard4g(
-                    signalState = signalState,
-                    text = text4g,
-                    parsed = parsed4g,
-                    selectedBands = parsed4g.bands.toSet(),
-                    isExecuting = isExecutingRadioCommand,
-                    onTextChange = { raw ->
-                        hasEdited4g = true
-                        text4g = raw
+                AnimatedContent(
+                    targetState = activeSection,
+                    transitionSpec = {
+                        fadeIn(RetroMotion.enter(motion)).togetherWith(fadeOut(RetroMotion.exit(motion)))
                     },
-                    onRemoveBand = { band ->
-                        val updated = parsed4g.bands - band
-                        if (updated.isNotEmpty()) {
-                            hasEdited4g = true
-                            text4g = updated.sorted().joinToString(", ")
+                    label = "radio-section",
+                    modifier = Modifier.weight(1f)
+                ) { section ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .imePadding()
+                            .padding(horizontal = horizontalPad, vertical = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        when (section) {
+                            RadioSection.MODE -> {
+                                StateSummary(signalState)
+
+                                NetworkModeCard(
+                                    signalState = signalState,
+                                    isExecuting = isExecutingRadioCommand,
+                                    onSetNetworkSelect = onSetNetworkSelect,
+                                    onConfirm = { pendingConfirmation = it }
+                                )
+
+                                Disclaimer()
+                            }
+
+                            RadioSection.BAND_4G -> {
+                                BandLockCard4g(
+                                    signalState = signalState,
+                                    text = text4g,
+                                    parsed = parsed4g,
+                                    selectedBands = parsed4g.bands.toSet(),
+                                    isExecuting = isExecutingRadioCommand,
+                                    onTextChange = { raw ->
+                                        hasEdited4g = true
+                                        text4g = raw
+                                    },
+                                    onRemoveBand = { band ->
+                                        val updated = parsed4g.bands - band
+                                        if (updated.isNotEmpty()) {
+                                            hasEdited4g = true
+                                            text4g = updated.sorted().joinToString(", ")
+                                        }
+                                    },
+                                    onConfirm = { pendingConfirmation = it },
+                                    onSet4gBandLock = { bands, label ->
+                                        hasEdited4g = false
+                                        onSet4gBandLock(bands, label)
+                                    }
+                                )
+                            }
+
+                            RadioSection.BAND_5G -> {
+                                BandLockCard5g(
+                                    signalState = signalState,
+                                    text = text5g,
+                                    parsed = parsed5g,
+                                    selectedBands = parsed5g.bands.toSet(),
+                                    isExecuting = isExecutingRadioCommand,
+                                    onTextChange = { raw ->
+                                        hasEdited5g = true
+                                        text5g = raw
+                                    },
+                                    onRemoveBand = { band ->
+                                        val updated = parsed5g.bands - band
+                                        if (updated.isNotEmpty()) {
+                                            hasEdited5g = true
+                                            text5g = updated.sorted().joinToString(", ")
+                                        }
+                                    },
+                                    onConfirm = { pendingConfirmation = it },
+                                    onSet5gBandLock = { bands, label ->
+                                        hasEdited5g = false
+                                        onSet5gBandLock(bands, label)
+                                    }
+                                )
+                            }
+
+                            RadioSection.CELL_LOCK -> {
+                                CellLockCard(
+                                    signalState = signalState,
+                                    isExecuting = isExecutingRadioCommand,
+                                    cell4gPci = cell4gPci,
+                                    cell4gEarfcn = cell4gEarfcn,
+                                    cell5gPci = cell5gPci,
+                                    cell5gArfcn = cell5gArfcn,
+                                    cell5gBand = cell5gBand,
+                                    onCell4gPciChange = {
+                                        hasEdited4gCell = true
+                                        cell4gPci = it
+                                    },
+                                    onCell4gEarfcnChange = {
+                                        hasEdited4gCell = true
+                                        cell4gEarfcn = it
+                                    },
+                                    onCell5gPciChange = {
+                                        hasEdited5gCell = true
+                                        cell5gPci = it
+                                    },
+                                    onCell5gArfcnChange = {
+                                        hasEdited5gCell = true
+                                        cell5gArfcn = it
+                                    },
+                                    onCell5gBandChange = {
+                                        hasEdited5gCell = true
+                                        cell5gBand = it
+                                    },
+                                    onUseCurrent4g = {
+                                        hasEdited4gCell = false
+                                        cell4gPci = signalState.ltePci.takeIf { it > 0 }?.toString().orEmpty()
+                                        cell4gEarfcn = signalState.lteEarfcn?.toString().orEmpty()
+                                    },
+                                    onUseCurrent5g = {
+                                        hasEdited5gCell = false
+                                        cell5gPci = signalState.nrPci.takeIf { it > 0 }?.toString().orEmpty()
+                                        cell5gArfcn = signalState.nrArfcn?.toString().orEmpty()
+                                        cell5gBand = nrBandNumber(signalState.nrBand)?.toString().orEmpty()
+                                    },
+                                    onConfirm = { pendingConfirmation = it },
+                                    onLock4gCell = onLock4gCell,
+                                    onUnlock4gCell = onUnlock4gCell,
+                                    onLock5gCell = onLock5gCell,
+                                    onUnlock5gCell = onUnlock5gCell
+                                )
+                            }
                         }
-                    },
-                    onConfirm = { pendingConfirmation = it },
-                    onSet4gBandLock = { bands, label ->
-                        hasEdited4g = false
-                        onSet4gBandLock(bands, label)
-                    }
-                )
 
-                BandLockCard5g(
-                    signalState = signalState,
-                    text = text5g,
-                    parsed = parsed5g,
-                    selectedBands = parsed5g.bands.toSet(),
-                    isExecuting = isExecutingRadioCommand,
-                    onTextChange = { raw ->
-                        hasEdited5g = true
-                        text5g = raw
-                    },
-                    onRemoveBand = { band ->
-                        val updated = parsed5g.bands - band
-                        if (updated.isNotEmpty()) {
-                            hasEdited5g = true
-                            text5g = updated.sorted().joinToString(", ")
-                        }
-                    },
-                    onConfirm = { pendingConfirmation = it },
-                    onSet5gBandLock = { bands, label ->
-                        hasEdited5g = false
-                        onSet5gBandLock(bands, label)
+                        Spacer(Modifier.height(12.dp))
                     }
-                )
-
-                CellLockCard(
-                    signalState = signalState,
-                    isExecuting = isExecutingRadioCommand,
-                    cell4gPci = cell4gPci,
-                    cell4gEarfcn = cell4gEarfcn,
-                    cell5gPci = cell5gPci,
-                    cell5gArfcn = cell5gArfcn,
-                    cell5gBand = cell5gBand,
-                    onCell4gPciChange = {
-                        hasEdited4gCell = true
-                        cell4gPci = it
-                    },
-                    onCell4gEarfcnChange = {
-                        hasEdited4gCell = true
-                        cell4gEarfcn = it
-                    },
-                    onCell5gPciChange = {
-                        hasEdited5gCell = true
-                        cell5gPci = it
-                    },
-                    onCell5gArfcnChange = {
-                        hasEdited5gCell = true
-                        cell5gArfcn = it
-                    },
-                    onCell5gBandChange = {
-                        hasEdited5gCell = true
-                        cell5gBand = it
-                    },
-                    onUseCurrent4g = {
-                        hasEdited4gCell = false
-                        cell4gPci = signalState.ltePci.takeIf { it > 0 }?.toString().orEmpty()
-                        cell4gEarfcn = signalState.lteEarfcn?.toString().orEmpty()
-                    },
-                    onUseCurrent5g = {
-                        hasEdited5gCell = false
-                        cell5gPci = signalState.nrPci.takeIf { it > 0 }?.toString().orEmpty()
-                        cell5gArfcn = signalState.nrArfcn?.toString().orEmpty()
-                        cell5gBand = nrBandNumber(signalState.nrBand)?.toString().orEmpty()
-                    },
-                    onConfirm = { pendingConfirmation = it },
-                    onLock4gCell = onLock4gCell,
-                    onUnlock4gCell = onUnlock4gCell,
-                    onLock5gCell = onLock5gCell,
-                    onUnlock5gCell = onUnlock5gCell
-                )
+                }
             }
-
-            Spacer(Modifier.height(12.dp))
         }
     }
 }
@@ -1375,12 +1443,6 @@ private fun MicroLabel(text: String) {
 @Composable
 private fun StateTag(text: String, level: Int?) {
     val night = LocalRetroSkin.current == RetroSkin.CHARCOAL
-    val shape = RoundedCornerShape(999.dp)
-    val background = if (level != null) {
-        signalContainer(level, night)
-    } else {
-        MaterialTheme.colorScheme.surfaceVariant
-    }
     val foreground = when {
         level == 0 && !night -> PaleGreenInk
         level == 1 && !night -> PaleYellowInk
@@ -1388,17 +1450,16 @@ private fun StateTag(text: String, level: Int?) {
         level != null -> signalColor(level, night)
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
-    Box(
-        modifier = Modifier
-            .clip(shape)
-            .background(background, shape)
-            .border(1.dp, foreground.copy(alpha = 0.22f), shape)
-            .padding(horizontal = 9.dp, vertical = 3.dp),
-        contentAlignment = Alignment.Center
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
+        if (level != null) {
+            SignalLed(level = level, size = 6.dp)
+        }
         Text(
             text = text,
-            style = MonoLabel,
+            style = MonoLabel.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
             color = foreground,
             maxLines = 1
         )

@@ -47,12 +47,14 @@ import com.example.odumonitor.data.local.NotificationConfig
 import com.example.odumonitor.data.local.RetroSkin
 import com.example.odumonitor.data.local.RouterCredentials
 import com.example.odumonitor.data.local.WidgetConfig
+import com.example.odumonitor.data.update.AppUpdateState
 import com.example.odumonitor.ui.common.ChartMetric
 import com.example.odumonitor.ui.common.DashboardNavTab
 import com.example.odumonitor.ui.common.packetIntegrity
 import com.example.odumonitor.ui.dashboard.components.*
 import com.example.odumonitor.ui.radio.RadioControlScreen
 import com.example.odumonitor.ui.settings.SettingsScreen
+import com.example.odumonitor.ui.settings.SettingsSection
 import com.example.odumonitor.ui.theme.*
 import com.example.odumonitor.util.FrequencyConverter
 
@@ -84,7 +86,12 @@ fun DashboardScreen(
     onLock5gCell: (Int, Int, Int) -> Unit = { _, _, _ -> },
     onUnlock5gCell: () -> Unit = {},
     onClearRadioMessage: () -> Unit = {},
-    onClearRadioSuccessDialog: () -> Unit = {}
+    onClearRadioSuccessDialog: () -> Unit = {},
+    onCheckForAppUpdate: () -> Unit = {},
+    onDownloadAppUpdate: () -> Unit = {},
+    onCancelAppUpdate: () -> Unit = {},
+    onInstallAppUpdate: (String) -> Unit = {},
+    onDismissUpdateBanner: () -> Unit = {}
 ) {
     val activeNavTab = DashboardNavTab.entries.getOrElse(uiState.selectedTab) { DashboardNavTab.MONITOR }
     val selected5gMetric = ChartMetric.entries.firstOrNull { it.name == uiState.selected5gMetric } ?: ChartMetric.SINR
@@ -96,7 +103,13 @@ fun DashboardScreen(
     val radioLabel = stringResource(R.string.nav_radio)
     val settingsLabel = stringResource(R.string.nav_settings)
 
-    val openSettings: () -> Unit = {
+    var selectedSettingsSection by rememberSaveable { mutableStateOf(SettingsSection.ROUTER) }
+    val openRouterSettings: () -> Unit = {
+        selectedSettingsSection = SettingsSection.ROUTER
+        onSelectTab(DashboardNavTab.SETTINGS.ordinal)
+    }
+    val openSystemSettings: () -> Unit = {
+        selectedSettingsSection = SettingsSection.SYSTEM
         onSelectTab(DashboardNavTab.SETTINGS.ordinal)
     }
 
@@ -104,8 +117,18 @@ fun DashboardScreen(
         val isExpandedWidth = maxWidth >= 600.dp
         val horizontalPad = if (isExpandedWidth) 32.dp else 18.dp
 
+        val hasPendingUpdate = uiState.appUpdateState is com.example.odumonitor.data.update.AppUpdateState.Available ||
+            uiState.appUpdateState is com.example.odumonitor.data.update.AppUpdateState.ReadyToInstall
+
         val topBarContent: @Composable () -> Unit = {
             DashboardTopBar(
+                activeTab = activeNavTab,
+                signal = uiState.signalState,
+                routerHost = uiState.routerCredentials.host,
+                pollingIntervalMs = uiState.pollingIntervalMs,
+                onPollingIntervalSelected = onPollingIntervalSelected,
+                hasPendingUpdate = hasPendingUpdate,
+                isRouterLoggedIn = isConnected && uiState.signalState.isRouterLoggedIn,
                 isConnected = isConnected,
                 isRefreshing = uiState.isRefreshing,
                 onRefresh = onRefresh,
@@ -156,7 +179,9 @@ fun DashboardScreen(
                                 onSelect4gMetric = onSelect4gMetric,
                                 onToggleCard = onToggleCardCollapsed,
                                 onReorderCard = onReorderCard,
-                                onOpenSettings = openSettings
+                                onOpenSettings = openRouterSettings,
+                                onOpenOtaSettings = openSystemSettings,
+                                onDismissUpdateBanner = onDismissUpdateBanner
                             )
                         }
 
@@ -166,6 +191,7 @@ fun DashboardScreen(
                                 horizontalPad = horizontalPad,
                                 isExecutingRadioCommand = uiState.isExecutingRadioCommand,
                                 radioCommandMessage = uiState.radioCommandMessage,
+                                radioCommandSucceeded = uiState.radioCommandSucceeded,
                                 onSetNetworkSelect = onSetNetworkSelect,
                                 onSet4gBandLock = onSet4gBandLock,
                                 onSet5gBandLock = onSet5gBandLock,
@@ -176,7 +202,7 @@ fun DashboardScreen(
                                 onClearRadioMessage = onClearRadioMessage,
                                 radioSuccessDialogMessage = uiState.radioSuccessDialogMessage,
                                 onClearRadioSuccessDialog = onClearRadioSuccessDialog,
-                                onGoToRouterLogin = openSettings
+                                onGoToRouterLogin = openRouterSettings
                             )
                         }
 
@@ -199,7 +225,14 @@ fun DashboardScreen(
                                 onForgetCertificatePin = onForgetCertificatePin,
                                 onNotificationConfigChanged = onNotificationConfigChanged,
                                 onHistoryRetentionChanged = onUpdateHistoryRetention,
-                                onClearHistory = onClearHistory
+                                onClearHistory = onClearHistory,
+                                appUpdateState = uiState.appUpdateState,
+                                onCheckForAppUpdate = onCheckForAppUpdate,
+                                onDownloadAppUpdate = onDownloadAppUpdate,
+                                onCancelAppUpdate = onCancelAppUpdate,
+                                onInstallAppUpdate = onInstallAppUpdate,
+                                selectedSection = selectedSettingsSection,
+                                onSelectSection = { selectedSettingsSection = it }
                             )
                         }
                     }
@@ -265,7 +298,9 @@ private fun MonitorContent(
     onSelect4gMetric: (String) -> Unit,
     onToggleCard: (String) -> Unit,
     onReorderCard: (String, String) -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onOpenOtaSettings: () -> Unit,
+    onDismissUpdateBanner: () -> Unit
 ) {
     val signal = uiState.signalState
     val packets = signal.packetIntegrity()
@@ -295,19 +330,21 @@ private fun MonitorContent(
                 .widthIn(max = 860.dp)
                 .fillMaxHeight()
                 .fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = horizontalPad, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(spacing)
+            contentPadding = PaddingValues(horizontal = horizontalPad, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item(key = "connection", contentType = "connection") {
-                ConnectionStatusBanner(
-                    signal = signal,
-                    routerHost = uiState.routerCredentials.host,
-                    pollingInterval = uiState.pollingIntervalMs,
-                    isRefreshing = uiState.isRefreshing,
-                    onPollingIntervalSelected = onPollingIntervalSelected,
-                    onRefresh = onRefresh,
-                    onOpenRouterSettings = onOpenSettings
-                )
+            if (!isConnected) {
+                item(key = "connection", contentType = "connection") {
+                    ConnectionStatusBanner(
+                        signal = signal,
+                        routerHost = uiState.routerCredentials.host,
+                        pollingInterval = uiState.pollingIntervalMs,
+                        isRefreshing = uiState.isRefreshing,
+                        onPollingIntervalSelected = onPollingIntervalSelected,
+                        onRefresh = onRefresh,
+                        onOpenRouterSettings = onOpenSettings
+                    )
+                }
             }
 
             item(key = "time-range", contentType = "time-range") {
@@ -320,6 +357,45 @@ private fun MonitorContent(
             if (isConnected && packets.hasTrouble) {
                 item(key = "alert", contentType = "alert") {
                     PacketAlertStrip(signal = signal, isConnected = true)
+                }
+            }
+
+            val updateState = uiState.appUpdateState
+            if (updateState is AppUpdateState.Available && !uiState.isUpdateBannerDismissed) {
+                item(key = "ota-banner", contentType = "ota-banner") {
+                    val shape = RoundedCornerShape(8.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(shape)
+                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f), shape)
+                            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), shape)
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.ota_banner_title, updateState.info.versionName),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = onOpenOtaSettings) {
+                            Text(stringResource(R.string.ota_banner_action))
+                        }
+                        IconButton(
+                            onClick = onDismissUpdateBanner,
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = stringResource(R.string.ota_banner_dismiss),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
                 }
             }
 
@@ -438,41 +514,26 @@ private fun ChartTimeRangeBar(
     selectedRange: ChartTimeRange,
     onRangeSelected: (ChartTimeRange) -> Unit
 ) {
-    val motion = LocalMotionScale.current
-    InstrumentPlate(modifier = Modifier.fillMaxWidth()) {
+    val night = LocalRetroSkin.current == RetroSkin.CHARCOAL
+    val selectedTextColor = if (night) MaterialTheme.colorScheme.primary else PaleBlueInk
+    Column(modifier = Modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
             ChartTimeRange.entries.forEach { rangeOption ->
                 val selected = selectedRange == rangeOption
-                val bg by animateColorAsState(
-                    targetValue = if (selected) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.surfaceVariant,
-                    animationSpec = RetroMotion.value(motion),
-                    label = "range-chip-bg"
-                )
-                val fg by animateColorAsState(
-                    targetValue = if (selected) MaterialTheme.colorScheme.onPrimary
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                    animationSpec = RetroMotion.value(motion),
-                    label = "range-chip-fg"
-                )
-                Box(
+                Column(
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(bg)
+                        .heightIn(min = 38.dp)
                         .selectable(
                             selected = selected,
                             role = Role.Tab,
                             onClick = { onRangeSelected(rangeOption) }
                         ),
-                    contentAlignment = Alignment.Center
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Bottom
                 ) {
                     Text(
                         text = rangeOption.shortLabel,
@@ -480,11 +541,19 @@ private fun ChartTimeRangeBar(
                             fontSize = 11.sp,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                         ),
-                        color = fg
+                        color = if (selected) selectedTextColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 8.dp)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.dp)
+                            .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
                     )
                 }
             }
         }
+        InstrumentDivider()
     }
 }
 
@@ -533,6 +602,13 @@ private fun RadioTechCard(
 
 @Composable
 private fun DashboardTopBar(
+    activeTab: DashboardNavTab,
+    signal: com.example.odumonitor.data.model.OduSignalState,
+    routerHost: String,
+    pollingIntervalMs: Long,
+    onPollingIntervalSelected: (Long) -> Unit,
+    hasPendingUpdate: Boolean,
+    isRouterLoggedIn: Boolean,
     isConnected: Boolean,
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
@@ -540,6 +616,12 @@ private fun DashboardTopBar(
 ) {
     val night = LocalRetroSkin.current == RetroSkin.CHARCOAL
     val level = if (isConnected) 0 else 2
+    val nextInterval = when (pollingIntervalMs) {
+        1000L -> 3000L
+        3000L -> 5000L
+        else -> 1000L
+    }
+    val intervalLabel = "${pollingIntervalMs / 1000}s"
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -547,44 +629,103 @@ private fun DashboardTopBar(
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.surface)
                 .statusBarsPadding()
-                .padding(horizontal = horizontalPad, vertical = 10.dp),
+                .padding(horizontal = horizontalPad, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            InstrumentWordmark(barHeight = 14.dp)
+            when (activeTab) {
+                DashboardNavTab.MONITOR -> {
+                    SignalLed(level = level, size = 7.dp)
+                    Spacer(Modifier.width(9.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (isConnected) signal.provider else "ZTE MC7500",
+                            style = EditorialTitle,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = if (isConnected) {
+                                "${signal.connectionType} \u00B7 ${signal.signalBar}/5"
+                            } else {
+                                routerHost
+                            },
+                            style = MonoLabel,
+                            color = if (isConnected) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                signalColor(2, night)
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
 
-            Spacer(modifier = Modifier.weight(1f))
+                DashboardNavTab.RADIO -> {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.radio_title),
+                            style = EditorialTitle,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (isConnected && isRouterLoggedIn) {
+                            Text(
+                                text = FrequencyConverter.formatBearerModeName(signal.netSelect),
+                                style = MonoLabel,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
 
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(signalContainer(level, night))
-                    .border(
-                        1.dp,
-                        signalColor(level, night).copy(alpha = 0.25f),
-                        RoundedCornerShape(999.dp)
-                    )
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                SignalLed(level = level, size = 6.dp)
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = stringResource(if (isConnected) R.string.status_online else R.string.status_offline),
-                    style = MonoLabel,
-                    color = if (level == 0 && !night) PaleGreenInk else signalColor(level, night)
-                )
+                DashboardNavTab.SETTINGS -> {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.settings_title),
+                            style = EditorialTitle,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        when {
+                            hasPendingUpdate -> Text(
+                                text = stringResource(R.string.settings_badge_update),
+                                style = MonoLabel.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            isRouterLoggedIn -> Text(
+                                text = stringResource(R.string.settings_badge_admin),
+                                style = MonoLabel.copy(fontWeight = FontWeight.SemiBold),
+                                color = if (!night) PaleGreenInk else signalColor(0, night)
+                            )
+                        }
+                    }
+                }
             }
 
-            Spacer(Modifier.width(10.dp))
+            if (activeTab == DashboardNavTab.MONITOR && isConnected) {
+                TextButton(
+                    onClick = { onPollingIntervalSelected(nextInterval) },
+                    modifier = Modifier.heightIn(min = 44.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                ) {
+                    Text(
+                        text = intervalLabel,
+                        style = MonoLabel.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
 
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(MaterialTheme.shapes.small)
-                    .background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.small)
-                    .border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.small)
-                    .clickable(enabled = !isRefreshing, onClick = onRefresh),
-                contentAlignment = Alignment.Center
+            IconButton(
+                onClick = onRefresh,
+                enabled = !isRefreshing,
+                modifier = Modifier.size(44.dp)
             ) {
                 if (isRefreshing) {
                     CircularProgressIndicator(
@@ -597,7 +738,7 @@ private fun DashboardTopBar(
                         imageVector = Icons.Default.Refresh,
                         contentDescription = stringResource(R.string.action_refresh),
                         tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }

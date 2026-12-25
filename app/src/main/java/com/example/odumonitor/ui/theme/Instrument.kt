@@ -159,7 +159,7 @@ fun InstrumentWordmark(
     }
 }
 
-/** Status tag. Pill-shaped by default, or compact rounded badge when [accent] is true. */
+/** Status readout: crisp flat monospace label with optional LED dot (no pill bubble). */
 @Composable
 fun InstrumentTag(
     text: String,
@@ -167,37 +167,25 @@ fun InstrumentTag(
     selected: Boolean = false,
     accent: Boolean = false
 ) {
-    val shape = RoundedCornerShape(if (accent) 6.dp else 999.dp)
     val night = LocalRetroSkin.current == RetroSkin.CHARCOAL
-    val background = when {
-        accent -> MaterialTheme.colorScheme.primaryContainer
-        selected -> signalContainer(0, night)
-        else -> MaterialTheme.colorScheme.surfaceVariant
-    }
     val foreground = when {
-        accent -> MaterialTheme.colorScheme.onPrimaryContainer
+        accent -> MaterialTheme.colorScheme.primary
         selected -> if (night) SignalExcellent else PaleGreenInk
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
-    val border = when {
-        accent -> MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
-        selected -> signalColor(0, night).copy(alpha = 0.25f)
-        else -> MaterialTheme.colorScheme.outline
-    }
-    Box(
-        modifier
-            .clip(shape)
-            .background(background, shape)
-            .border(1.dp, border, shape)
-            .heightIn(min = 24.dp)
-            .padding(horizontal = 9.dp),
-        contentAlignment = Alignment.Center
+    Row(
+        modifier = modifier.heightIn(min = 24.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
+        if (selected) {
+            SignalLed(level = 0, size = 6.dp)
+        }
         Text(
             text = text,
-            style = UnitLabel.copy(
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.4.sp
+            style = MonoLabel.copy(
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.3.sp
             ),
             color = foreground,
             maxLines = 1,

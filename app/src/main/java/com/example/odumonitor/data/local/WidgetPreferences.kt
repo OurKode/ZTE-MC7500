@@ -9,8 +9,20 @@ enum class RetroSkin(val label: String) {
     CHARCOAL("Charcoal")
 }
 
+enum class AppLanguage(val tag: String) {
+    SYSTEM(""),
+    INDONESIAN("in"),
+    ENGLISH("en");
+
+    companion object {
+        fun fromName(name: String?): AppLanguage =
+            entries.firstOrNull { it.name == name } ?: SYSTEM
+    }
+}
+
 data class AppearanceConfig(
     val skin: RetroSkin = RetroSkin.SYSTEM,
+    val language: AppLanguage = AppLanguage.SYSTEM,
     val showTrafficChart: Boolean = true,
     val show5gChart: Boolean = true,
     val show4gChart: Boolean = true,
@@ -66,6 +78,8 @@ class WidgetPreferences(context: Context) {
         // Appearance Configuration Keys
         private const val KEY_THEME_MODE = "app_theme_mode"
         private const val KEY_RETRO_SKIN = "retro_skin"
+        const val KEY_APP_LANGUAGE = "app_language"
+        const val PREF_NAME_PUBLIC = "widget_preferences"
         private const val KEY_SHOW_TRAFFIC_CHART = "show_traffic_chart"
         private const val KEY_SHOW_5G_CHART = "show_5g_chart"
         private const val KEY_SHOW_4G_CHART = "show_4g_chart"
@@ -98,6 +112,9 @@ class WidgetPreferences(context: Context) {
         private const val KEY_LAST_SELECTED_TAB = "ui_last_selected_tab"
         private const val KEY_COLLAPSED_CARDS = "ui_collapsed_cards"
         private const val KEY_CARD_ORDER = "ui_card_order"
+
+        // OTA Update Check Throttle
+        private const val KEY_LAST_OTA_CHECK_MS = "last_ota_check_ms"
     }
 
     fun getAppearanceConfig(): AppearanceConfig {
@@ -109,8 +126,11 @@ class WidgetPreferences(context: Context) {
             else -> RetroSkin.SYSTEM
         }
 
+        val language = AppLanguage.fromName(prefs.getString(KEY_APP_LANGUAGE, AppLanguage.SYSTEM.name))
+
         return AppearanceConfig(
             skin = skin,
+            language = language,
             showTrafficChart = prefs.getBoolean(KEY_SHOW_TRAFFIC_CHART, true),
             show5gChart = prefs.getBoolean(KEY_SHOW_5G_CHART, true),
             show4gChart = prefs.getBoolean(KEY_SHOW_4G_CHART, true),
@@ -121,6 +141,7 @@ class WidgetPreferences(context: Context) {
     fun saveAppearanceConfig(config: AppearanceConfig) {
         prefs.edit().apply {
             putString(KEY_RETRO_SKIN, config.skin.name)
+            putString(KEY_APP_LANGUAGE, config.language.name)
             putBoolean(KEY_SHOW_TRAFFIC_CHART, config.showTrafficChart)
             putBoolean(KEY_SHOW_5G_CHART, config.show5gChart)
             putBoolean(KEY_SHOW_4G_CHART, config.show4gChart)
@@ -227,5 +248,11 @@ class WidgetPreferences(context: Context) {
 
     fun saveHistoryRetention(retention: HistoryRetention) {
         prefs.edit().putString(KEY_RETENTION_SETTING, retention.name).apply()
+    }
+
+    fun getLastOtaCheckMs(): Long = prefs.getLong(KEY_LAST_OTA_CHECK_MS, 0L)
+
+    fun saveLastOtaCheckMs(timestampMs: Long) {
+        prefs.edit().putLong(KEY_LAST_OTA_CHECK_MS, timestampMs).apply()
     }
 }

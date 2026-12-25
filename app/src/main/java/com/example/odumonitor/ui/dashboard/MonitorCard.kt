@@ -17,7 +17,7 @@ object MonitorCard {
     const val GATEWAY = "gateway"
 
     /** Factory order, also used for cards missing from an older saved order. */
-    val defaultOrder: List<String> = listOf(TRAFFIC, PACKETS, NR, LTE, CA, GATEWAY)
+    val defaultOrder: List<String> = listOf(TRAFFIC, NR, LTE, PACKETS, CA, GATEWAY)
 
     val all: Set<String> = defaultOrder.toSet() + CONNECTION
 }

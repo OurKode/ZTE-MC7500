@@ -11,12 +11,15 @@ import androidx.core.app.NotificationCompat
 import com.example.odumonitor.MainActivity
 import com.example.odumonitor.R
 import com.example.odumonitor.data.model.OduSignalState
+import com.example.odumonitor.util.LocaleHelper
 import java.util.Locale
 
 class OduNotificationManager(private val context: Context) {
 
     private val notificationManager =
         context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+    private fun lctx(): Context = LocaleHelper.wrap(context)
 
     companion object {
         const val CHANNEL_ID_MONITOR = "odu_monitor_service_channel"
@@ -26,6 +29,10 @@ class OduNotificationManager(private val context: Context) {
         const val NOTIFICATION_ID_BAND_ALERT = 1002
         const val NOTIFICATION_ID_WAN_ALERT = 1003
         const val NOTIFICATION_ID_OFFLINE_ALERT = 1004
+
+        private const val COLOR_PRIMARY = 0xFF0284C7.toInt()
+        private const val COLOR_GOOD = 0xFF16A34A.toInt()
+        private const val COLOR_POOR = 0xFFDC2626.toInt()
 
         fun formatSpeed(bytesPerSec: Long): String {
             if (bytesPerSec <= 0) return "0 Mbps"
@@ -37,6 +44,26 @@ class OduNotificationManager(private val context: Context) {
                 else -> String.format(Locale.US, "%.0f bps", bitsPerSec)
             }
         }
+
+        private fun normalizeBand(raw: String): String? {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty() || trimmed == "-") return null
+            return when {
+                trimmed.startsWith("LTE BAND ", ignoreCase = true) ->
+                    "B" + trimmed.substringAfter("LTE BAND ", "").trim()
+                trimmed.startsWith("BAND ", ignoreCase = true) ->
+                    "B" + trimmed.substringAfter("BAND ", "").trim()
+                else -> trimmed
+            }
+        }
+
+        private fun formatBandSummary(state: OduSignalState): String? {
+            val parts = listOfNotNull(
+                normalizeBand(state.nrBand),
+                normalizeBand(state.lteBand)
+            )
+            return if (parts.isEmpty()) null else parts.joinToString(" + ")
+        }
     }
 
     init {
@@ -45,23 +72,22 @@ class OduNotificationManager(private val context: Context) {
 
     private fun createChannels() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            // Channel 1: Ongoing low-priority service indicator
+            val resCtx = lctx()
             val monitorChannel = NotificationChannel(
                 CHANNEL_ID_MONITOR,
-                context.getString(R.string.notif_channel_monitor_name),
+                resCtx.getString(R.string.notif_channel_monitor_name),
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = context.getString(R.string.notif_channel_monitor_desc)
+                description = resCtx.getString(R.string.notif_channel_monitor_desc)
                 setShowBadge(false)
             }
 
-            // Channel 2: High priority alerts (Band change, WAN IP change, ODU offline)
             val alertsChannel = NotificationChannel(
                 CHANNEL_ID_ALERTS,
-                context.getString(R.string.notif_channel_alerts_name),
+                resCtx.getString(R.string.notif_channel_alerts_name),
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = context.getString(R.string.notif_channel_alerts_desc)
+                description = resCtx.getString(R.string.notif_channel_alerts_desc)
                 enableVibration(true)
                 setShowBadge(true)
             }
@@ -71,64 +97,104 @@ class OduNotificationManager(private val context: Context) {
         }
     }
 
-    fun buildForegroundNotification(state: OduSignalState): Notification {
+    private fun openAppIntent(requestCode: Int): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
-        val pendingIntent = PendingIntent.getActivity(
+        return PendingIntent.getActivity(
             context,
-            0,
+            requestCode,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+    }
+
+    fun buildForegroundNotification(state: OduSignalState): Notification {
+        val resCtx = lctx()
+        val bandSummary = if (state.isConnected) formatBandSummary(state) else null
 
         val title = if (state.isConnected) {
-            context.getString(R.string.notif_online_title, state.provider, state.connectionType)
+            resCtx.getString(R.string.notif_online_title, state.provider, state.connectionType)
         } else {
-            context.getString(R.string.notif_connecting)
+            resCtx.getString(R.string.notif_offline_title)
         }
 
-        val text = if (state.isConnected) {
-            val speedText = if (state.trafficAvailable) {
-                "↓ ${formatSpeed(state.downloadSpeedBps)}  ↑ ${formatSpeed(state.uploadSpeedBps)}"
-            } else {
-                "RSRP: ${if (state.nrRsrp != 0) "${state.nrRsrp} dBm (5G)" else "${state.lteRsrp} dBm (4G)"}"
+        val primaryRsrp = when {
+            state.nrRsrp != 0 -> "${state.nrRsrp} dBm"
+            state.lteRsrp != 0 -> "${state.lteRsrp} dBm"
+            else -> null
+        }
+
+        val collapsedText = if (state.isConnected) {
+            when {
+                state.trafficAvailable -> {
+                    val speed = "↓ ${formatSpeed(state.downloadSpeedBps)}  ↑ ${formatSpeed(state.uploadSpeedBps)}"
+                    if (primaryRsrp != null) "$speed · $primaryRsrp" else speed
+                }
+                state.nrRsrp != 0 -> "5G ${state.nrRsrp} dBm · SINR ${state.nrSinr.toInt()} dB"
+                state.lteRsrp != 0 -> "4G ${state.lteRsrp} dBm · SINR ${state.lteSinr.toInt()} dB"
+                else -> bandSummary ?: resCtx.getString(R.string.status_online)
             }
-            val bandText = if (state.nrBand != "-") state.nrBand else state.lteBand
-            "$speedText • Band $bandText"
         } else {
-            state.errorMessage ?: context.getString(R.string.repo_unreachable)
+            resCtx.getString(R.string.notif_connecting)
         }
 
-        return NotificationCompat.Builder(context, CHANNEL_ID_MONITOR)
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID_MONITOR)
             .setContentTitle(title)
-            .setContentText(text)
-            .setSmallIcon(android.R.drawable.stat_sys_upload_done)
-            .setContentIntent(pendingIntent)
+            .setContentText(collapsedText)
+            .setSmallIcon(R.drawable.ic_stat_signal)
+            .setColor(if (state.isConnected) COLOR_PRIMARY else COLOR_POOR)
+            .setContentIntent(openAppIntent(0))
             .setOngoing(true)
             .setSilent(true)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(false)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .build()
+
+        if (!bandSummary.isNullOrBlank()) {
+            builder.setSubText(bandSummary)
+        }
+
+        if (state.isConnected) {
+            val detailLines = mutableListOf<String>()
+            if (state.trafficAvailable) {
+                detailLines.add("↓ ${formatSpeed(state.downloadSpeedBps)}   ↑ ${formatSpeed(state.uploadSpeedBps)}")
+            }
+            val rfParts = mutableListOf<String>()
+            if (state.nrRsrp != 0) {
+                rfParts.add("5G ${state.nrRsrp} dBm (SINR ${state.nrSinr.toInt()} dB)")
+            }
+            if (state.lteRsrp != 0) {
+                rfParts.add("4G ${state.lteRsrp} dBm (SINR ${state.lteSinr.toInt()} dB)")
+            }
+            if (rfParts.isNotEmpty()) {
+                detailLines.add(rfParts.joinToString(" · "))
+            }
+            if (!state.wanIp.isNullOrBlank()) {
+                detailLines.add("WAN ${state.wanIp}")
+            }
+            if (detailLines.size > 1) {
+                builder.setStyle(
+                    NotificationCompat.BigTextStyle().bigText(detailLines.joinToString("\n"))
+                )
+            }
+        }
+
+        return builder.build()
     }
 
     fun sendBandChangeAlert(oldBand: String, newBand: String, is5g: Boolean) {
-        val intent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val pendingIntent = PendingIntent.getActivity(
-            context,
-            NOTIFICATION_ID_BAND_ALERT,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
+        val resCtx = lctx()
         val tech = if (is5g) "5G NR" else "4G LTE"
+        val cleanNew = normalizeBand(newBand) ?: newBand
+        val cleanOld = normalizeBand(oldBand) ?: oldBand
         val notification = NotificationCompat.Builder(context, CHANNEL_ID_ALERTS)
-            .setContentTitle(context.getString(R.string.notif_band_changed_title, tech))
-            .setContentText(context.getString(R.string.notif_band_changed_body, newBand, oldBand))
-            .setSmallIcon(android.R.drawable.stat_notify_sync)
-            .setContentIntent(pendingIntent)
+            .setContentTitle(resCtx.getString(R.string.notif_band_changed_title, tech, cleanNew))
+            .setContentText(resCtx.getString(R.string.notif_band_changed_body, cleanOld))
+            .setSmallIcon(R.drawable.ic_stat_signal)
+            .setColor(COLOR_PRIMARY)
+            .setContentIntent(openAppIntent(NOTIFICATION_ID_BAND_ALERT))
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setDefaults(NotificationCompat.DEFAULT_ALL)
@@ -138,21 +204,13 @@ class OduNotificationManager(private val context: Context) {
     }
 
     fun sendWanIpChangeAlert(oldIp: String, newIp: String) {
-        val intent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val pendingIntent = PendingIntent.getActivity(
-            context,
-            NOTIFICATION_ID_WAN_ALERT,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
+        val resCtx = lctx()
         val notification = NotificationCompat.Builder(context, CHANNEL_ID_ALERTS)
-            .setContentTitle(context.getString(R.string.notif_wan_changed_title))
-            .setContentText(context.getString(R.string.notif_wan_changed_body, newIp, oldIp))
-            .setSmallIcon(android.R.drawable.stat_notify_sync)
-            .setContentIntent(pendingIntent)
+            .setContentTitle(resCtx.getString(R.string.notif_wan_changed_title))
+            .setContentText(resCtx.getString(R.string.notif_wan_changed_body, newIp, oldIp))
+            .setSmallIcon(R.drawable.ic_stat_signal)
+            .setColor(COLOR_PRIMARY)
+            .setContentIntent(openAppIntent(NOTIFICATION_ID_WAN_ALERT))
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setDefaults(NotificationCompat.DEFAULT_ALL)
@@ -162,21 +220,13 @@ class OduNotificationManager(private val context: Context) {
     }
 
     fun sendOduOfflineAlert(reason: String) {
-        val intent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val pendingIntent = PendingIntent.getActivity(
-            context,
-            NOTIFICATION_ID_OFFLINE_ALERT,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
+        val resCtx = lctx()
         val notification = NotificationCompat.Builder(context, CHANNEL_ID_ALERTS)
-            .setContentTitle(context.getString(R.string.notif_lost_title))
-            .setContentText(context.getString(R.string.notif_lost_body, reason))
-            .setSmallIcon(android.R.drawable.stat_notify_error)
-            .setContentIntent(pendingIntent)
+            .setContentTitle(resCtx.getString(R.string.notif_lost_title))
+            .setContentText(resCtx.getString(R.string.notif_lost_body, reason))
+            .setSmallIcon(R.drawable.ic_stat_signal)
+            .setColor(COLOR_POOR)
+            .setContentIntent(openAppIntent(NOTIFICATION_ID_OFFLINE_ALERT))
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setDefaults(NotificationCompat.DEFAULT_ALL)
@@ -186,21 +236,13 @@ class OduNotificationManager(private val context: Context) {
     }
 
     fun sendOduOnlineAlert(provider: String, type: String) {
-        val intent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val pendingIntent = PendingIntent.getActivity(
-            context,
-            NOTIFICATION_ID_OFFLINE_ALERT,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
+        val resCtx = lctx()
         val notification = NotificationCompat.Builder(context, CHANNEL_ID_ALERTS)
-            .setContentTitle(context.getString(R.string.notif_back_online_title))
-            .setContentText(context.getString(R.string.notif_back_online_body, provider, type))
-            .setSmallIcon(android.R.drawable.stat_sys_upload_done)
-            .setContentIntent(pendingIntent)
+            .setContentTitle(resCtx.getString(R.string.notif_back_online_title, provider, type))
+            .setContentText(resCtx.getString(R.string.notif_back_online_body))
+            .setSmallIcon(R.drawable.ic_stat_signal)
+            .setColor(COLOR_GOOD)
+            .setContentIntent(openAppIntent(NOTIFICATION_ID_OFFLINE_ALERT))
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setDefaults(NotificationCompat.DEFAULT_ALL)

@@ -185,16 +185,17 @@
     <string name="notif_channel_monitor_desc">Live connection state and throughput telemetry.</string>
     <string name="notif_channel_alerts_name">ODU network alerts</string>
     <string name="notif_channel_alerts_desc">Alerts for band changes, WAN IP changes and lost connections.</string>
-    <string name="notif_online_title">ODU online: %1$s (%2$s)</string>
-    <string name="notif_connecting">ODU offline, reconnecting\u2026</string>
-    <string name="notif_band_changed_title">%1$s band changed</string>
-    <string name="notif_band_changed_body">Now on %1$s, previously %2$s</string>
-    <string name="notif_wan_changed_title">Router WAN IP changed</string>
-    <string name="notif_wan_changed_body">New IP %1$s, previously %2$s</string>
-    <string name="notif_lost_title">ODU link lost</string>
-    <string name="notif_lost_body">The router did not respond: %1$s</string>
-    <string name="notif_back_online_title">ODU back online</string>
-    <string name="notif_back_online_body">Connected to %1$s (%2$s)</string>
+    <string name="notif_online_title">%1$s · %2$s</string>
+    <string name="notif_offline_title">ZTE MC7500 · Offline</string>
+    <string name="notif_connecting">Reconnecting\u2026</string>
+    <string name="notif_band_changed_title">%1$s · %2$s</string>
+    <string name="notif_band_changed_body">Switched from %1$s</string>
+    <string name="notif_wan_changed_title">WAN IP updated</string>
+    <string name="notif_wan_changed_body">%1$s (prev %2$s)</string>
+    <string name="notif_lost_title">Connection lost</string>
+    <string name="notif_lost_body">%1$s</string>
+    <string name="notif_back_online_title">%1$s · %2$s</string>
+    <string name="notif_back_online_body">Back online</string>
     <string name="service_connecting">Connecting\u2026</string>
     <string name="service_connection_lost">Connection to the ODU was lost</string>
 

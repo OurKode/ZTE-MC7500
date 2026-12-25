@@ -1,24 +1,68 @@
 package com.example.odumonitor
 
+import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.odumonitor.data.local.AppLanguage
+import com.example.odumonitor.data.update.AppUpdateInstaller
+import com.example.odumonitor.data.update.InstallResult
 import com.example.odumonitor.ui.dashboard.DashboardScreen
 import com.example.odumonitor.ui.dashboard.DashboardViewModel
 import com.example.odumonitor.ui.theme.OduMonitorTheme
+import com.example.odumonitor.util.LocaleHelper
 
 class MainActivity : ComponentActivity() {
 
     private val viewModel: DashboardViewModel by viewModels {
         DashboardViewModel.Factory(applicationContext)
+    }
+
+    private var appliedLanguage: AppLanguage = AppLanguage.SYSTEM
+    private var pendingInstallApkPath: String? = null
+
+    override fun attachBaseContext(newBase: Context) {
+        appliedLanguage = LocaleHelper.readSavedLanguage(newBase)
+        super.attachBaseContext(LocaleHelper.wrap(newBase, appliedLanguage))
+    }
+
+    private val unknownSourcesLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        val apkPath = pendingInstallApkPath ?: return@registerForActivityResult
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+            packageManager.canRequestPackageInstalls()
+        ) {
+            pendingInstallApkPath = null
+            launchApkInstall(apkPath)
+        } else {
+            viewModel.reportUpdateError(getString(R.string.ota_permission_needed))
+        }
+    }
+
+    private fun launchApkInstall(apkPath: String) {
+        when (val result = AppUpdateInstaller.install(this, apkPath)) {
+            is InstallResult.Launched -> {
+                pendingInstallApkPath = null
+            }
+            is InstallResult.PermissionRequired -> {
+                pendingInstallApkPath = apkPath
+                unknownSourcesLauncher.launch(result.settingsIntent)
+            }
+            is InstallResult.Failed -> {
+                pendingInstallApkPath = null
+                viewModel.reportUpdateError(result.reason)
+            }
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -55,7 +99,13 @@ class MainActivity : ComponentActivity() {
                     onReorderCard = viewModel::reorderCard,
                     onUpdateHistoryRetention = viewModel::updateHistoryRetention,
                     onClearHistory = viewModel::clearSignalHistory,
-                    onAppearanceConfigChanged = viewModel::updateAppearanceConfig,
+                    onAppearanceConfigChanged = { config ->
+                        val languageChanged = config.language != appliedLanguage
+                        viewModel.updateAppearanceConfig(config)
+                        if (languageChanged) {
+                            recreate()
+                        }
+                    },
                     onWidgetConfigChanged = viewModel::updateWidgetConfig,
                     onRouterCredentialsChanged = viewModel::updateRouterCredentials,
                     onTestRouterLogin = viewModel::testRouterLogin,
@@ -69,7 +119,12 @@ class MainActivity : ComponentActivity() {
                     onLock5gCell = viewModel::lock5gCell,
                     onUnlock5gCell = viewModel::unlock5gCell,
                     onClearRadioMessage = viewModel::clearRadioCommandMessage,
-                    onClearRadioSuccessDialog = viewModel::clearRadioSuccessDialog
+                    onClearRadioSuccessDialog = viewModel::clearRadioSuccessDialog,
+                    onCheckForAppUpdate = { viewModel.checkForAppUpdate(silent = false) },
+                    onDownloadAppUpdate = viewModel::downloadAppUpdate,
+                    onCancelAppUpdate = viewModel::cancelAppUpdateDownload,
+                    onInstallAppUpdate = ::launchApkInstall,
+                    onDismissUpdateBanner = viewModel::dismissUpdateBanner
                 )
             }
         }

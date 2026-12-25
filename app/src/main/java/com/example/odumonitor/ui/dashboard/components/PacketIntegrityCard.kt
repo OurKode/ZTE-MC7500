@@ -241,27 +241,23 @@ private fun PacketStatusBadge(packets: PacketIntegrity, isConnected: Boolean, se
         packets.errorTotal > 0L -> stringResource(R.string.packet_watch)
         else -> stringResource(R.string.packet_clean)
     }
-    val background = if (hasCounters) {
-        signalContainer(level, night)
-    } else {
-        MaterialTheme.colorScheme.surfaceVariant
-    }
     val foreground = if (hasCounters) {
         signalColor(level, night)
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant
     }
-    val shape = RoundedCornerShape(999.dp)
-    Box(
-        modifier = Modifier
-            .clip(shape)
-            .background(background, shape)
-            .padding(horizontal = 10.dp, vertical = 5.dp)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
+        if (hasCounters) {
+            SignalLed(level = level, size = 6.dp)
+        }
         Text(
             text = label,
-            style = UnitLabel.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp),
-            color = foreground
+            style = MonoLabel.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp),
+            color = foreground,
+            maxLines = 1
         )
     }
 }
