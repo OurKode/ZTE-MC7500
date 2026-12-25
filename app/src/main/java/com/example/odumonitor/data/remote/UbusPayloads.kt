@@ -26,6 +26,13 @@ object UbusPayloads {
     fun lock5gBands(bandsCommaSeparated: String): String =
         """{"nr5g_sa_band_lock":"$bandsCommaSeparated"}"""
 
+    /**
+     * nwinfo_set_sa_bandlock (NSA): comma-separated 5G NR NSA band numbers with nr5g_type="1".
+     * Verified directly from MC7500 developer_options.js (`saveNr5gNsa` -> `setNr5gSaOrNsaBandSelect`).
+     */
+    fun lock5gNsaBands(bandsCommaSeparated: String): String =
+        """{"nr5g_band":"$bandsCommaSeparated","nr5g_type":"1"}"""
+
     /** nwinfo_lock_lte_cell: PCI and EARFCN as strings plus source_module. Zero means unlock. */
     fun lock4gCell(pci: Int, earfcn: Int): String =
         """{"lock_lte_pci":"$pci","lock_lte_earfcn":"$earfcn","source_module":"web"}"""

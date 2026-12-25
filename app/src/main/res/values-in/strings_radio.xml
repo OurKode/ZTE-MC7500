@@ -39,11 +39,11 @@
     <string name="radio_section_network_mode">Mode jaringan</string>
     <string name="radio_active_mode">Aktif: %1$s</string>
     <string name="radio_mode_auto">Otomatis (5G/4G/3G)</string>
-    <string name="radio_mode_nsa">5G NSA + 4G</string>
+    <string name="radio_mode_nsa">5G NSA</string>
     <string name="radio_mode_sa">5G SA saja</string>
     <string name="radio_mode_lte">4G LTE saja</string>
     <string name="radio_confirm_bearer_auto">Ganti ke mode otomatis (5G + 4G + 3G)?</string>
-    <string name="radio_confirm_bearer_nsa">Ganti ke 5G NSA + 4G LTE?</string>
+    <string name="radio_confirm_bearer_nsa">Ganti ke mode 5G NSA?</string>
     <string name="radio_confirm_bearer_sa">Ganti ke 5G SA saja? Pastikan SIM dan jaringan mendukung 5G Standalone.</string>
     <string name="radio_confirm_bearer_lte">Ganti ke 4G LTE saja? Modem tidak akan memakai 5G.</string>
 

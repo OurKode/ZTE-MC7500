@@ -238,7 +238,15 @@ class OduRepository(
             // Radio Selection & Cell Locks
             netSelect = p.netSelect,
             lteBandLock = p.lteBandLock,
-            nrBandLock = p.nrBandLock?.takeIf { it.isNotBlank() } ?: p.nr5gSaBandLock,
+            nrBandLock = if (p.netSelect.equals("Only_5G", ignoreCase = true)) {
+                p.nr5gSaBandLock?.takeIf { it.isNotBlank() }
+                    ?: p.nrBandLock?.takeIf { it.isNotBlank() }
+                    ?: p.nr5gNsaBandLock
+            } else {
+                p.nr5gNsaBandLock?.takeIf { it.isNotBlank() }
+                    ?: p.nrBandLock?.takeIf { it.isNotBlank() }
+                    ?: p.nr5gSaBandLock
+            },
             lockLteCell = p.lockLteCell,
             lockNrCell = p.lockNrCell
         )
@@ -287,6 +295,23 @@ class OduRepository(
             .parse5gActiveBands(bandsCommaSeparated)
             .toSet()
         val isUnlockAll = expectedBands.containsAll(com.example.odumonitor.util.FrequencyConverter.FULL_5G_BANDS)
+
+        val nsaResult = apiService.executeAuthenticatedCommand(
+            creds = creds,
+            service = "zte_nwinfo_api",
+            method = "nwinfo_set_sa_bandlock",
+            paramsJson = UbusPayloads.lock5gNsaBands(bandsCommaSeparated),
+            tag = "nwinfo_set_sa_bandlock",
+            verifyApplied = { netInfo ->
+                val actual = com.example.odumonitor.util.FrequencyConverter
+                    .parse5gActiveBands(netInfo.nr5gNsaBandLock)
+                    .toSet()
+                actual == expectedBands ||
+                    (isUnlockAll && (actual.isEmpty() || actual.containsAll(com.example.odumonitor.util.FrequencyConverter.FULL_5G_BANDS)))
+            }
+        )
+        if (nsaResult.isFailure) return nsaResult
+
         return apiService.executeAuthenticatedCommand(
             creds = creds,
             service = "zte_nwinfo_api",
@@ -294,7 +319,7 @@ class OduRepository(
             paramsJson = UbusPayloads.lock5gBands(bandsCommaSeparated),
             tag = "nwinfo_set_sa_bandlock",
             verifyApplied = { netInfo ->
-                val raw = netInfo.nrBandLock?.takeIf { it.isNotBlank() } ?: netInfo.nr5gSaBandLock
+                val raw = netInfo.nr5gSaBandLock?.takeIf { it.isNotBlank() } ?: netInfo.nrBandLock
                 val actual = com.example.odumonitor.util.FrequencyConverter.parse5gActiveBands(raw).toSet()
                 actual == expectedBands ||
                     (isUnlockAll && (actual.isEmpty() || actual.containsAll(com.example.odumonitor.util.FrequencyConverter.FULL_5G_BANDS)))

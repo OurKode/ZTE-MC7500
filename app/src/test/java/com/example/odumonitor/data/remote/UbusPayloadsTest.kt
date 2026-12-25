@@ -98,6 +98,19 @@ class UbusPayloadsTest {
     }
 
     @Test
+    fun `5g nsa band lock uses MC7500 nr5g_band and nr5g_type keys`() {
+        val payload = UbusPayloads.lock5gNsaBands("1,3,28,40,41")
+        val obj = fields(payload)
+
+        assertEquals(setOf("nr5g_band", "nr5g_type"), obj.keys)
+        assertEquals("1,3,28,40,41", obj.getValue("nr5g_band").jsonPrimitive.content)
+        assertEquals("1", obj.getValue("nr5g_type").jsonPrimitive.content)
+        assert(!payload.contains("nr5g_nsa_band_lock")) {
+            "read-only netinfo key nr5g_nsa_band_lock must not be used in write payload $payload"
+        }
+    }
+
+    @Test
     fun `network select sends the mode as a string`() {
         val obj = fields(UbusPayloads.networkSelect("9"))
 

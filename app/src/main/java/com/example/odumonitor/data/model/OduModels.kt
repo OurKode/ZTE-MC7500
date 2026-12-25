@@ -89,6 +89,7 @@ data class OduNetInfoPayload(
     @SerialName("lte_band_lock") val lteBandLock: String? = null,
     @SerialName("nr_band_lock") val nrBandLock: String? = null,
     @SerialName("nr5g_sa_band_lock") val nr5gSaBandLock: String? = null,
+    @SerialName("nr5g_nsa_band_lock") val nr5gNsaBandLock: String? = null,
     @SerialName("lock_lte_cell") val lockLteCell: String? = null,
     @SerialName("lock_nr_cell") val lockNrCell: String? = null
 )

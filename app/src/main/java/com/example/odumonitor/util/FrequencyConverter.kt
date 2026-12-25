@@ -187,7 +187,7 @@ object FrequencyConverter {
     fun formatBearerModeName(mode: String?): String {
         return when (mode?.trim()) {
             "WL_AND_5G" -> "Auto (5G / 4G / 3G)"
-            "LTE_AND_5G" -> "5G NSA + 4G LTE"
+            "LTE_AND_5G" -> "5G NSA"
             "Only_5G" -> "5G SA only"
             "Only_LTE" -> "4G LTE only"
             else -> mode?.ifBlank { "Auto" } ?: "Auto"
