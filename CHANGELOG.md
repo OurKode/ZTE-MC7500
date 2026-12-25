@@ -2,6 +2,26 @@
 
 All notable changes to **ZTE MC7500 ODU Monitor** are documented in this file.
 
+## [1.8.0] - 2026-12-25
+
+### Added
+- **In-app OTA APK updater**: checks GitHub Releases (`OurKode/ZTE-MC7500`) for signed updates with HTTPS host allowlist, redirect validation, 50 MB download cap, `SHA-256` digest verification, package-name validation, download progress bar, and unknown-sources permission resume. Silent startup checks are throttled to once every 6 hours.
+- **Bahasa Indonesia localization & in-app language switcher**: added full `values-in/` translations using everyday Indonesian terminology (keeping standard telecom terms like Router, Band, Cell Lock, RSRP/SINR/RSRQ, Login, Password, and Widget) with a `System` / `Indonesia` / `English` selector in **Settings → Display**.
+- **Custom signal status-bar icon**: added monochrome 3-bar vector drawable (`ic_stat_signal.xml`) matching the app's mark for foreground and alert notifications.
+
+### Changed
+- **Reorganized Settings & Radio into 4 pinned sub-tabs**: split Settings (`Router`, `Display`, `Widget`, `System`) and Radio (`Mode`, `4G Band`, `5G Band`, `Cell Lock`) behind `InstrumentTabStrip` with contextual routing from Monitor banners and Radio login prompts.
+- **Compact dynamic Top Bar**: replaced the tall header and duplicate page titles in Radio & Settings with a single slim Top Bar showing operator/network/interval on Monitor, active mode on Radio, and `UPDATE` / `ADMIN` status on Settings.
+- **Flat technical status readouts**: replaced rounded pill bubbles (`InstrumentTag`, `StateTag`, `PacketStatusBadge`) with crisp monospace labels and optional LED dots.
+- **Monitor focused on live data**: hid the online connection banner card (merged into the Top Bar), turned the `1m–24h` time-range selector into a thin hairline tab strip, and updated default card order to `Throughput → 5G NR → 4G LTE → Packets → CA → Gateway`.
+- **Redesigned notifications**: removed redundant prefixes such as `"ODU online:"`, placed the compact active band in notification sub-text, added expandable `BigTextStyle` telemetry (DL/UL, 5G/4G RSRP & SINR, WAN IP), and applied `.setOnlyAlertOnce(true)` with semantic colors.
+
+### Fixed
+- **Router login & host security hardening**: escaped JSON login fields via `JsonPrimitive` and normalized router host/URL inputs (`sanitizeHost`) to strip accidental `http(s)://`, path, or query suffixes.
+- **SQLite, widget, and cold-start performance**: switched `OduDatabaseHelper` to a process-wide singleton, throttled Glance widget redraws in `OduMonitorService` to meaningful changes or every 30s, kept existing WorkManager periodic schedules on cold start, and moved history retention pruning to `Dispatchers.IO`.
+- **Locale-independent radio status & localized messages**: replaced the hardcoded `"successfully"` string check in `RadioControlScreen` with an explicit boolean state and routed ViewModel, Repository, API, and notification strings through `LocaleHelper.wrap(...)`.
+- **CI release verification**: updated `.github/workflows/android-ci.yml` to run `lintDebug` and `assembleRelease` alongside unit tests.
+
 ## [1.7.6] - 2026-12-21
 
 ### Fixed
