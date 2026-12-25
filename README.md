@@ -3,7 +3,6 @@
 [![GitHub Release](https://img.shields.io/github/v/release/OurKode/ZTE-MC7500?style=flat-square&color=blue)](https://github.com/OurKode/ZTE-MC7500/releases)
 [![Platform](https://img.shields.io/badge/Platform-Android%208.0%2B%20(API%2026%2B)-green?style=flat-square)](https://developer.android.com)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
-[![Android CI](https://github.com/OurKode/ZTE-MC7500/actions/workflows/android-ci.yml/badge.svg)](https://github.com/OurKode/ZTE-MC7500/actions/workflows/android-ci.yml)
 
 An Android application and homescreen widget suite (Jetpack Glance) built for monitoring, diagnosing, and controlling ZTE MC7500 5G/4G Outdoor Units (ODUs) in real time.
 
@@ -204,7 +203,6 @@ development.
 ```
 ZTE-MC7500/
 ├── .github/
-│   ├── workflows/        # GitHub Actions CI pipeline
 │   └── ISSUE_TEMPLATE/   # Bug report and feature request templates
 ├── app/
 │   ├── src/main/java/com/example/odumonitor/
