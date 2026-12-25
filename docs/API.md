@@ -192,6 +192,8 @@ Key payload response fields:
 - `nr5g_rsrq`: 5G RSRQ in dB.
 - `nr5g_snr`: 5G SINR in tenths of a dB.
 - `nr5g_bandwidth`: 5G carrier bandwidth.
+- `nr5g_sa_band_lock`: Active 5G SA band lock list (comma-separated, e.g., `"41"`).
+- `nr5g_nsa_band_lock`: Active 5G NSA band lock list (comma-separated, empty string when unlocked).
 
 ### Batch Telemetry Query (Authenticated)
 
@@ -291,7 +293,9 @@ Verified directly on the MC7500 (`MC8830` firmware) `js/service_rpc.js` and `js/
 - **Method:** `nwinfo_set_sa_bandlock`
 - **Z-Tag:** `nwinfo_set_sa_bandlock`
 
-Request:
+Both **5G SA** (`saveNr5gSa`) and **5G NSA** (`saveNr5gNsa`) call `nwinfo_set_sa_bandlock` with distinct JSON keys. Note that `nwinfo_get_netinfo` reports the NSA read-only field as `nr5g_nsa_band_lock`, while the write payload uses `nr5g_band` + `nr5g_type: "1"`.
+
+SA Request:
 ```json
 [
   {
@@ -304,6 +308,26 @@ Request:
       "nwinfo_set_sa_bandlock",
       {
         "nr5g_sa_band_lock": "1,3,40"
+      }
+    ]
+  }
+]
+```
+
+NSA Request:
+```json
+[
+  {
+    "jsonrpc": "2.0",
+    "id": 12,
+    "method": "call",
+    "params": [
+      "<TOKEN>",
+      "zte_nwinfo_api",
+      "nwinfo_set_sa_bandlock",
+      {
+        "nr5g_band": "1,3,40,41",
+        "nr5g_type": "1"
       }
     ]
   }

@@ -32,11 +32,13 @@ An Android application and homescreen widget suite (Jetpack Glance) built for mo
   - HTTPS-only communication with the OpenWrt ubus subsystem on ZTE MC7500 using Trust-On-First-Use (TOFU) certificate pinning and a certificate pin reset option in Settings.
   - Multi-query batch payloads bundled into a single HTTP request to minimize router CPU usage.
 - **Radio & Band Control Tools**:
-  - Bearer network selection: Auto (`5G/4G/3G`), `5G NSA + 4G`, `5G SA only`, or `4G LTE only`.
-  - Free-form 4G LTE (`nwinfo_set_lte_ext_band`) and 5G NR (`nwinfo_set_sa_bandlock`) band list locking using comma-separated band lists pre-filled from live active router state, with live lock status (`B3, B5` / `n41, n40` / `AUTO`) shown on both Monitor and Radio tabs.
+  - Bearer network selection: Auto (`5G/4G/3G`), `5G NSA`, `5G SA only`, or `4G LTE only`.
+  - Free-form 4G LTE (`nwinfo_set_lte_ext_band`) and 5G NR SA + NSA (`nwinfo_set_sa_bandlock`) band list locking using comma-separated band lists pre-filled from live active router state, with live lock status (`B3, B5` / `n41, n40` / `AUTO`) shown on both Monitor and Radio tabs.
   - Momentary cell locking (PCI and EARFCN/ARFCN) with before-apply confirmation dialogs and before/after device-restart notices on every modem write.
+- **In-App OTA Updater**:
+  - Checks GitHub Releases (`OurKode/ZTE-MC7500`) for signed APKs with HTTPS host allowlist, redirect validation, `SHA-256` checksum verification, package validation, formatted release notes, and unknown-sources permission resume.
 - **Real-Time System Notifications**:
-  - Immediate background notifications when the active cellular band changes, WAN IP changes, or the ODU goes offline.
+  - Custom monochrome signal status-bar icon (`ic_stat_signal`) with compact active-band header text and expandable `BigTextStyle` telemetry for band changes, WAN IP changes, and offline alerts.
 - **Homescreen Widgets (Jetpack Glance)**:
   - `OduCompactWidget` (2x2): Stacked 5G NR and 4G LTE network detail cards with RSRP, signal quality dot, band pill, and compact `SNR · RSRQ · PCI` metadata.
   - `OduDetailedWidget` (4x4): 2x2 bento grid with 5G NR, 4G LTE, Packet Integrity (loss %, drops, errors, RX/TX split), and Traffic & Gateway (DL/UL speed, daily quota, WAN IP, CPU temp), synchronized with the app's `System` / `Glacier Light` / `Slate Dark` theme.
@@ -47,7 +49,7 @@ An Android application and homescreen widget suite (Jetpack Glance) built for mo
 
 The Radio tab reads current modem state directly from the router and lets you write band and cell locks without rigid presets:
 
-- **Free-form band lists** (`RadioInput.kt`): enter comma-separated band numbers for 4G LTE (`nwinfo_set_lte_ext_band`) and 5G NR (`nwinfo_set_sa_bandlock`), pre-filled from the router's live active lock or serving band rather than hardcoded templates or operator presets, with live active lock status displayed on both Monitor and Radio tabs.
+- **Free-form band lists** (`RadioInput.kt`): enter comma-separated band numbers for 4G LTE (`nwinfo_set_lte_ext_band`) and 5G NR (`nwinfo_set_sa_bandlock`, applying both NSA and SA locks sequentially), pre-filled from the router's live active lock or serving band rather than hardcoded templates or operator presets, with live active lock status displayed on both Monitor and Radio tabs.
 - **Momentary cell locking**: lock onto a specific 4G (`PCI` + `EARFCN`) or 5G (`PCI` + `ARFCN` + `Band`) cell, or unlock back to automatic selection.
 - **Confirmation & restart notices on every write**: every mode, band, or cell change opens a confirmation dialog with the exact values and a device-restart warning before sending the ubus command, followed by a success dialog once applied.
 
@@ -60,11 +62,12 @@ The UI uses a clean, daylight-legible technical bulletin design system built on 
 - **Glacier Light & Slate Dark**: `Glacier Light` (`#F1F5F9` canvas, `#FFFFFF` cards, `#0F172A` ink, `#0284C7` Ocean Blue accent) and `Slate Dark` (`#0B1120` canvas, `#131C31` cards, `#F8FAFC` ink, `#38BDF8` Sky Blue accent), `1dp` hairline borders (`14dp` cards, `8dp` controls), zero drop shadows, and semantic RF threshold colors.
 - **Interactive 132dp telemetry charts**: Y-axis tick gutters, wall-clock X-axis timestamps (`HH:mm:ss` on `1m`, `HH:mm` on `5m–24h`), subtle Good/Fair/Poor RF threshold bands, tap/drag crosshair scrubbing with exact tooltips, and a shared `ChartTimeRangeBar` (`1m–24h`) on Monitor.
 - **System-synchronized theming**: three selectable modes in Settings — `System` (default, follows Android light/dark mode), `Glacier Light`, and `Slate Dark` — synchronized across all app screens and both Glance widgets.
-- **Single-page Settings**: Router credentials, Appearance, Home screen widget toggles, and Notifications & History in one scrollable page, with a confirmation dialog before clearing local chart history.
+- **Tabbed Settings & Radio**: Settings (`Router`, `Display`, `Widget`, `System`) and Radio (`Mode`, `4G Band`, `5G Band`, `Cell Lock`) use pinned `InstrumentTabStrip` navigation directly under a compact dynamic Top Bar, with flat monospace status readouts and a confirmation dialog before clearing local chart history.
+- **Bahasa Indonesia & English**: full `values/` and `values-in/` localization with an in-app language switcher (`System` / `Indonesia` / `English`) under **Settings → Display**.
 - **Adaptive launcher icon**: warm bone canvas, white paper tile with hairline border, charcoal/green signal bars, and Android 13+ monochrome themed icon support.
 - **Motion discipline**: state changes only (`RetroMotion.layout` / `RetroMotion.value`), honoring Android's "Remove animations" setting and battery saver.
 
-All user-facing copy lives in `res/values/strings*.xml` and is written in English by default. No text is hardcoded in composables.
+All user-facing copy lives in `res/values/strings*.xml` (English) and `res/values-in/strings*.xml` (Bahasa Indonesia). No text is hardcoded in composables.
 
 ---
 
@@ -184,7 +187,8 @@ web UI (`service_rpc.js` / `developer_options.js`), which supersedes
 | --- | --- | --- |
 | Bearer mode | `nwinfo_set_netselect` | `net_select` |
 | 4G band lock | `nwinfo_set_lte_ext_band` | `lte_band` |
-| 5G band lock | `nwinfo_set_sa_bandlock` | `nr5g_sa_band_lock` |
+| 5G SA band lock | `nwinfo_set_sa_bandlock` | `nr5g_sa_band_lock` |
+| 5G NSA band lock | `nwinfo_set_sa_bandlock` | `nr5g_band`, `nr5g_type` (`"1"`) |
 | 4G cell lock | `nwinfo_lock_lte_cell` | `lock_lte_pci`, `lock_lte_earfcn`, `source_module` |
 | 5G cell lock | `nwinfo_lock_nr_cell` | `lock_nr_pci`, `lock_nr_earfcn`, `lock_nr_cell_band`, `source_module` |
 
