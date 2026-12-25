@@ -12,7 +12,6 @@ All notable changes to **ZTE MC7500 ODU Monitor** are documented in this file.
 ### Changed
 - **Background, widget, and HTTP resource efficiency**: shared one process-wide `OkHttpClient` across `OduApiService` instances, switched Glance widgets to cache-first reads (10s freshness window; manual refresh still forces network), added `NetworkType.CONNECTED` constraints to `OduSyncWorker` without aggressive retry loops, and added adaptive screen-off (`15s`) and offline backoff (`3s → 10s → 20s → 30s`) polling in `OduMonitorService`.
 - **Simplified `5G NSA` label**: replaced redundant `5G NSA + 4G` / `5G NSA + 4G LTE` labels with `5G NSA` in `FrequencyConverter` and both English and Indonesian radio strings.
-- **Updated documentation & repo cleanup**: updated `docs/API.md`, `docs/REFERENCE-SCRIPT.md`, and `README.md` with the verified 5G NSA contract and v1.8 features, and removed the unused GitHub Actions auto-build workflow and badge.
 
 ## [1.8.0] - 2026-12-25
 
