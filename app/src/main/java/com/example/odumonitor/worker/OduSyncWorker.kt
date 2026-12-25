@@ -23,8 +23,11 @@ class OduSyncWorker(
             OduDetailedWidget().updateAll(appContext)
             
             Result.success()
-        } catch (e: Exception) {
-            Result.retry()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Do not aggressively retry when away from the router LAN.
+            Result.success()
         }
     }
 }

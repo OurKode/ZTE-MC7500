@@ -75,6 +75,7 @@ class OduDetailedWidget : GlanceAppWidget() {
 
 class RefreshDetailedWidgetAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        loadWidgetSignal(context, forceNetwork = true)
         OduDetailedWidget().update(context, glanceId)
     }
 }

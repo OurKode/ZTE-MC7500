@@ -515,4 +515,52 @@ class OduApiServiceWriteTest {
         assertEquals("192.168.254.1", OduApiService.sanitizeHost("http://192.168.254.1/ubus?x=1"))
         assertEquals("192.168.254.1", OduApiService.sanitizeHost("   "))
     }
+
+    @Test
+    fun `fetchTelemetry stops auto-login after wrong credentials until cleared`() = runBlocking {
+        val loginAttempts = AtomicInteger(0)
+        val validNetInfoJson = """[{"jsonrpc":"2.0","id":1,"result":[0,{"network_type":"ENDC","signalbar":"5","lte_rsrp":-80}]}]"""
+        val service = buildMockService { call, _ ->
+            when (call.method) {
+                "web_login_info" -> """[{"jsonrpc":"2.0","id":1,"result":[0,{"zte_web_sault":"SALT1234"}]}]"""
+                "web_login" -> {
+                    loginAttempts.incrementAndGet()
+                    """[{"jsonrpc":"2.0","id":2,"result":[0,{"result":3}]}]"""
+                }
+                "nwinfo_get_netinfo" -> validNetInfoJson
+                else -> error("Unexpected method: ${call.method}")
+            }
+        }
+
+        val creds = RouterCredentials(host = "192.168.254.1", username = "Admin", password = "wrong", isLoginEnabled = true)
+        assertTrue(service.fetchTelemetry(creds).isSuccess)
+        assertTrue(service.fetchTelemetry(creds).isSuccess)
+        assertTrue(service.fetchTelemetry(creds).isSuccess)
+        assertEquals(1, loginAttempts.get())
+
+        OduApiService.clearReauthCooldown()
+        assertTrue(service.fetchTelemetry(creds).isSuccess)
+        assertEquals(2, loginAttempts.get())
+    }
+
+    @Test
+    fun `fetchTelemetry respects router login_fail_lock_lefttime without retrying immediately`() = runBlocking {
+        val saltAttempts = AtomicInteger(0)
+        val validNetInfoJson = """[{"jsonrpc":"2.0","id":1,"result":[0,{"network_type":"ENDC","signalbar":"5","lte_rsrp":-80}]}]"""
+        val service = buildMockService { call, _ ->
+            when (call.method) {
+                "web_login_info" -> {
+                    saltAttempts.incrementAndGet()
+                    """[{"jsonrpc":"2.0","id":1,"result":[0,{"zte_web_sault":"SALT1234","login_fail_lock_lefttime":60}]}]"""
+                }
+                "nwinfo_get_netinfo" -> validNetInfoJson
+                else -> error("Unexpected method: ${call.method}")
+            }
+        }
+
+        val creds = RouterCredentials(host = "192.168.254.1", username = "Admin", password = "secret", isLoginEnabled = true)
+        assertTrue(service.fetchTelemetry(creds).isSuccess)
+        assertTrue(service.fetchTelemetry(creds).isSuccess)
+        assertEquals(1, saltAttempts.get())
+    }
 }

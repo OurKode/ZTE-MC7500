@@ -71,6 +71,7 @@ class OduCompactWidget : GlanceAppWidget() {
 
 class RefreshCompactWidgetAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        loadWidgetSignal(context, forceNetwork = true)
         OduCompactWidget().update(context, glanceId)
     }
 }

@@ -1,8 +1,10 @@
 package com.example.odumonitor.worker
 
 import android.content.Context
+import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
@@ -26,10 +28,13 @@ object WidgetUpdateManager {
 
         // WorkManager minimum periodic interval is 15 minutes
         val safeInterval = intervalMinutes.coerceAtLeast(15)
+        val networkConstraints = Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .build()
         val request = PeriodicWorkRequestBuilder<OduSyncWorker>(
             safeInterval.toLong(),
             TimeUnit.MINUTES
-        ).build()
+        ).setConstraints(networkConstraints).build()
 
         val policy = if (replaceExisting) {
             ExistingPeriodicWorkPolicy.UPDATE

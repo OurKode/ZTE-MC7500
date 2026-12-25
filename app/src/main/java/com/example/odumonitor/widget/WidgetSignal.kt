@@ -12,8 +12,20 @@ import com.example.odumonitor.data.repository.OduRepository
  * escape from here. The repository already reports an unreachable ODU as offline
  * state; this catch covers the rest (database, keystore, a mapping bug).
  */
-internal suspend fun loadWidgetSignal(context: Context): OduSignalState = runCatching {
-    OduRepository(context).fetchCurrentSignalOnce()
+private const val WIDGET_CACHE_FRESH_MS = 10_000L
+
+internal suspend fun loadWidgetSignal(
+    context: Context,
+    forceNetwork: Boolean = false
+): OduSignalState = runCatching {
+    val repository = OduRepository(context)
+    if (!forceNetwork) {
+        val cached = repository.getLastCachedSignal()
+        if (cached != null && System.currentTimeMillis() - cached.lastUpdated <= WIDGET_CACHE_FRESH_MS) {
+            return@runCatching cached
+        }
+    }
+    repository.fetchCurrentSignalOnce()
 }.getOrElse { error ->
     OduSignalState(
         isConnected = false,

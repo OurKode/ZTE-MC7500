@@ -75,7 +75,7 @@ class OduApiService(
     client: OkHttpClient? = null
 ) {
     private val client: OkHttpClient =
-        client ?: buildClient(context?.let { CertificatePinStore(it) })
+        client ?: getOrCreateSharedClient(context)
 
     private val writeClient: OkHttpClient = this.client.newBuilder()
         .readTimeout(WRITE_READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
@@ -103,6 +103,17 @@ class OduApiService(
          * pin is what actually authenticates the peer.
          */
         internal val sharedCookieJar = RouterCookieJar()
+
+        @Volatile
+        private var sharedRouterClient: OkHttpClient? = null
+
+        private fun getOrCreateSharedClient(context: Context?): OkHttpClient {
+            if (context == null) return buildClient(null)
+            return sharedRouterClient ?: synchronized(this) {
+                sharedRouterClient ?: buildClient(CertificatePinStore(context.applicationContext))
+                    .also { sharedRouterClient = it }
+            }
+        }
 
         private fun buildClient(pins: CertificatePinChecker?): OkHttpClient {
             val builder = OkHttpClient.Builder()
@@ -212,11 +223,41 @@ class OduApiService(
         @Volatile
         private var lastReauthAtMs = 0L
 
+        @Volatile
+        private var authBlockedBadCredentials: Boolean = false
+
+        @Volatile
+        private var nextAuthAllowedAtMs: Long = 0L
+
+        @Volatile
+        private var consecutiveAuthFailures: Int = 0
+
         private fun inReauthCooldown(): Boolean =
             System.currentTimeMillis() - lastReauthAtMs < REAUTH_COOLDOWN_MS
 
+        private fun canAttemptAutoAuth(): Boolean =
+            !authBlockedBadCredentials && System.currentTimeMillis() >= nextAuthAllowedAtMs
+
+        private fun recordTransientAuthFailure() {
+            consecutiveAuthFailures++
+            val backoffMs = when (consecutiveAuthFailures) {
+                1 -> 5_000L
+                2 -> 15_000L
+                3 -> 30_000L
+                else -> 60_000L
+            }
+            nextAuthAllowedAtMs = System.currentTimeMillis() + backoffMs
+        }
+
+        private fun resetAuthFailureState() {
+            authBlockedBadCredentials = false
+            nextAuthAllowedAtMs = 0L
+            consecutiveAuthFailures = 0
+        }
+
         fun clearReauthCooldown() {
             lastReauthAtMs = 0L
+            resetAuthFailureState()
         }
     }
 
@@ -235,6 +276,7 @@ class OduApiService(
     suspend fun login(host: String, username: String, password: String): Result<String> = withContext(Dispatchers.IO) {
         loginMutex.withLock {
             lastReauthAtMs = 0L
+            resetAuthFailureState()
             loginLocked(host, username, password)
         }
     }
@@ -262,7 +304,8 @@ class OduApiService(
                 isCurrentlyLoggedIn = false
                 isDeveloperElevated = false
                 sessionToken = ZERO_TOKEN
-                throw IOException(
+                throw LoginLockedException(
+                    lockSeconds,
                     text(
                         R.string.api_login_locked,
                         "Router login is temporarily locked. Try again in $lockSeconds seconds.",
@@ -293,13 +336,20 @@ class OduApiService(
                 sessionHost = cleanHost
                 isCurrentlyLoggedIn = true
                 isDeveloperElevated = false
+                resetAuthFailureState()
                 elevateDeveloperSessionLocked(cleanHost, sessionToken, password)
                 sessionToken
             } else {
                 isCurrentlyLoggedIn = false
                 isDeveloperElevated = false
                 sessionToken = ZERO_TOKEN
-                throw IOException(text(R.string.api_bad_credentials, "Wrong credentials (router response code ${loginResult.result}).", loginResult.result.toString()))
+                throw BadCredentialsException(
+                    text(
+                        R.string.api_bad_credentials,
+                        "Wrong credentials (router response code ${loginResult.result}).",
+                        loginResult.result.toString()
+                    )
+                )
             }
         }
     }
@@ -371,16 +421,23 @@ class OduApiService(
         // If login is enabled and password is provided, try authenticating first.
         // A single mutex-guarded login keeps the dashboard and the service from opening
         // competing router sessions (the second login invalidates the first).
-        if (canAuth && !inReauthCooldown()) {
+        if (canAuth && !inReauthCooldown() && canAttemptAutoAuth()) {
             val needsLogin = (sessionHost != null && sessionHost != cleanHost) ||
                 !isCurrentlyLoggedIn ||
                 sessionToken == ZERO_TOKEN
             if (needsLogin) {
                 loginMutex.withLock {
                     if (sessionHost != null && sessionHost != cleanHost) resetSessionLocked()
-                    if (!isCurrentlyLoggedIn || sessionToken == ZERO_TOKEN) {
-                        loginLocked(cleanHost, creds.username, creds.password).onFailure {
-                            // Login failed, but don't hard crash: proceed unauthenticated so RF metrics still work
+                    if (canAttemptAutoAuth() && (!isCurrentlyLoggedIn || sessionToken == ZERO_TOKEN)) {
+                        loginLocked(cleanHost, creds.username, creds.password).onFailure { err ->
+                            // Stop automatic retries on bad credentials; respect router lockout timer;
+                            // back off on transient network/offline failures.
+                            when (err) {
+                                is BadCredentialsException -> authBlockedBadCredentials = true
+                                is LoginLockedException ->
+                                    nextAuthAllowedAtMs = System.currentTimeMillis() + (err.lockSeconds + 5L) * 1000L
+                                else -> recordTransientAuthFailure()
+                            }
                             resetSessionLocked()
                         }
                     }
@@ -754,6 +811,8 @@ class OduApiService(
     }
 
     private class AccessDeniedException : IOException("Access denied (-32002)")
+    private class BadCredentialsException(message: String) : IOException(message)
+    private class LoginLockedException(val lockSeconds: Int, message: String) : IOException(message)
 
     suspend fun fetchNetInfo(): Result<OduNetInfoPayload> = withContext(Dispatchers.IO) {
         fetchTelemetry(RouterCredentials(isLoginEnabled = false)).map { it.netInfo }

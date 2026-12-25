@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.ServiceCompat
 import androidx.glance.appwidget.updateAll
 import com.example.odumonitor.R
@@ -19,6 +20,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 class OduMonitorService : Service() {
@@ -84,9 +87,26 @@ class OduMonitorService : Service() {
     }
 
     private fun startTelemetryMonitoring() {
+        val powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager
         serviceScope.launch {
-            repository.getSignalStream(pollingIntervalMs = 3000L).collect { newState ->
+            var consecutiveOfflinePolls = 0
+            while (isActive) {
+                val newState = repository.fetchCurrentSignalOnce()
                 handleStateChange(newState)
+                val nextDelayMs = if (newState.isConnected) {
+                    consecutiveOfflinePolls = 0
+                    val screenOn = powerManager?.isInteractive ?: true
+                    if (screenOn) 3_000L else 15_000L
+                } else {
+                    consecutiveOfflinePolls++
+                    when (consecutiveOfflinePolls) {
+                        1 -> 3_000L
+                        2 -> 10_000L
+                        3 -> 20_000L
+                        else -> 30_000L
+                    }
+                }
+                delay(nextDelayMs)
             }
         }
     }
