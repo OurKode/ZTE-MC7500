@@ -507,4 +507,12 @@ class OduApiServiceWriteTest {
         assertTrue(res.isFailure)
         assertEquals(2, netinfoProbes)
     }
+
+    @Test
+    fun `sanitizeHost strips scheme path query and falls back when blank`() {
+        assertEquals("192.168.254.1", OduApiService.sanitizeHost("192.168.254.1"))
+        assertEquals("192.168.254.1", OduApiService.sanitizeHost("  https://192.168.254.1/  "))
+        assertEquals("192.168.254.1", OduApiService.sanitizeHost("http://192.168.254.1/ubus?x=1"))
+        assertEquals("192.168.254.1", OduApiService.sanitizeHost("   "))
+    }
 }

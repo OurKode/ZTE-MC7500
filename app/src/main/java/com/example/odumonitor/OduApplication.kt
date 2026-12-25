@@ -14,9 +14,14 @@ class OduApplication : Application() {
         // Initialize notification channels
         OduNotificationManager(this)
 
-        // Schedule WorkManager updates for widgets
+        // Schedule WorkManager updates for widgets without forcing an immediate sync on every launch
         val widgetConfig = prefs.getWidgetConfig()
-        WidgetUpdateManager.scheduleWidgetUpdates(this, widgetConfig.updateIntervalMinutes)
+        WidgetUpdateManager.scheduleWidgetUpdates(
+            this,
+            widgetConfig.updateIntervalMinutes,
+            replaceExisting = false,
+            triggerImmediate = false
+        )
 
         // Start Foreground Service if enabled
         val notifConfig = prefs.getNotificationConfig()

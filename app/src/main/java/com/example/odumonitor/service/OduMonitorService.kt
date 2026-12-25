@@ -29,10 +29,12 @@ class OduMonitorService : Service() {
     private lateinit var notificationManager: OduNotificationManager
 
     private var previousState: OduSignalState? = null
+    private var lastWidgetUpdateMs: Long = 0L
 
     companion object {
         private const val ACTION_START = "ACTION_START"
         private const val ACTION_STOP = "ACTION_STOP"
+        private const val WIDGET_UPDATE_MIN_INTERVAL_MS = 30_000L
 
         fun startService(context: Context) {
             val intent = Intent(context, OduMonitorService::class.java).apply {
@@ -132,10 +134,19 @@ class OduMonitorService : Service() {
         val notifManager = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
         notifManager.notify(OduNotificationManager.NOTIFICATION_ID_FOREGROUND, updatedNotif)
 
-        // Sync with Glance widgets
-        runCatching {
-            OduCompactWidget().updateAll(applicationContext)
-            OduDetailedWidget().updateAll(applicationContext)
+        // Sync with Glance widgets on meaningful changes or every 30s to avoid waking AppWidgetManager every 3s
+        val now = System.currentTimeMillis()
+        val meaningfulChange = prev == null ||
+            prev.isConnected != newState.isConnected ||
+            prev.nrBand != newState.nrBand ||
+            prev.lteBand != newState.lteBand ||
+            prev.wanIp != newState.wanIp
+        if (meaningfulChange || now - lastWidgetUpdateMs >= WIDGET_UPDATE_MIN_INTERVAL_MS) {
+            lastWidgetUpdateMs = now
+            runCatching {
+                OduCompactWidget().updateAll(applicationContext)
+                OduDetailedWidget().updateAll(applicationContext)
+            }
         }
     }
 

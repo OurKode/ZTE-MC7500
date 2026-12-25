@@ -26,10 +26,13 @@ class OduRepository(
         const val TAG = "OduRepository"
         const val PRUNE_INTERVAL_MS = 60_000L
     }
-    private fun text(resId: Int, fallback: String, vararg args: Any): String =
-        context?.getString(resId, *args) ?: fallback
+    private fun localizedContext(): Context? =
+        context?.let { com.example.odumonitor.util.LocaleHelper.wrap(it) }
 
-    private val dbHelper = context?.let { OduDatabaseHelper(it) }
+    private fun text(resId: Int, fallback: String, vararg args: Any): String =
+        localizedContext()?.getString(resId, *args) ?: fallback
+
+    private val dbHelper = context?.let { OduDatabaseHelper.getInstance(it) }
     private val widgetPrefs = context?.let { WidgetPreferences(it) }
 
     fun getSignalStream(pollingIntervalMs: Long = 3000L): Flow<OduSignalState> = flow {
@@ -44,7 +47,7 @@ class OduRepository(
             } else {
                 Log.w(TAG, "Telemetry fetch failed for ${creds.host}", result.exceptionOrNull())
                 val friendlyErr = com.example.odumonitor.data.remote.ErrorMessageMapper.toUserMessage(
-                    context,
+                    localizedContext(),
                     result.exceptionOrNull()
                 )
                 emit(
@@ -71,7 +74,7 @@ class OduRepository(
         } else {
             Log.w(TAG, "Telemetry fetch failed for ${creds.host}", result.exceptionOrNull())
             val friendlyErr = com.example.odumonitor.data.remote.ErrorMessageMapper.toUserMessage(
-                context,
+                localizedContext(),
                 result.exceptionOrNull()
             )
             OduSignalState(

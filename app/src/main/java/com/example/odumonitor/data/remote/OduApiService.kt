@@ -13,6 +13,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Cookie
@@ -81,7 +82,7 @@ class OduApiService(
         .build()
 
     private fun text(resId: Int, fallback: String, vararg args: Any): String =
-        context?.getString(resId, *args) ?: fallback
+        context?.let { com.example.odumonitor.util.LocaleHelper.wrap(it).getString(resId, *args) } ?: fallback
 
     companion object {
         val SharedJson = Json {
@@ -135,6 +136,23 @@ class OduApiService(
         }
 
         private const val TAG = "OduApiService"
+
+        private const val DEFAULT_HOST = "192.168.254.1"
+
+        internal fun sanitizeHost(rawHost: String): String {
+            val trimmed = rawHost.trim()
+            val withoutScheme = trimmed
+                .removePrefix("https://")
+                .removePrefix("HTTPS://")
+                .removePrefix("http://")
+                .removePrefix("HTTP://")
+            val hostOnly = withoutScheme
+                .substringBefore('/')
+                .substringBefore('?')
+                .substringBefore('#')
+                .trim()
+            return hostOnly.ifBlank { DEFAULT_HOST }
+        }
 
         private const val ZERO_TOKEN = "00000000000000000000000000000000"
 
@@ -230,7 +248,7 @@ class OduApiService(
                 throw IOException(text(R.string.api_password_missing, "No router password configured. Set one in Settings."))
             }
             val timestamp = System.currentTimeMillis()
-            val cleanHost = host.trim()
+            val cleanHost = sanitizeHost(host)
 
             // 1. Request Salt
             val saltPayload = """[{"jsonrpc":"2.0","id":1,"method":"call","params":["00000000000000000000000000000000","zwrt_web","web_login_info",{}]}]"""
@@ -262,7 +280,9 @@ class OduApiService(
             val passwordHash = computeZtePasswordHash(password, salt)
 
             // 3. Submit Web Login
-            val loginPayload = """[{"jsonrpc":"2.0","id":2,"method":"call","params":["00000000000000000000000000000000","zwrt_web","web_login",{"username":"$username","password":"$passwordHash"}]}]"""
+            val escapedUsername = JsonPrimitive(username).toString()
+            val escapedPasswordHash = JsonPrimitive(passwordHash).toString()
+            val loginPayload = """[{"jsonrpc":"2.0","id":2,"method":"call","params":["00000000000000000000000000000000","zwrt_web","web_login",{"username":$escapedUsername,"password":$escapedPasswordHash}]}]"""
             val loginResp = executeRpc(cleanHost, "web_login", loginPayload, timestamp + 1)
             val loginJson = json.decodeFromString<List<UbusResponse>>(loginResp)
             val loginResult = loginJson.firstOrNull()?.extractPayload<OduLoginResultPayload>(json)
@@ -345,7 +365,7 @@ class OduApiService(
     }
 
     suspend fun fetchTelemetry(creds: RouterCredentials): Result<OduTelemetryBundle> = withContext(Dispatchers.IO) {
-        val cleanHost = creds.host.trim().ifBlank { "192.168.254.1" }
+        val cleanHost = sanitizeHost(creds.host)
         val canAuth = creds.isLoginEnabled && creds.password.isNotBlank()
 
         // If login is enabled and password is provided, try authenticating first.
@@ -481,8 +501,9 @@ class OduApiService(
         // HTTPS only. The old code retried over plain HTTP whenever TLS failed, which
         // let anyone on the network force the login hash and session token through
         // unencrypted. A router without HTTPS is now a visible error, not a downgrade.
-        val url = "https://$host/ubus/?t=$timestamp"
-        return executeRequest(url, tag, jsonBody, host, httpClient)
+        val cleanHost = sanitizeHost(host)
+        val url = "https://$cleanHost/ubus/?t=$timestamp"
+        return executeRequest(url, tag, jsonBody, cleanHost, httpClient)
     }
 
     private fun executeRequest(
@@ -536,7 +557,7 @@ class OduApiService(
                 IOException(text(R.string.api_auth_required, "This command needs a router login."))
             )
         }
-        val cleanHost = creds.host.trim().ifBlank { "192.168.254.1" }
+        val cleanHost = sanitizeHost(creds.host)
 
         activeWriteCommands.incrementAndGet()
         try {

@@ -29,11 +29,14 @@ jobs:
       - name: Make Gradle Wrapper Executable
         run: chmod +x gradlew
 
-      - name: Check Code and Unit Tests
-        run: ./gradlew test --stacktrace
+      - name: Check Code, Lint, and Unit Tests
+        run: ./gradlew test lintDebug --stacktrace
 
       - name: Assemble Debug APK
         run: ./gradlew assembleDebug --stacktrace
+
+      - name: Verify Release Build (R8/ProGuard)
+        run: ./gradlew assembleRelease --stacktrace
 
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4

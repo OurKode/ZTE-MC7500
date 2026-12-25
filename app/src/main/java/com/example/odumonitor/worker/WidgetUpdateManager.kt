@@ -12,7 +12,12 @@ object WidgetUpdateManager {
     private const val WORK_NAME = "OduWidgetSyncWork"
     private const val IMMEDIATE_WORK_NAME = "OduWidgetImmediateSyncWork"
 
-    fun scheduleWidgetUpdates(context: Context, intervalMinutes: Int) {
+    fun scheduleWidgetUpdates(
+        context: Context,
+        intervalMinutes: Int,
+        replaceExisting: Boolean = true,
+        triggerImmediate: Boolean = true
+    ) {
         val workManager = WorkManager.getInstance(context)
         if (intervalMinutes <= 0) {
             workManager.cancelUniqueWork(WORK_NAME)
@@ -26,14 +31,21 @@ object WidgetUpdateManager {
             TimeUnit.MINUTES
         ).build()
 
+        val policy = if (replaceExisting) {
+            ExistingPeriodicWorkPolicy.UPDATE
+        } else {
+            ExistingPeriodicWorkPolicy.KEEP
+        }
         workManager.enqueueUniquePeriodicWork(
             WORK_NAME,
-            ExistingPeriodicWorkPolicy.UPDATE,
+            policy,
             request
         )
 
-        // Trigger immediate sync so widget updates immediately without waiting for interval
-        triggerImmediateSync(context)
+        if (triggerImmediate) {
+            // Trigger immediate sync so widget updates immediately without waiting for interval
+            triggerImmediateSync(context)
+        }
     }
 
     fun triggerImmediateSync(context: Context) {

@@ -7,11 +7,19 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import com.example.odumonitor.data.model.OduSignalState
 
-class OduDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME, null, DATABASE_VERSION) {
+class OduDatabaseHelper(context: Context) : SQLiteOpenHelper(context.applicationContext, DATABASE_NAME, null, DATABASE_VERSION) {
 
     companion object {
         private const val DATABASE_NAME = "odu_monitor.db"
         private const val DATABASE_VERSION = 3
+
+        @Volatile
+        private var instance: OduDatabaseHelper? = null
+
+        fun getInstance(context: Context): OduDatabaseHelper =
+            instance ?: synchronized(this) {
+                instance ?: OduDatabaseHelper(context.applicationContext).also { instance = it }
+            }
 
         private const val TABLE_HISTORY = "signal_history"
         private const val COLUMN_ID = "id"
