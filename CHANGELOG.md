@@ -2,6 +2,16 @@
 
 All notable changes to **ZTE MC7500 ODU Monitor** are documented in this file.
 
+## [1.8.1] - 2026-12-26
+
+### Fixed
+- **5G NSA band lock on ZTE MC7500**: added `nr5g_nsa_band_lock` reading from `nwinfo_get_netinfo` and sequential 5G NSA + SA locking via `nwinfo_set_sa_bandlock` using the live-verified `developer_options.js` NSA payload (`{"nr5g_band":"...","nr5g_type":"1"}`) followed by the SA payload (`{"nr5g_sa_band_lock":"..."}`), fixing cases where 5G NSA kept reverting to `n41`.
+- **Formatted OTA release notes**: added `ReleaseNotesFormatter` to parse GitHub Release Markdown into clean headings, `• ` bullets, bold emphasis, and monospace inline code spans inside the **App updates** card instead of showing raw `###`, `**`, or backticks.
+
+### Changed
+- **Simplified `5G NSA` label**: replaced redundant `5G NSA + 4G` / `5G NSA + 4G LTE` labels with `5G NSA` in `FrequencyConverter` and both English and Indonesian radio strings.
+- **Updated documentation**: updated `docs/API.md`, `docs/REFERENCE-SCRIPT.md`, and `README.md` with the verified 5G NSA write/read contract, 4-tab Settings & Radio UI, in-app OTA updater, and Bahasa Indonesia localization.
+
 ## [1.8.0] - 2026-12-25
 
 ### Added
