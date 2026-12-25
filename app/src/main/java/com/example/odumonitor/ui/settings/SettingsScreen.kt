@@ -48,10 +48,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.odumonitor.BuildConfig
@@ -64,6 +68,7 @@ import com.example.odumonitor.data.local.RetroSkin
 import com.example.odumonitor.data.local.RouterCredentials
 import com.example.odumonitor.data.local.WidgetConfig
 import com.example.odumonitor.data.update.AppUpdateState
+import com.example.odumonitor.data.update.ReleaseNotesFormatter
 import com.example.odumonitor.ui.theme.EditorialDisplay
 import com.example.odumonitor.ui.theme.EditorialTitle
 import com.example.odumonitor.ui.theme.InstrumentButton
@@ -923,11 +928,37 @@ private fun AppUpdateCard(
                         fontWeight = FontWeight.SemiBold
                     )
                     if (info.releaseNotes.isNotBlank()) {
+                        val headingColor = MaterialTheme.colorScheme.onSurface
+                        val formattedNotes = remember(info.releaseNotes, headingColor) {
+                            val blocks = ReleaseNotesFormatter.parse(info.releaseNotes)
+                            buildAnnotatedString {
+                                blocks.forEachIndexed { index, block ->
+                                    if (index > 0) append(if (block.isHeading) "\n\n" else "\n")
+                                    if (block.isHeading) {
+                                        withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = headingColor)) {
+                                            block.segments.forEach { append(it.text) }
+                                        }
+                                    } else {
+                                        block.segments.forEach { seg ->
+                                            when {
+                                                seg.bold -> withStyle(
+                                                    SpanStyle(fontWeight = FontWeight.SemiBold, color = headingColor)
+                                                ) { append(seg.text) }
+                                                seg.code -> withStyle(
+                                                    SpanStyle(fontFamily = FontFamily.Monospace)
+                                                ) { append(seg.text) }
+                                                else -> append(seg.text)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         Text(
-                            text = info.releaseNotes,
+                            text = formattedNotes,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 8,
+                            maxLines = 12,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
