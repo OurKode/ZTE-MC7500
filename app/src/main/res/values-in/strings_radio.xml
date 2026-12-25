@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="radio_title">Radio</string>
+    <string name="radio_subtitle">Atur band dan cell modem. Setiap perubahan perlu konfirmasi dulu.</string>
+    <string name="radio_tab_overview">Mode</string>
+    <string name="radio_tab_4g">Band 4G</string>
+    <string name="radio_tab_5g">Band 5G</string>
+    <string name="radio_tab_cell">Cell Lock</string>
+
+    <string name="radio_confirm_title">Konfirmasi perubahan radio</string>
+    <string name="radio_confirm_restart_warning">Perangkat akan restart beberapa detik dan koneksi akan putus sebentar.</string>
+    <string name="radio_applied_title">Berhasil diterapkan</string>
+    <string name="radio_failed_title">Gagal menerapkan perubahan</string>
+    <string name="radio_ok">OK</string>
+    <string name="radio_apply">Terapkan</string>
+    <string name="radio_cancel">Batal</string>
+    <string name="radio_close_message">Tutup pesan</string>
+
+    <string name="radio_odu_disconnected_title">ODU offline</string>
+    <string name="radio_admin_required_title">Perlu login router</string>
+    <string name="radio_odu_disconnected_body">Perangkat tidak bisa terhubung ke ZTE MC7500. Hubungkan ke Wi-Fi atau LAN ODU sebelum mengubah pengaturan radio.</string>
+    <string name="radio_admin_required_body">Kontrol radio butuh sesi login admin router. Silakan login dulu lewat Pengaturan Router.</string>
+    <string name="radio_open_router_login">Buka pengaturan router</string>
+
+    <string name="radio_disclaimer_title">Perintah ini langsung mengubah modem</string>
+    <string name="radio_disclaimer_body">Salah pilih band atau cell lock bisa memutus sinyal sampai dibuka lagi atau ODU di-restart. Nilai yang dikirim selalu ditampilkan sebelum kamu konfirmasi.</string>
+
+    <string name="radio_state_title">Status saat ini</string>
+    <string name="radio_state_subtitle">Dibaca langsung dari router.</string>
+    <string name="radio_state_network">Mode jaringan</string>
+    <string name="radio_state_4g_lock">Lock band 4G</string>
+    <string name="radio_state_5g_lock">Lock band 5G</string>
+    <string name="radio_state_4g_cell">Lock cell 4G</string>
+    <string name="radio_state_5g_cell">Lock cell 5G</string>
+    <string name="radio_state_not_reported">Tidak tersedia</string>
+    <string name="radio_all_bands_auto">Semua band (otomatis)</string>
+    <string name="radio_cell_free">Bebas (otomatis)</string>
+
+    <string name="radio_section_network_mode">Mode jaringan</string>
+    <string name="radio_active_mode">Aktif: %1$s</string>
+    <string name="radio_mode_auto">Otomatis (5G/4G/3G)</string>
+    <string name="radio_mode_nsa">5G NSA + 4G</string>
+    <string name="radio_mode_sa">5G SA saja</string>
+    <string name="radio_mode_lte">4G LTE saja</string>
+    <string name="radio_confirm_bearer_auto">Ganti ke mode otomatis (5G + 4G + 3G)?</string>
+    <string name="radio_confirm_bearer_nsa">Ganti ke 5G NSA + 4G LTE?</string>
+    <string name="radio_confirm_bearer_sa">Ganti ke 5G SA saja? Pastikan SIM dan jaringan mendukung 5G Standalone.</string>
+    <string name="radio_confirm_bearer_lte">Ganti ke 4G LTE saja? Modem tidak akan memakai 5G.</string>
+
+    <string name="radio_section_4g_band">Band 4G LTE</string>
+    <string name="radio_4g_hint">Kunci modem ke band LTE pilihan. Koneksi akan tersambung ulang setelah perubahan.</string>
+    <string name="radio_lock_status">Terkunci di: %1$s</string>
+    <string name="radio_single_4g_band">Satu band</string>
+    <string name="radio_confirm_lock_4g_single">Kunci modem ke band 4G %1$d saja?</string>
+    <string name="radio_band_set_field">Band</string>
+    <string name="radio_band_set_hint">Pisahkan dengan koma, plus, atau spasi.</string>
+    <string name="radio_band_set_invalid_error">Masukkan angka band saja, contoh: 1, 3, 28.</string>
+    <string name="radio_band_set_duplicate_error">Hapus angka band yang dobel.</string>
+    <string name="radio_band_set_range_4g">Band LTE harus antara 1 sampai 62.</string>
+    <string name="radio_band_set_range_5g">Band 5G harus antara 1 sampai 261.</string>
+    <string name="radio_band_set_unknown_warning">Tidak ada di daftar aplikasi: %1$s. Modem mungkin tetap menerimanya.</string>
+    <string name="radio_custom_label">Kustom (%1$s)</string>
+    <string name="radio_confirm_lock_4g_custom">Kunci band 4G ke %1$s?</string>
+    <string name="radio_apply_selection">Terapkan %1$s</string>
+    <string name="radio_confirm_unlock_all_4g">Buka lock dan aktifkan semua band 4G (otomatis)?</string>
+    <string name="radio_unlock_all_4g">Buka semua band 4G</string>
+    <string name="radio_auto_all">Otomatis / Semua</string>
+
+    <string name="radio_section_5g_band">Band 5G NR</string>
+    <string name="radio_5g_band_hint">Kunci modem ke band 5G NR pilihan. Koneksi akan tersambung ulang setelah perubahan.</string>
+    <string name="radio_single_5g_band">Satu band</string>
+    <string name="radio_confirm_lock_5g_single">Kunci frekuensi 5G SA ke band n%1$s?</string>
+    <string name="radio_confirm_lock_5g_custom">Kunci band 5G ke %1$s?</string>
+    <string name="radio_confirm_unlock_all_5g">Buka lock dan aktifkan semua band 5G NR (otomatis)?</string>
+    <string name="radio_unlock_all_5g">Buka semua band 5G</string>
+
+    <string name="radio_section_cell_lock">Cell lock</string>
+    <string name="radio_cell_lock_body">Kunci modem ke satu cell agar tidak berpindah-pindah.</string>
+    <string name="radio_cell_4g">Cell 4G LTE</string>
+    <string name="radio_cell_5g">Cell 5G NR</string>
+    <string name="radio_cell_locked">Terkunci</string>
+    <string name="radio_cell_pci">PCI</string>
+    <string name="radio_cell_earfcn">EARFCN</string>
+    <string name="radio_cell_arfcn">ARFCN</string>
+    <string name="radio_cell_band">Band</string>
+    <string name="radio_use_current_cell">Pakai yang aktif</string>
+    <string name="radio_lock_cell">Kunci cell</string>
+    <string name="radio_unlock">Buka lock</string>
+    <string name="radio_confirm_lock_4g_cell">Kunci ke cell 4G PCI %1$d, EARFCN %2$d?</string>
+    <string name="radio_confirm_lock_5g_cell">Kunci ke cell 5G PCI %1$d, ARFCN %2$d, band n%3$d?</string>
+    <string name="radio_confirm_unlock_4g_cell">Buka lock cell 4G agar modem memilih otomatis?</string>
+    <string name="radio_confirm_unlock_5g_cell">Buka lock cell 5G agar modem memilih otomatis?</string>
+    <string name="radio_serving_4g">Cell aktif PCI %1$d · EARFCN %2$d</string>
+    <string name="radio_serving_5g">Cell aktif PCI %1$d · ARFCN %2$d</string>
+    <string name="radio_serving_5g_band">Cell aktif PCI %1$d · ARFCN %2$d · n%3$d</string>
+    <string name="radio_no_serving_cell">Belum ada data cell aktif.</string>
+    <string name="radio_cell_positive_error">Masukkan angka bulat lebih dari nol.</string>
+    <string name="radio_cell_pci_warning">PCI biasanya 0–1007.</string>
+    <string name="radio_cell_earfcn_warning">EARFCN biasanya 0–65535.</string>
+    <string name="radio_cell_arfcn_warning">ARFCN biasanya 0–3279165.</string>
+    <string name="radio_cell_band_warning">Band NR biasanya 1–261.</string>
+    <string name="radio_cell_lock_note">Kalau sinyal hilang setelah cell lock, tekan Buka lock lalu ganti mode jaringan atau restart ODU.</string>
+</resources>

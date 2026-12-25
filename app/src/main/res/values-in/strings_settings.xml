@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Header & tabs -->
+    <string name="settings_title">Pengaturan</string>
+    <string name="settings_subtitle">Akses router, tampilan, widget, dan notifikasi</string>
+    <string name="settings_tab_router">Router</string>
+    <string name="settings_tab_display">Tampilan</string>
+    <string name="settings_tab_widget">Widget</string>
+    <string name="settings_tab_system">Sistem</string>
+    <string name="settings_badge_update">UPDATE</string>
+    <string name="settings_badge_admin">ADMIN</string>
+
+    <!-- Router sub-tab -->
+    <string name="settings_router_credentials_title">Login router</string>
+    <string name="settings_router_credentials_desc">Login membuka data kuota, kecepatan langsung, dan status WAN</string>
+    <string name="settings_auto_login">Login otomatis</string>
+    <string name="settings_router_host">IP atau alamat router</string>
+    <string name="settings_username">Username</string>
+    <string name="settings_password">Password Web GUI</string>
+    <string name="settings_show_password">Lihat password</string>
+    <string name="settings_hide_password">Sembunyikan password</string>
+    <string name="settings_authenticating">Sedang login\u2026</string>
+    <string name="settings_save_and_test_login">Simpan &amp; tes login</string>
+    <string name="settings_signed_in">Sudah login</string>
+    <string name="settings_login_cooldown">Tunggu %1$dd\u2026</string>
+    <string name="settings_tls_title">Pin sertifikat TLS</string>
+    <string name="settings_tls_desc">Perlindungan sidik jari sertifikat untuk akses HTTPS router</string>
+    <string name="settings_forget_certificate">Hapus sertifikat tersimpan</string>
+    <string name="settings_forget_certificate_desc">Hanya perlu jika router di-reset atau diganti. Koneksi berikutnya akan menyimpan sertifikat router saat ini.</string>
+
+    <!-- Display sub-tab -->
+    <string name="settings_appearance_title">Tampilan</string>
+    <string name="settings_appearance_desc">Tema, bahasa, dan isi grafik</string>
+    <string name="settings_skin_label">Tema</string>
+    <string name="settings_skin_system">Sistem</string>
+    <string name="settings_skin_system_hint">Mengikuti tema terang atau gelap di HP</string>
+    <string name="settings_skin_cream">Terang</string>
+    <string name="settings_skin_charcoal">Gelap</string>
+    <string name="settings_language_label">Bahasa</string>
+    <string name="settings_language_system">Sistem</string>
+    <string name="settings_language_id">Indonesia</string>
+    <string name="settings_language_en">English</string>
+    <string name="settings_chart_elements_title">Elemen grafik</string>
+    <string name="settings_chart_traffic">Grafik traffic (download dan upload)</string>
+    <string name="settings_chart_5g">Grafik sinyal 5G NR</string>
+    <string name="settings_chart_4g">Grafik sinyal 4G LTE</string>
+    <string name="settings_modules_title">Modul tambahan</string>
+    <string name="settings_ca_card">Kartu carrier aggregation (CA)</string>
+
+    <!-- Widget sub-tab -->
+    <string name="settings_widget_title">Widget layar utama</string>
+    <string name="settings_widget_desc">Pilih info yang tampil di widget 2x2 dan 4x4</string>
+    <string name="settings_widget_group_signal">Sinyal &amp; radio</string>
+    <string name="settings_widget_group_traffic">Traffic &amp; info lain</string>
+    <string name="settings_widget_show_5g">Tampilkan sinyal 5G</string>
+    <string name="settings_widget_show_4g">Tampilkan sinyal 4G LTE</string>
+    <string name="settings_widget_show_provider">Provider dan status koneksi</string>
+    <string name="settings_widget_show_pci">ID pemancar (PCI dan Cell ID)</string>
+    <string name="settings_widget_show_band">Info band frekuensi</string>
+    <string name="settings_widget_show_sinr">Kualitas sinyal (SINR dan RSRQ)</string>
+    <string name="settings_widget_show_timestamp">Waktu update terakhir</string>
+    <string name="settings_widget_show_packets">Kualitas paket (loss, drop, error)</string>
+    <string name="settings_widget_show_traffic">Traffic dan gateway (DL/UL, kuota, WAN IP)</string>
+    <string name="settings_sync_interval_title">Interval update widget</string>
+    <string name="settings_interval_15">15 menit</string>
+    <string name="settings_interval_30">30 menit</string>
+    <string name="settings_interval_60">1 jam</string>
+    <string name="settings_interval_180">3 jam</string>
+    <string name="settings_interval_360">6 jam</string>
+    <string name="settings_interval_manual">Manual</string>
+
+    <!-- Notifications sub-tab -->
+    <string name="settings_notifications_title">Layanan &amp; notifikasi</string>
+    <string name="settings_notifications_desc">Pantau perubahan jaringan di latar belakang saat aplikasi ditutup</string>
+    <string name="settings_notif_service">Layanan monitoring aktif</string>
+    <string name="settings_notif_band">Notifikasi ganti band (4G / 5G)</string>
+    <string name="settings_notif_wan_ip">Notifikasi ganti WAN IP</string>
+    <string name="settings_notif_offline">Notifikasi ODU offline</string>
+    <string name="settings_storage_title">Penyimpanan riwayat</string>
+    <string name="settings_storage_desc">Atur lama simpan dan bersihkan riwayat SQLite</string>
+    <string name="settings_retention_title">Lama simpan riwayat grafik</string>
+    <string name="settings_retention_desc">Berapa lama data grafik disimpan, dari 1 menit sampai 24 jam</string>
+    <string name="settings_retention_24h">24 jam</string>
+    <string name="settings_retention_week">1 minggu</string>
+    <string name="settings_retention_month">1 bulan</string>
+    <string name="settings_retention_year">1 tahun</string>
+    <string name="settings_retention_manual">Manual</string>
+    <string name="settings_clear_history">Hapus semua riwayat grafik</string>
+    <string name="settings_clear_history_confirm_title">Hapus riwayat grafik?</string>
+    <string name="settings_clear_history_confirm_body">Semua data sinyal di database lokal SQLite akan dihapus permanen.</string>
+    <string name="settings_clear_history_confirm_action">Hapus riwayat</string>
+    <string name="settings_cancel">Batal</string>
+
+    <!-- App updates (OTA) -->
+    <string name="ota_title">Pembaruan aplikasi</string>
+    <string name="ota_desc">Cek update APK terbaru dari GitHub Releases (OurKode/ZTE-MC7500)</string>
+    <string name="ota_current_version">Versi saat ini v%1$s</string>
+    <string name="ota_checking">Mengecek pembaruan\u2026</string>
+    <string name="ota_up_to_date">Sudah versi terbaru (v%1$s)</string>
+    <string name="ota_available">Versi v%1$s tersedia</string>
+    <string name="ota_available_size">Versi v%1$s tersedia (%2$s)</string>
+    <string name="ota_downloading">Mengunduh v%1$s (%2$d%%)</string>
+    <string name="ota_ready">Siap dipasang v%1$s</string>
+    <string name="ota_ready_desc">File APK sudah terverifikasi. Ketuk Pasang untuk melanjutkan.</string>
+    <string name="ota_check_button">Cek pembaruan</string>
+    <string name="ota_download_button">Unduh pembaruan</string>
+    <string name="ota_cancel_button">Batal</string>
+    <string name="ota_install_button">Pasang pembaruan</string>
+    <string name="ota_retry_button">Coba unduh lagi</string>
+    <string name="ota_error_generic">Gagal mengecek pembaruan. Cek koneksi internet kamu.</string>
+    <string name="ota_download_failed">Gagal mengunduh. Coba lagi sebentar lagi.</string>
+    <string name="ota_permission_needed">Izinkan pasang aplikasi dari sumber ini untuk ODU Signal Monitor, lalu kembali.</string>
+    <string name="ota_banner_title">Update tersedia: v%1$s</string>
+    <string name="ota_banner_action">Lihat</string>
+    <string name="ota_banner_dismiss">Tutup</string>
+
+    <!-- Footer -->
+    <string name="settings_footer_version">ZTE ODU Monitor v%1$s (build %2$s)</string>
+</resources>

@@ -1,0 +1,202 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- Status plate -->
+    <string name="status_link_lost">KONEKSI PUTUS</string>
+    <string name="status_link_lost_detail">Tidak bisa terhubung ke ZTE MC7500. Cek koneksi Wi-Fi atau LAN ke router.</string>
+    <string name="status_refresh">REFRESH %1$s</string>
+    <string name="action_contacting">Menghubungkan\u2026</string>
+    <string name="action_retry">Coba lagi</string>
+    <string name="action_router_ip">Cek IP router</string>
+    <string name="action_refresh">Refresh data</string>
+    <string name="status_online">ONLINE</string>
+    <string name="status_offline">OFFLINE</string>
+    <string name="status_updated">UPDATE %1$s</string>
+    <string name="status_range">RENTANG</string>
+    <string name="monitor_intro">Kondisi sinyal, radio, dan paket data</string>
+    <string name="card_collapse">Tutup kartu</string>
+    <string name="card_expand">Buka kartu</string>
+    <string name="card_reorder">Geser untuk ubah urutan</string>
+    <string name="card_summary_traffic">DL %1$s · UL %2$s</string>
+    <string name="card_summary_packets">%1$s loss · %2$s drop</string>
+    <string name="card_summary_radio">RSRP %1$s · SINR %2$s · RSRQ %3$s</string>
+    <string name="card_summary_gateway">%1$s · nyala %2$s</string>
+    <string name="monitor_reorder_hint">Tahan ikon geser untuk ubah urutan</string>
+
+    <!-- Section titles -->
+    <string name="section_throughput">Kecepatan</string>
+    <string name="section_link_integrity">Kualitas paket</string>
+    <string name="section_gateway">Gateway</string>
+    <string name="gateway_subtitle">Alamat IP, SIM, dan uptime</string>
+    <string name="gateway_subtitle_offline">Menunggu koneksi ODU</string>
+
+    <!-- Link integrity -->
+    <string name="packet_loss_today">PACKET LOSS HARI INI</string>
+    <string name="packet_since_midnight">Sejak tengah malam, semua arah</string>
+    <string name="packet_unit_pkts">pkt</string>
+    <string name="packet_clean">BERSIH</string>
+    <string name="packet_watch">ERROR</string>
+    <string name="packet_degraded">DROP</string>
+    <string name="packet_state_waiting">MENUNGGU</string>
+    <string name="packet_state_unknown">TIDAK ADA DATA</string>
+    <string name="packet_rx_errors">RX error</string>
+    <string name="packet_tx_errors">TX error</string>
+    <string name="packet_rx_drops">RX drop</string>
+    <string name="packet_tx_drops">TX drop</string>
+    <string name="packet_across">dari %1$s total paket</string>
+    <string name="packet_unknown_detail">Router tidak mengirim data paket. Login dulu untuk melihat data lengkap.</string>
+    <string name="packet_alert_title">Ada paket hilang di koneksi</string>
+    <string name="packet_alert_body">%1$s error, %2$s drop, %3$s loss hari ini.</string>
+    <string name="packet_waiting_detail">Hubungkan ke ODU untuk membaca data paket.</string>
+
+    <!-- Throughput plate -->
+    <string name="traffic_subtitle">Data langsung dari router</string>
+    <string name="traffic_download">DOWNLOAD</string>
+    <string name="traffic_upload">UPLOAD</string>
+    <string name="traffic_peak">PEAK %1$s</string>
+    <string name="traffic_state_offline">OFFLINE</string>
+    <string name="traffic_state_admin">ADMIN</string>
+    <string name="traffic_state_guest">RF TAMU</string>
+
+    <!-- Metric grid -->
+    <string name="metric_wan_ip">WAN IP</string>
+    <string name="metric_sim_no">NO. SIM</string>
+    <string name="metric_cpu_temp">SUHU CPU</string>
+    <string name="unit_celsius">%1$s &#176;C</string>
+    <string name="metric_today">HARI INI</string>
+    <string name="metric_month">BULAN INI</string>
+    <string name="metric_uptime">UPTIME</string>
+    <string name="metric_session">SESI</string>
+    <string name="metric_devices">PERANGKAT</string>
+
+    <!-- Charts -->
+    <string name="chart_traffic_title">TRAFFIC %1$s</string>
+    <string name="chart_average_peak">RATA2 %1$s  PEAK %2$s</string>
+    <string name="chart_scale">SKALA %1$s..%2$s</string>
+    <string name="chart_paused_signal">JEDA, KONEKSI PUTUS</string>
+    <string name="chart_paused_traffic">JEDA, KONEKSI PUTUS</string>
+    <string name="chart_collecting">MENGUMPULKAN DATA</string>
+    <string name="chart_collecting_samples">MENGUMPULKAN DATA</string>
+    <string name="chart_traffic_unavailable">TIDAK ADA DATA TRAFFIC</string>
+    <string name="chart_min_avg_max">MIN %1$s  RATA2 %2$s  MAKS %3$s</string>
+    <string name="chart_dl_legend">DL</string>
+    <string name="chart_ul_legend">UL</string>
+
+    <!-- Radio tech plates -->
+    <string name="tech_5g">5G NR</string>
+    <string name="tech_4g">4G LTE</string>
+    <string name="tech_5g_detail">Jaringan 5G, cell aktif</string>
+    <string name="tech_4g_detail">Jaringan LTE aktif</string>
+    <string name="tech_rsrp">RSRP</string>
+    <string name="tech_sinr">SINR</string>
+    <string name="tech_rsrq">RSRQ</string>
+    <string name="tech_pci">PCI</string>
+    <string name="tech_cell_id">CELL ID</string>
+    <string name="tech_arfcn">ARFCN</string>
+    <string name="tech_earfcn">EARFCN</string>
+    <string name="tech_no_signal">TIDAK ADA SINYAL</string>
+    <string name="tech_dbm">dBm</string>
+    <string name="tech_db">dB</string>
+    <string name="tech_band_lock_label">LOCK</string>
+
+    <!-- Carrier aggregation -->
+    <string name="ca_title">Carrier aggregation (CA)</string>
+    <string name="ca_active">AKTIF</string>
+    <string name="ca_inactive">NONAKTIF</string>
+    <string name="ca_inactive_detail">Saat ini belum ada band tambahan yang digabung.</string>
+    <string name="ca_neighbor_cells">Cell sekitar</string>
+
+    <!-- Navigation -->
+    <string name="nav_monitor">Monitor</string>
+    <string name="nav_radio">Radio</string>
+    <string name="nav_settings">Pengaturan</string>
+
+    <!-- ViewModel status messages -->
+    <string name="vm_login_success">Berhasil login. Sesi %1$s</string>
+    <string name="vm_login_failed">Gagal: %1$s</string>
+    <string name="vm_certificate_pin_forgotten">Sertifikat tersimpan dihapus. Koneksi berikutnya akan menyimpan sertifikat router saat ini.</string>
+    <string name="vm_applying">Menerapkan %1$s\u2026</string>
+    <string name="vm_applied">%1$s berhasil diterapkan. Status router sudah diperbarui.</string>
+    <string name="vm_apply_failed">Gagal menerapkan %1$s: %2$s</string>
+    <string name="vm_action_network_mode">mode jaringan (%1$s)</string>
+    <string name="vm_action_lock_4g_band">lock band 4G (%1$s)</string>
+    <string name="vm_action_lock_5g_band">lock band 5G (%1$s)</string>
+    <string name="vm_action_lock_4g_cell">lock cell 4G, PCI %1$d di EARFCN %2$d</string>
+    <string name="vm_action_unlock_4g_cell">buka lock cell 4G</string>
+    <string name="vm_action_lock_5g_cell">lock cell 5G, PCI %1$d di ARFCN %2$d, band n%3$d</string>
+    <string name="vm_action_unlock_5g_cell">buka lock cell 5G</string>
+
+    <!-- Widgets -->
+    <string name="widget_odu_offline">ODU OFFLINE</string>
+    <string name="widget_odu_unreachable">ODU tidak terjangkau</string>
+    <string name="widget_check_link">Cek koneksi Wi-Fi atau LAN ke router.</string>
+    <string name="widget_link_lost">Koneksi ke ODU putus</string>
+    <string name="widget_link_lost_detail">Pastikan perangkat ini terhubung ke Wi-Fi atau LAN router.</string>
+    <string name="widget_standby">SIAGA</string>
+    <string name="widget_snr">SNR %1$s dB</string>
+    <string name="widget_rsrq">RSRQ %1$s dB</string>
+    <string name="widget_pci">PCI %1$s</string>
+    <string name="widget_5g">5G NR</string>
+    <string name="widget_4g">4G LTE</string>
+    <string name="widget_5g_band">5G %1$s</string>
+    <string name="widget_4g_band">4G %1$s</string>
+    <string name="widget_packets_title">PAKET</string>
+    <string name="widget_packets_clean">BERSIH</string>
+    <string name="widget_packets_errors">ERROR</string>
+    <string name="widget_packets_drops">DROP</string>
+    <string name="widget_guest">TAMU</string>
+    <string name="widget_login_required">Perlu login</string>
+    <string name="widget_drop_summary">Drop %1$s</string>
+    <string name="widget_error_summary">Err %1$s</string>
+    <string name="widget_rx_tx_split">RX %1$s · TX %2$s</string>
+    <string name="widget_traffic_title">TRAFFIC</string>
+    <string name="widget_wan_prefix">WAN %1$s</string>
+
+    <!-- Network layer messages -->
+    <string name="api_password_missing">Password router belum diisi. Atur di Pengaturan.</string>
+    <string name="api_salt_failed">Gagal membaca salt login dari router.</string>
+    <string name="api_salt_empty">Router tidak mengirim zte_web_sault.</string>
+    <string name="api_login_parse_failed">Gagal membaca balasan login router.</string>
+    <string name="api_netinfo_missing">Gagal membaca netinfo dari router.</string>
+    <string name="api_auth_required">Perintah ini butuh login router.</string>
+    <string name="api_command_failed">Gagal menjalankan %1$s.</string>
+    <string name="api_bad_credentials">Username atau password salah (kode %1$s).</string>
+    <string name="api_login_locked">Login router terkunci sementara. Coba lagi dalam %1$d detik.</string>
+    <string name="api_empty_response">Router mengirim balasan kosong.</string>
+    <string name="api_config_rejected">Router menolak perubahan (kode %1$s).</string>
+    <string name="repo_unreachable">Jaringan tidak terjangkau</string>
+    <string name="repo_disconnected">Terputus</string>
+    <string name="repo_offline_provider">ODU offline</string>
+    <string name="repo_link_error">Tidak bisa terhubung ke ODU di %1$s. %2$s</string>
+
+    <!-- User-friendly error messages -->
+    <string name="err_cert_changed">Sertifikat router berubah. Buka Pengaturan lalu ketuk \"Hapus sertifikat tersimpan\".</string>
+    <string name="err_ssl_failed">Koneksi aman (HTTPS) ke router gagal. Cek alamat router.</string>
+    <string name="err_timeout">Router terlalu lama merespons. Cek koneksi Wi-Fi atau LAN kamu.</string>
+    <string name="err_unreachable">Tidak bisa terhubung ke router. Cek IP router dan koneksi Wi-Fi/LAN.</string>
+    <string name="err_unexpected_response">Balasan dari router tidak sesuai format.</string>
+    <string name="err_access_denied">Akses ditolak router. Coba login ulang di Pengaturan, atau cek apakah firmware membatasi perintah ini.</string>
+    <string name="err_http">Router mengirim error server. Coba lagi sebentar lagi.</string>
+    <string name="err_login_handshake">Gagal memulai login ke router. Cek alamat router lalu coba lagi.</string>
+    <string name="err_generic">Tidak bisa berkomunikasi dengan router. Cek koneksi lalu coba lagi.</string>
+
+    <!-- Notification channels and alerts -->
+    <string name="notif_channel_monitor_name">Monitoring ODU</string>
+    <string name="notif_channel_monitor_desc">Status koneksi langsung dan data kecepatan.</string>
+    <string name="notif_channel_alerts_name">Notifikasi jaringan ODU</string>
+    <string name="notif_channel_alerts_desc">Peringatan saat band berubah, WAN IP berubah, atau koneksi putus.</string>
+    <string name="notif_online_title">%1$s · %2$s</string>
+    <string name="notif_offline_title">ZTE MC7500 · Offline</string>
+    <string name="notif_connecting">Menghubungkan ulang\u2026</string>
+    <string name="notif_band_changed_title">%1$s · %2$s</string>
+    <string name="notif_band_changed_body">Pindah dari %1$s</string>
+    <string name="notif_wan_changed_title">WAN IP berubah</string>
+    <string name="notif_wan_changed_body">%1$s (sebelumnya %2$s)</string>
+    <string name="notif_lost_title">Koneksi putus</string>
+    <string name="notif_lost_body">%1$s</string>
+    <string name="notif_back_online_title">%1$s · %2$s</string>
+    <string name="notif_back_online_body">Kembali online</string>
+    <string name="service_connecting">Menghubungkan\u2026</string>
+    <string name="service_connection_lost">Koneksi ke ODU terputus</string>
+
+</resources>
