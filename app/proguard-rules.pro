@@ -36,6 +36,7 @@
 
 # Keep all ODU data models & ubus RPC payloads intact
 -keep class com.example.odumonitor.data.model.** { *; }
+-keep class com.example.odumonitor.data.update.** { *; }
 
 # ------------------------------------------------------------------------------
 # OkHttp3 & Okio
