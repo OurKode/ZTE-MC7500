@@ -1,0 +1,71 @@
+name: Bug Report
+description: Report a bug or unexpected behavior in ZTE MC7500 ODU Monitor
+title: "[BUG] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting an issue!
+        **Privacy notice:** Please do **not** include your router password, session token, or SIM phone number in screenshots or logs.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the bug clearly (and what you expected to happen).
+      placeholder: Example - When locking 5G band to n40 in 5G NSA mode, it keeps reverting to n41.
+    validations:
+      required: true
+
+  - type: input
+    id: app_version
+    attributes:
+      label: App Version
+      description: Shown at the bottom of Settings -> System.
+      placeholder: v1.8.1 (build 85)
+    validations:
+      required: true
+
+  - type: dropdown
+    id: network_mode
+    attributes:
+      label: Network Mode
+      description: Active mode shown in Radio -> Mode (if applicable).
+      options:
+        - 5G NSA
+        - 5G SA only
+        - 4G LTE only
+        - Auto (5G/4G/3G)
+        - Offline / Not sure
+    validations:
+      required: false
+
+  - type: input
+    id: device_env
+    attributes:
+      label: Device, Android, Carrier & Router
+      description: Optional details that help reproduce hardware or carrier-specific issues.
+      placeholder: e.g. Pixel 7, Android 14, XL / Telkomsel, ZTE MC7500
+    validations:
+      required: false
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      description: Short steps so we can reproduce the problem.
+      placeholder: |
+        1. Open Radio -> 5G Band
+        2. Enter 40 and tap Apply
+        3. Wait for reconnect and observe the active band
+    validations:
+      required: false
+
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Screenshots or Logs
+      description: Attach screenshots or relevant logcat snippets (redact any personal info).
+    validations:
+      required: false
