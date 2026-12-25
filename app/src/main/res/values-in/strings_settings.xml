@@ -113,6 +113,9 @@
     <string name="ota_banner_title">Update tersedia: v%1$s</string>
     <string name="ota_banner_action">Lihat</string>
     <string name="ota_banner_dismiss">Tutup</string>
+    <string name="ota_dialog_title">Pembaruan tersedia: v%1$s</string>
+    <string name="ota_later_button">Nanti</string>
+    <string name="ota_view_details_button">Lihat &amp; unduh</string>
 
     <!-- Footer -->
     <string name="settings_footer_version">ZTE ODU Monitor v%1$s (build %2$s)</string>

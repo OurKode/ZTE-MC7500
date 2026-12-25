@@ -120,6 +120,9 @@ fun SettingsScreen(
     onDownloadAppUpdate: () -> Unit = {},
     onCancelAppUpdate: () -> Unit = {},
     onInstallAppUpdate: (String) -> Unit = {},
+    showUpdateDialog: Boolean = false,
+    onOpenUpdateDialog: () -> Unit = {},
+    onDismissUpdateDialog: () -> Unit = {},
     selectedSection: SettingsSection? = null,
     onSelectSection: ((SettingsSection) -> Unit)? = null
 ) {
@@ -166,6 +169,62 @@ fun SettingsScreen(
             dismissButton = {
                 TextButton(onClick = { confirmClearHistory = false }) {
                     Text(stringResource(R.string.settings_cancel))
+                }
+            }
+        )
+    }
+
+    if (showUpdateDialog && appUpdateState is AppUpdateState.Available) {
+        val info = appUpdateState.info
+        val headingColor = MaterialTheme.colorScheme.onSurface
+        val formattedNotes = remember(info.releaseNotes, headingColor) {
+            formatReleaseNotesAnnotated(info.releaseNotes, headingColor)
+        }
+        AlertDialog(
+            onDismissRequest = onDismissUpdateDialog,
+            shape = MaterialTheme.shapes.medium,
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = stringResource(R.string.ota_dialog_title, info.versionName),
+                        style = EditorialTitle,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    if (info.assetSizeBytes > 0L) {
+                        Text(
+                            text = formatMegabytes(info.assetSizeBytes),
+                            style = MonoLabel,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            },
+            text = {
+                if (info.releaseNotes.isNotBlank()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 320.dp)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        Text(
+                            text = formattedNotes,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                InstrumentButton(
+                    text = stringResource(R.string.ota_download_button),
+                    onClick = onDownloadAppUpdate
+                )
+            },
+            dismissButton = {
+                TextButton(onClick = onDismissUpdateDialog) {
+                    Text(stringResource(R.string.ota_later_button))
                 }
             }
         )
@@ -260,7 +319,8 @@ fun SettingsScreen(
                                 onCheckForAppUpdate = onCheckForAppUpdate,
                                 onDownloadAppUpdate = onDownloadAppUpdate,
                                 onCancelAppUpdate = onCancelAppUpdate,
-                                onInstallAppUpdate = onInstallAppUpdate
+                                onInstallAppUpdate = onInstallAppUpdate,
+                                onOpenUpdateDialog = onOpenUpdateDialog
                             )
                         }
                     }
@@ -664,12 +724,14 @@ private fun SystemSection(
     onCheckForAppUpdate: () -> Unit,
     onDownloadAppUpdate: () -> Unit,
     onCancelAppUpdate: () -> Unit,
-    onInstallAppUpdate: (String) -> Unit
+    onInstallAppUpdate: (String) -> Unit,
+    onOpenUpdateDialog: () -> Unit
 ) {
     AppUpdateCard(
         isDark = isDark,
         updateState = appUpdateState,
         onCheck = onCheckForAppUpdate,
+        onOpenDetails = onOpenUpdateDialog,
         onDownload = onDownloadAppUpdate,
         onCancel = onCancelAppUpdate,
         onInstall = onInstallAppUpdate
@@ -857,6 +919,7 @@ private fun AppUpdateCard(
     isDark: Boolean,
     updateState: AppUpdateState,
     onCheck: () -> Unit,
+    onOpenDetails: () -> Unit,
     onDownload: () -> Unit,
     onCancel: () -> Unit,
     onInstall: (String) -> Unit
@@ -927,45 +990,10 @@ private fun AppUpdateCard(
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.SemiBold
                     )
-                    if (info.releaseNotes.isNotBlank()) {
-                        val headingColor = MaterialTheme.colorScheme.onSurface
-                        val formattedNotes = remember(info.releaseNotes, headingColor) {
-                            val blocks = ReleaseNotesFormatter.parse(info.releaseNotes)
-                            buildAnnotatedString {
-                                blocks.forEachIndexed { index, block ->
-                                    if (index > 0) append(if (block.isHeading) "\n\n" else "\n")
-                                    if (block.isHeading) {
-                                        withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = headingColor)) {
-                                            block.segments.forEach { append(it.text) }
-                                        }
-                                    } else {
-                                        block.segments.forEach { seg ->
-                                            when {
-                                                seg.bold -> withStyle(
-                                                    SpanStyle(fontWeight = FontWeight.SemiBold, color = headingColor)
-                                                ) { append(seg.text) }
-                                                seg.code -> withStyle(
-                                                    SpanStyle(fontFamily = FontFamily.Monospace)
-                                                ) { append(seg.text) }
-                                                else -> append(seg.text)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        Text(
-                            text = formattedNotes,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 12,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
                     InstrumentButton(
-                        text = stringResource(R.string.ota_download_button),
+                        text = stringResource(R.string.ota_view_details_button),
                         modifier = Modifier.fillMaxWidth(),
-                        onClick = onDownload
+                        onClick = onOpenDetails
                     )
                 }
 
@@ -1038,6 +1066,33 @@ private fun AppUpdateCard(
                         modifier = Modifier.fillMaxWidth(),
                         onClick = { if (updateState.info != null) onDownload() else onCheck() }
                     )
+                }
+            }
+        }
+    }
+}
+
+private fun formatReleaseNotesAnnotated(
+    markdown: String,
+    headingColor: androidx.compose.ui.graphics.Color
+) = buildAnnotatedString {
+    val blocks = ReleaseNotesFormatter.parse(markdown)
+    blocks.forEachIndexed { index, block ->
+        if (index > 0) append(if (block.isHeading) "\n\n" else "\n")
+        if (block.isHeading) {
+            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = headingColor)) {
+                block.segments.forEach { append(it.text) }
+            }
+        } else {
+            block.segments.forEach { seg ->
+                when {
+                    seg.bold -> withStyle(
+                        SpanStyle(fontWeight = FontWeight.SemiBold, color = headingColor)
+                    ) { append(seg.text) }
+                    seg.code -> withStyle(
+                        SpanStyle(fontFamily = FontFamily.Monospace)
+                    ) { append(seg.text) }
+                    else -> append(seg.text)
                 }
             }
         }

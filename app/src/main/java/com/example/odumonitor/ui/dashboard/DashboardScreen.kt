@@ -91,7 +91,9 @@ fun DashboardScreen(
     onDownloadAppUpdate: () -> Unit = {},
     onCancelAppUpdate: () -> Unit = {},
     onInstallAppUpdate: (String) -> Unit = {},
-    onDismissUpdateBanner: () -> Unit = {}
+    onDismissUpdateBanner: () -> Unit = {},
+    onOpenUpdateDialog: () -> Unit = {},
+    onDismissUpdateDialog: () -> Unit = {}
 ) {
     val activeNavTab = DashboardNavTab.entries.getOrElse(uiState.selectedTab) { DashboardNavTab.MONITOR }
     val selected5gMetric = ChartMetric.entries.firstOrNull { it.name == uiState.selected5gMetric } ?: ChartMetric.SINR
@@ -111,6 +113,7 @@ fun DashboardScreen(
     val openSystemSettings: () -> Unit = {
         selectedSettingsSection = SettingsSection.SYSTEM
         onSelectTab(DashboardNavTab.SETTINGS.ordinal)
+        onOpenUpdateDialog()
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -231,6 +234,9 @@ fun DashboardScreen(
                                 onDownloadAppUpdate = onDownloadAppUpdate,
                                 onCancelAppUpdate = onCancelAppUpdate,
                                 onInstallAppUpdate = onInstallAppUpdate,
+                                showUpdateDialog = uiState.showUpdateDialog,
+                                onOpenUpdateDialog = onOpenUpdateDialog,
+                                onDismissUpdateDialog = onDismissUpdateDialog,
                                 selectedSection = selectedSettingsSection,
                                 onSelectSection = { selectedSettingsSection = it }
                             )

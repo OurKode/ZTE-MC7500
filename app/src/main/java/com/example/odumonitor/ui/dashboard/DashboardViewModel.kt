@@ -59,7 +59,8 @@ data class DashboardUiState(
     val radioCommandSucceeded: Boolean? = null,
     val radioSuccessDialogMessage: String? = null,
     val appUpdateState: AppUpdateState = AppUpdateState.Idle,
-    val isUpdateBannerDismissed: Boolean = false
+    val isUpdateBannerDismissed: Boolean = false,
+    val showUpdateDialog: Boolean = false
 )
 
 class DashboardViewModel(
@@ -460,7 +461,8 @@ class DashboardViewModel(
                     } else {
                         AppUpdateState.Idle
                     },
-                    isUpdateBannerDismissed = if (info != null) false else _uiState.value.isUpdateBannerDismissed
+                    isUpdateBannerDismissed = if (info != null) false else _uiState.value.isUpdateBannerDismissed,
+                    showUpdateDialog = info != null && !silent
                 )
             }.onFailure { err ->
                 if (!silent) {
@@ -484,6 +486,7 @@ class DashboardViewModel(
         if (updateDownloadJob?.isActive == true) return
 
         _uiState.value = _uiState.value.copy(
+            showUpdateDialog = false,
             appUpdateState = AppUpdateState.Downloading(
                 info = info,
                 progressPercent = 0,
@@ -534,6 +537,16 @@ class DashboardViewModel(
 
     fun dismissUpdateBanner() {
         _uiState.value = _uiState.value.copy(isUpdateBannerDismissed = true)
+    }
+
+    fun openUpdateDialog() {
+        if (_uiState.value.appUpdateState is AppUpdateState.Available) {
+            _uiState.value = _uiState.value.copy(showUpdateDialog = true)
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        _uiState.value = _uiState.value.copy(showUpdateDialog = false)
     }
 
     fun reportUpdateError(message: String) {

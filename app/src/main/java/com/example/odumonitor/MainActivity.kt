@@ -124,7 +124,9 @@ class MainActivity : ComponentActivity() {
                     onDownloadAppUpdate = viewModel::downloadAppUpdate,
                     onCancelAppUpdate = viewModel::cancelAppUpdateDownload,
                     onInstallAppUpdate = ::launchApkInstall,
-                    onDismissUpdateBanner = viewModel::dismissUpdateBanner
+                    onDismissUpdateBanner = viewModel::dismissUpdateBanner,
+                    onOpenUpdateDialog = viewModel::openUpdateDialog,
+                    onDismissUpdateDialog = viewModel::dismissUpdateDialog
                 )
             }
         }
