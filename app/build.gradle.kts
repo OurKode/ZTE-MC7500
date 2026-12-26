@@ -164,7 +164,7 @@ dependencies {
     implementation("androidx.glance:glance-material3:1.0.0")
 
     // Networking & JSON Parsing
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.squareup.okhttp3:okhttp:5.5.1")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.2")
 
     // Background Processing
