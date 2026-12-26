@@ -20,12 +20,19 @@ import kotlinx.coroutines.withContext
 
 class OduRepository(
     private val context: Context? = null,
-    private val apiService: OduApiService = OduApiService(context)
+    private val apiService: OduApiService = OduApiService(context),
+    private val credentialsProvider: (() -> RouterCredentials)? = null
 ) {
     private companion object {
         const val TAG = "OduRepository"
         const val PRUNE_INTERVAL_MS = 60_000L
     }
+
+    @Volatile
+    private var routerUsesSeparateNsaLock: Boolean = false
+
+    private fun currentCredentials(): RouterCredentials =
+        credentialsProvider?.invoke() ?: widgetPrefs?.getRouterCredentials() ?: RouterCredentials()
     private fun localizedContext(): Context? =
         context?.let { com.example.odumonitor.util.LocaleHelper.wrap(it) }
 
@@ -37,7 +44,7 @@ class OduRepository(
 
     fun getSignalStream(pollingIntervalMs: Long = 3000L): Flow<OduSignalState> = flow {
         while (true) {
-            val creds = widgetPrefs?.getRouterCredentials() ?: RouterCredentials()
+            val creds = currentCredentials()
             val result = apiService.fetchTelemetry(creds)
             if (result.isSuccess) {
                 val bundle = result.getOrNull()!!
@@ -65,7 +72,7 @@ class OduRepository(
     }
 
     suspend fun fetchCurrentSignalOnce(): OduSignalState {
-        val creds = widgetPrefs?.getRouterCredentials() ?: RouterCredentials()
+        val creds = currentCredentials()
         val result = apiService.fetchTelemetry(creds)
         return if (result.isSuccess) {
             val mapped = mapPayloadToDomain(result.getOrNull()!!)
@@ -92,6 +99,7 @@ class OduRepository(
     }
 
     fun resetAuthSession() {
+        routerUsesSeparateNsaLock = false
         apiService.resetSession()
         com.example.odumonitor.data.remote.OduApiService.clearReauthCooldown()
     }
@@ -168,6 +176,7 @@ class OduRepository(
         val nrFreq = nrArfcnInt?.let { com.example.odumonitor.util.FrequencyConverter.convert5gArfcnToMhz(it) }
 
         val cpuTempRaw = bundle.thermal?.cpussTemp?.let { if (it.isNotBlank() && it != "0") it else null }
+        routerUsesSeparateNsaLock = !p.nr5gNsaBandLock.isNullOrBlank()
 
         return OduSignalState(
             isConnected = true,
@@ -253,7 +262,7 @@ class OduRepository(
     }
 
     suspend fun setNetworkSelect(mode: String): Result<Boolean> {
-        val creds = widgetPrefs?.getRouterCredentials() ?: RouterCredentials()
+        val creds = currentCredentials()
         return apiService.executeAuthenticatedCommand(
             creds = creds,
             service = "zte_nwinfo_api",
@@ -264,13 +273,22 @@ class OduRepository(
         )
     }
 
+    suspend fun fetchSupportedBands(forceRefresh: Boolean = false): com.example.odumonitor.data.remote.RouterBandCapabilities? {
+        val creds = currentCredentials()
+        return apiService.fetchSupportedBands(creds.host, forceRefresh).getOrNull()
+    }
+
     suspend fun set4gBandLock(bandsCommaSeparated: String): Result<Boolean> {
-        val creds = widgetPrefs?.getRouterCredentials() ?: RouterCredentials()
+        val creds = currentCredentials()
+        val supported4g = apiService.getCachedBandCapabilities(creds.host)
+            ?.lte4gBands
+            ?.takeIf { it.isNotEmpty() }
+            ?: com.example.odumonitor.util.FrequencyConverter.SUPPORTED_4G_BANDS
         val expectedBands = com.example.odumonitor.util.FrequencyConverter
             .parse4gActiveBands(bandsCommaSeparated)
             ?.toSet()
             ?: bandsCommaSeparated.split(",").mapNotNull { it.trim().toIntOrNull() }.toSet()
-        val isUnlockAll = expectedBands.containsAll(com.example.odumonitor.util.FrequencyConverter.SUPPORTED_4G_BANDS)
+        val isUnlockAll = expectedBands.containsAll(supported4g)
         return apiService.executeAuthenticatedCommand(
             creds = creds,
             service = "zte_nwinfo_api",
@@ -283,36 +301,25 @@ class OduRepository(
                     ?.toSet()
                 actual != null && (
                     actual == expectedBands ||
-                        (isUnlockAll && (actual.isEmpty() || actual.containsAll(com.example.odumonitor.util.FrequencyConverter.SUPPORTED_4G_BANDS)))
+                        (isUnlockAll && (actual.isEmpty() || actual.containsAll(supported4g)))
                     )
             }
         )
     }
 
     suspend fun set5gBandLock(bandsCommaSeparated: String): Result<Boolean> {
-        val creds = widgetPrefs?.getRouterCredentials() ?: RouterCredentials()
+        val creds = currentCredentials()
+        val supported5g = apiService.getCachedBandCapabilities(creds.host)
+            ?.effective5gBands
+            ?.map { it.toString() }
+            ?.takeIf { it.isNotEmpty() }
+            ?: com.example.odumonitor.util.FrequencyConverter.FULL_5G_BANDS
         val expectedBands = com.example.odumonitor.util.FrequencyConverter
             .parse5gActiveBands(bandsCommaSeparated)
             .toSet()
-        val isUnlockAll = expectedBands.containsAll(com.example.odumonitor.util.FrequencyConverter.FULL_5G_BANDS)
+        val isUnlockAll = expectedBands.containsAll(supported5g)
 
-        val nsaResult = apiService.executeAuthenticatedCommand(
-            creds = creds,
-            service = "zte_nwinfo_api",
-            method = "nwinfo_set_sa_bandlock",
-            paramsJson = UbusPayloads.lock5gNsaBands(bandsCommaSeparated),
-            tag = "nwinfo_set_sa_bandlock",
-            verifyApplied = { netInfo ->
-                val actual = com.example.odumonitor.util.FrequencyConverter
-                    .parse5gActiveBands(netInfo.nr5gNsaBandLock)
-                    .toSet()
-                actual == expectedBands ||
-                    (isUnlockAll && (actual.isEmpty() || actual.containsAll(com.example.odumonitor.util.FrequencyConverter.FULL_5G_BANDS)))
-            }
-        )
-        if (nsaResult.isFailure) return nsaResult
-
-        return apiService.executeAuthenticatedCommand(
+        val saResult = apiService.executeAuthenticatedCommand(
             creds = creds,
             service = "zte_nwinfo_api",
             method = "nwinfo_set_sa_bandlock",
@@ -322,13 +329,34 @@ class OduRepository(
                 val raw = netInfo.nr5gSaBandLock?.takeIf { it.isNotBlank() } ?: netInfo.nrBandLock
                 val actual = com.example.odumonitor.util.FrequencyConverter.parse5gActiveBands(raw).toSet()
                 actual == expectedBands ||
-                    (isUnlockAll && (actual.isEmpty() || actual.containsAll(com.example.odumonitor.util.FrequencyConverter.FULL_5G_BANDS)))
+                    (isUnlockAll && (actual.isEmpty() || actual.containsAll(supported5g)))
             }
         )
+        if (saResult.isFailure) return saResult
+
+        if (routerUsesSeparateNsaLock) {
+            runCatching {
+                apiService.executeAuthenticatedCommand(
+                    creds = creds,
+                    service = "zte_nwinfo_api",
+                    method = "nwinfo_set_sa_bandlock",
+                    paramsJson = UbusPayloads.lock5gNsaBands(bandsCommaSeparated),
+                    tag = "nwinfo_set_sa_bandlock",
+                    verifyApplied = { netInfo ->
+                        val actual = com.example.odumonitor.util.FrequencyConverter
+                            .parse5gActiveBands(netInfo.nr5gNsaBandLock)
+                            .toSet()
+                        actual == expectedBands ||
+                            (isUnlockAll && (actual.isEmpty() || actual.containsAll(supported5g)))
+                    }
+                )
+            }
+        }
+        return saResult
     }
 
     suspend fun lock4gCell(pci: Int, earfcn: Int): Result<Boolean> {
-        val creds = widgetPrefs?.getRouterCredentials() ?: RouterCredentials()
+        val creds = currentCredentials()
         return apiService.executeAuthenticatedCommand(
             creds = creds,
             service = "zte_nwinfo_api",
@@ -356,7 +384,7 @@ class OduRepository(
      * accepted by this firmware, so they must not come back.
      */
     suspend fun lock5gCell(pci: Int, earfcnOrArfcn: Int, bandNumber: Int): Result<Boolean> {
-        val creds = widgetPrefs?.getRouterCredentials() ?: RouterCredentials()
+        val creds = currentCredentials()
         return apiService.executeAuthenticatedCommand(
             creds = creds,
             service = "zte_nwinfo_api",

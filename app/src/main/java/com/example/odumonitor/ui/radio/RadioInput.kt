@@ -103,17 +103,27 @@ fun extractBandNumbers(raw: String?, maxBand: Int): List<Int> {
         .sorted()
 }
 
-fun active4gBandsFromState(lteBandLock: String?, lteBand: String): List<Int> {
+fun active4gBandsFromState(
+    lteBandLock: String?,
+    lteBand: String,
+    supportedBands: List<Int> = FrequencyConverter.SUPPORTED_4G_BANDS
+): List<Int> {
+    val target = supportedBands.ifEmpty { FrequencyConverter.SUPPORTED_4G_BANDS }
     val locked = FrequencyConverter.parse4gActiveBands(lteBandLock)
-    if (!locked.isNullOrEmpty() && !locked.containsAll(FrequencyConverter.SUPPORTED_4G_BANDS)) {
+    if (!locked.isNullOrEmpty() && !locked.containsAll(target)) {
         return locked.distinct().sorted()
     }
     return extractBandNumbers(lteBand, 62)
 }
 
-fun active5gBandsFromState(nrBandLock: String?, nrBand: String): List<Int> {
+fun active5gBandsFromState(
+    nrBandLock: String?,
+    nrBand: String,
+    supportedBands: List<String> = FrequencyConverter.FULL_5G_BANDS
+): List<Int> {
+    val target = supportedBands.ifEmpty { FrequencyConverter.FULL_5G_BANDS }
     val locked = FrequencyConverter.parse5gActiveBands(nrBandLock)
-    if (locked.isNotEmpty() && !locked.containsAll(FrequencyConverter.FULL_5G_BANDS)) {
+    if (locked.isNotEmpty() && !locked.containsAll(target)) {
         val parsed = locked.mapNotNull { it.toIntOrNull()?.takeIf { b -> b in 1..261 } }
             .distinct()
             .sorted()

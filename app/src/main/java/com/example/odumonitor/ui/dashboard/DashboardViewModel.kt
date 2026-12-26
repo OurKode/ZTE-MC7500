@@ -60,7 +60,8 @@ data class DashboardUiState(
     val radioSuccessDialogMessage: String? = null,
     val appUpdateState: AppUpdateState = AppUpdateState.Idle,
     val isUpdateBannerDismissed: Boolean = false,
-    val showUpdateDialog: Boolean = false
+    val showUpdateDialog: Boolean = false,
+    val supportedBands: com.example.odumonitor.data.remote.RouterBandCapabilities = com.example.odumonitor.data.remote.RouterBandCapabilities()
 )
 
 class DashboardViewModel(
@@ -98,6 +99,7 @@ class DashboardViewModel(
 
     private companion object {
         const val OTA_AUTO_CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L
+        const val BAND_CAPS_RETRY_COOLDOWN_MS = 5L * 60L * 1000L
     }
 
     init {
@@ -137,10 +139,48 @@ class DashboardViewModel(
         }
     }
 
+    private var bandCapsJob: Job? = null
+    private var bandCapsCheckedHost: String? = null
+    private var bandCapsRetryAfterMs: Long = 0L
+
+    private fun ensureSupportedBandsLoaded(forceRefresh: Boolean = false) {
+        val currentHost = _uiState.value.routerCredentials.host.trim()
+        if (!forceRefresh) {
+            if (bandCapsJob?.isActive == true ||
+                bandCapsCheckedHost == currentHost ||
+                System.currentTimeMillis() < bandCapsRetryAfterMs
+            ) {
+                return
+            }
+        } else {
+            bandCapsJob?.cancel()
+            bandCapsCheckedHost = null
+            bandCapsRetryAfterMs = 0L
+        }
+        bandCapsJob = viewModelScope.launch {
+            val caps = repository.fetchSupportedBands(forceRefresh)
+            if (_uiState.value.routerCredentials.host.trim() != currentHost) {
+                return@launch
+            }
+            if (caps != null) {
+                bandCapsCheckedHost = currentHost
+                bandCapsRetryAfterMs = 0L
+                if (caps.isPopulated) {
+                    _uiState.value = _uiState.value.copy(supportedBands = caps)
+                }
+            } else {
+                bandCapsRetryAfterMs = System.currentTimeMillis() + BAND_CAPS_RETRY_COOLDOWN_MS
+            }
+        }
+    }
+
     fun startPolling() {
         pollingJob?.cancel()
         pollingJob = viewModelScope.launch {
             repository.getSignalStream(_uiState.value.pollingIntervalMs).collect { newState ->
+                if (newState.isConnected && !_uiState.value.supportedBands.isPopulated) {
+                    ensureSupportedBandsLoaded()
+                }
                 val activeRange = _uiState.value.chartTimeRange
                 val updatedHistory = loadHistoryForActiveRange(activeRange, newState)
                 _uiState.value = if (_uiState.value.chartTimeRange == activeRange) {
@@ -276,7 +316,11 @@ class DashboardViewModel(
     fun updateRouterCredentials(creds: RouterCredentials) {
         widgetPrefs.saveRouterCredentials(creds)
         repository.resetAuthSession()
-        _uiState.value = _uiState.value.copy(routerCredentials = creds)
+        _uiState.value = _uiState.value.copy(
+            routerCredentials = creds,
+            supportedBands = com.example.odumonitor.data.remote.RouterBandCapabilities()
+        )
+        ensureSupportedBandsLoaded(forceRefresh = true)
         refreshImmediately()
     }
 

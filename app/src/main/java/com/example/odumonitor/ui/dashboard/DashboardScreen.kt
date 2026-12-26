@@ -191,6 +191,7 @@ fun DashboardScreen(
                         DashboardNavTab.RADIO -> {
                             RadioControlScreen(
                                 signalState = uiState.signalState,
+                                supportedBands = uiState.supportedBands,
                                 horizontalPad = horizontalPad,
                                 isExecutingRadioCommand = uiState.isExecutingRadioCommand,
                                 radioCommandMessage = uiState.radioCommandMessage,

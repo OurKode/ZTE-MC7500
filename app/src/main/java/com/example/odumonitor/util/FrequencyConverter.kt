@@ -102,7 +102,7 @@ object FrequencyConverter {
         }
     }
 
-    val SUPPORTED_4G_BANDS = listOf(1, 3, 7, 8, 20, 28, 38, 40, 41, 42, 43)
+    val SUPPORTED_4G_BANDS = listOf(1, 3, 5, 7, 8, 20, 28, 38, 40, 41)
 
     fun calculate4gBandMask(bands: Collection<Int>): Long {
         return bands.fold(0L) { mask, band ->
@@ -152,19 +152,21 @@ object FrequencyConverter {
         return list
     }
 
-    fun format4gBandLockCompact(raw: String?): String? {
+    fun format4gBandLockCompact(raw: String?, supportedBands: List<Int> = SUPPORTED_4G_BANDS): String? {
         val bands = parse4gActiveBands(raw) ?: return null
-        return if (bands.isEmpty() || bands.containsAll(SUPPORTED_4G_BANDS)) {
+        val target = supportedBands.ifEmpty { SUPPORTED_4G_BANDS }
+        return if (bands.isEmpty() || bands.containsAll(target)) {
             "AUTO"
         } else {
             bands.joinToString(", ") { "B$it" }
         }
     }
 
-    fun format5gBandLockCompact(raw: String?): String? {
+    fun format5gBandLockCompact(raw: String?, supportedBands: List<String> = FULL_5G_BANDS): String? {
         val trimmed = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         val bands = parse5gActiveBands(trimmed)
-        return if (bands.isEmpty() || bands.containsAll(FULL_5G_BANDS)) {
+        val target = supportedBands.ifEmpty { FULL_5G_BANDS }
+        return if (bands.isEmpty() || bands.containsAll(target)) {
             "AUTO"
         } else {
             bands.joinToString(", ") { "n$it" }

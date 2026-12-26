@@ -192,10 +192,10 @@ class OduApiService(
         // Writes get the same retry budget the vendor script uses for spurious -32002.
         private const val WRITE_MAX_ATTEMPTS = 5
         private const val WRITE_RETRY_DELAY_MS = 200L
-        private const val WRITE_READ_TIMEOUT_SECONDS = 10L
+        private const val WRITE_READ_TIMEOUT_SECONDS = 30L
         private const val VERIFY_MAX_ATTEMPTS = 12
         private const val VERIFY_POLL_DELAY_MS = 2_000L
-        private const val VERIFY_ONLINE_MISMATCH_LIMIT = 2
+        private const val VERIFY_ONLINE_MISMATCH_LIMIT = 5
         private const val DEV_ELEVATE_MAX_ATTEMPTS = 2
 
         internal fun isPostSendRestartDisconnect(error: Throwable?): Boolean {
@@ -222,6 +222,15 @@ class OduApiService(
 
         @Volatile
         private var lastReauthAtMs = 0L
+
+        private const val MAX_CONFIG_BYTES = 262_144L
+
+        @Volatile
+        private var cachedBandCaps: Pair<String, RouterBandCapabilities>? = null
+
+        internal fun clearBandCapabilitiesCache() {
+            cachedBandCaps = null
+        }
 
         @Volatile
         private var authBlockedBadCredentials: Boolean = false
@@ -561,6 +570,74 @@ class OduApiService(
         val cleanHost = sanitizeHost(host)
         val url = "https://$cleanHost/ubus/?t=$timestamp"
         return executeRequest(url, tag, jsonBody, cleanHost, httpClient)
+    }
+
+    fun getCachedBandCapabilities(host: String): RouterBandCapabilities? {
+        val cached = cachedBandCaps
+        return if (cached?.first == sanitizeHost(host)) cached.second else null
+    }
+
+    suspend fun fetchSupportedBands(host: String, forceRefresh: Boolean = false): Result<RouterBandCapabilities> =
+        withContext(Dispatchers.IO) {
+            val cleanHost = sanitizeHost(host)
+            val cached = cachedBandCaps
+            if (!forceRefresh && cached?.first == cleanHost) {
+                return@withContext Result.success(cached.second)
+            }
+            runCatching {
+                val baseJs = executeGet("https://$cleanHost/js/config/config.js", cleanHost)
+                val base = RouterConfigParser.parseBandCapabilities(baseJs)
+                val devicePath = RouterConfigParser.parseDevicePath(baseJs)
+                val override = if (devicePath != null) {
+                    runCatching {
+                        val devJs = executeGet("https://$cleanHost/js/config/$devicePath/config.js", cleanHost)
+                        RouterConfigParser.parseBandCapabilities(devJs)
+                    }.getOrNull()
+                } else {
+                    null
+                }
+                val merged = if (override != null) {
+                    RouterConfigParser.merge(base, override)
+                } else {
+                    base
+                }
+                cachedBandCaps = cleanHost to merged
+                merged
+            }
+        }
+
+    private fun executeGet(targetUrl: String, host: String, httpClient: OkHttpClient = client): String {
+        val isHttps = targetUrl.startsWith("https", ignoreCase = true)
+        val scheme = if (isHttps) "https" else "http"
+        val origin = "$scheme://$host"
+        val referer = "$scheme://$host/"
+
+        val request = Request.Builder()
+            .url(targetUrl)
+            .get()
+            .header("Accept", "*/*")
+            .header("Origin", origin)
+            .header("Referer", referer)
+            .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+            .build()
+
+        httpClient.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                throw IOException("HTTP error ${response.code}")
+            }
+            val source = response.body?.source()
+                ?: throw IOException(text(R.string.api_empty_response, "The router returned an empty response."))
+            source.request(MAX_CONFIG_BYTES + 1)
+            val buffer = source.buffer
+            if (buffer.size > MAX_CONFIG_BYTES) {
+                throw IOException("Router config response exceeded $MAX_CONFIG_BYTES bytes")
+            }
+            val bodyString = buffer.readUtf8()
+            if (bodyString.isBlank()) {
+                throw IOException(text(R.string.api_empty_response, "The router returned an empty response."))
+            }
+            return bodyString
+        }
     }
 
     private fun executeRequest(

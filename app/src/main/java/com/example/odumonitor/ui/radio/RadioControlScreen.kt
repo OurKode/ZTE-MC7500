@@ -96,6 +96,8 @@ private enum class RadioSection {
 @Composable
 fun RadioControlScreen(
     signalState: OduSignalState,
+    supportedBands: com.example.odumonitor.data.remote.RouterBandCapabilities =
+        com.example.odumonitor.data.remote.RouterBandCapabilities(),
     horizontalPad: Dp,
     isExecutingRadioCommand: Boolean,
     radioCommandMessage: String?,
@@ -114,24 +116,42 @@ fun RadioControlScreen(
 ) {
     var pendingConfirmation by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
 
-    val live4gBands = remember(signalState.lteBandLock, signalState.lteBand) {
-        active4gBandsFromState(signalState.lteBandLock, signalState.lteBand)
+    val effective4gBands = remember(supportedBands) {
+        supportedBands.lte4gBands.ifEmpty { FrequencyConverter.SUPPORTED_4G_BANDS }
+    }
+    val effective5gBands = remember(supportedBands) {
+        supportedBands.effective5gBands.ifEmpty {
+            FrequencyConverter.FULL_5G_BANDS.mapNotNull { it.toIntOrNull() }
+        }
+    }
+    val effective5gBandStrings = remember(effective5gBands) {
+        effective5gBands.map { it.toString() }
+    }
+    val known4gBands = remember(supportedBands) {
+        if (supportedBands.lte4gBands.isNotEmpty()) supportedBands.lte4gBands.toSet() else KNOWN_4G_BANDS
+    }
+    val known5gBands = remember(supportedBands) {
+        if (supportedBands.effective5gBands.isNotEmpty()) supportedBands.effective5gBands.toSet() else KNOWN_5G_BANDS
+    }
+
+    val live4gBands = remember(signalState.lteBandLock, signalState.lteBand, effective4gBands) {
+        active4gBandsFromState(signalState.lteBandLock, signalState.lteBand, effective4gBands)
     }
     var hasEdited4g by rememberSaveable { mutableStateOf(false) }
     var text4g by rememberSaveable { mutableStateOf(live4gBands.joinToString(", ")) }
-    val parsed4g = remember(text4g) { parseBandList(text4g, 62, KNOWN_4G_BANDS) }
+    val parsed4g = remember(text4g, known4gBands) { parseBandList(text4g, 62, known4gBands) }
     LaunchedEffect(live4gBands) {
         if (!hasEdited4g) {
             text4g = live4gBands.joinToString(", ")
         }
     }
 
-    val live5gBands = remember(signalState.nrBandLock, signalState.nrBand) {
-        active5gBandsFromState(signalState.nrBandLock, signalState.nrBand)
+    val live5gBands = remember(signalState.nrBandLock, signalState.nrBand, effective5gBandStrings) {
+        active5gBandsFromState(signalState.nrBandLock, signalState.nrBand, effective5gBandStrings)
     }
     var hasEdited5g by rememberSaveable { mutableStateOf(false) }
     var text5g by rememberSaveable { mutableStateOf(live5gBands.joinToString(", ")) }
-    val parsed5g = remember(text5g) { parseBandList(text5g, 261, KNOWN_5G_BANDS) }
+    val parsed5g = remember(text5g, known5gBands) { parseBandList(text5g, 261, known5gBands) }
     LaunchedEffect(live5gBands) {
         if (!hasEdited5g) {
             text5g = live5gBands.joinToString(", ")
@@ -373,7 +393,11 @@ fun RadioControlScreen(
                     ) {
                         when (section) {
                             RadioSection.MODE -> {
-                                StateSummary(signalState)
+                                StateSummary(
+                                    signalState = signalState,
+                                    supported4gBands = effective4gBands,
+                                    supported5gBands = effective5gBandStrings
+                                )
 
                                 NetworkModeCard(
                                     signalState = signalState,
@@ -388,6 +412,8 @@ fun RadioControlScreen(
                             RadioSection.BAND_4G -> {
                                 BandLockCard4g(
                                     signalState = signalState,
+                                    supported4gBands = supportedBands.lte4gBands,
+                                    effective4gBands = effective4gBands,
                                     text = text4g,
                                     parsed = parsed4g,
                                     selectedBands = parsed4g.bands.toSet(),
@@ -414,6 +440,8 @@ fun RadioControlScreen(
                             RadioSection.BAND_5G -> {
                                 BandLockCard5g(
                                     signalState = signalState,
+                                    supported5gBands = supportedBands.effective5gBands,
+                                    effective5gBands = effective5gBands,
                                     text = text5g,
                                     parsed = parsed5g,
                                     selectedBands = parsed5g.bands.toSet(),
@@ -631,7 +659,11 @@ private fun Disclaimer() {
 }
 
 @Composable
-private fun StateSummary(signalState: OduSignalState) {
+private fun StateSummary(
+    signalState: OduSignalState,
+    supported4gBands: List<Int> = FrequencyConverter.SUPPORTED_4G_BANDS,
+    supported5gBands: List<String> = FrequencyConverter.FULL_5G_BANDS
+) {
     RadioCard(
         title = stringResource(R.string.radio_state_title),
         subtitle = stringResource(R.string.radio_state_subtitle)
@@ -643,12 +675,12 @@ private fun StateSummary(signalState: OduSignalState) {
         InstrumentDivider()
         SummaryRow(
             label = stringResource(R.string.radio_state_4g_lock),
-            value = fourGLockLabel(signalState)
+            value = fourGLockLabel(signalState, supported4gBands)
         )
         InstrumentDivider()
         SummaryRow(
             label = stringResource(R.string.radio_state_5g_lock),
-            value = fiveGLockLabel(signalState)
+            value = fiveGLockLabel(signalState, supported5gBands)
         )
         InstrumentDivider()
         SummaryRow(
@@ -763,6 +795,8 @@ private fun NetworkModeCard(
 @Composable
 private fun BandLockCard4g(
     signalState: OduSignalState,
+    supported4gBands: List<Int>,
+    effective4gBands: List<Int>,
     text: String,
     parsed: BandListParse,
     selectedBands: Set<Int>,
@@ -772,7 +806,7 @@ private fun BandLockCard4g(
     onConfirm: (Pair<String, () -> Unit>) -> Unit,
     onSet4gBandLock: (String, String) -> Unit
 ) {
-    val singleBands = listOf(1, 3, 8, 28, 40)
+    val singleBands = supported4gBands.ifEmpty { listOf(1, 3, 5, 8, 28, 40) }
 
     val errorText = when (parsed.error) {
         BandListError.EMPTY -> null
@@ -801,7 +835,7 @@ private fun BandLockCard4g(
     val unlockAllPrompt = stringResource(R.string.radio_confirm_unlock_all_4g)
     val autoLabel = stringResource(R.string.radio_auto_all)
 
-    val lockCompact = FrequencyConverter.format4gBandLockCompact(signalState.lteBandLock)
+    val lockCompact = FrequencyConverter.format4gBandLockCompact(signalState.lteBandLock, effective4gBands)
 
     RadioCard(
         title = stringResource(R.string.radio_section_4g_band),
@@ -811,7 +845,7 @@ private fun BandLockCard4g(
         }
     ) {
         Text(
-            text = stringResource(R.string.radio_lock_status, fourGLockLabel(signalState)),
+            text = stringResource(R.string.radio_lock_status, fourGLockLabel(signalState, effective4gBands)),
             style = MonoLabel,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -835,8 +869,10 @@ private fun BandLockCard4g(
                             modifier = Modifier.weight(1f)
                         )
                     }
-                    repeat(3 - rowBands.size) {
-                        Spacer(Modifier.weight(1f))
+                    if (singleBands.size > 3) {
+                        repeat(3 - rowBands.size) {
+                            Spacer(Modifier.weight(1f))
+                        }
                     }
                 }
             }
@@ -846,7 +882,7 @@ private fun BandLockCard4g(
             value = text,
             onValueChange = onTextChange,
             label = stringResource(R.string.radio_band_set_field),
-            placeholder = "1, 3, 28",
+            placeholder = effective4gBands.take(3).joinToString(", "),
             enabled = !isExecuting,
             isError = errorText != null,
             supportingText = supporting,
@@ -887,7 +923,7 @@ private fun BandLockCard4g(
             onClick = {
                 onConfirm(
                     unlockAllPrompt to {
-                        onSet4gBandLock(FrequencyConverter.SUPPORTED_4G_BANDS.joinToString(","), autoLabel)
+                        onSet4gBandLock(effective4gBands.joinToString(","), autoLabel)
                     }
                 )
             },
@@ -901,6 +937,8 @@ private fun BandLockCard4g(
 @Composable
 private fun BandLockCard5g(
     signalState: OduSignalState,
+    supported5gBands: List<Int>,
+    effective5gBands: List<Int>,
     text: String,
     parsed: BandListParse,
     selectedBands: Set<Int>,
@@ -910,7 +948,8 @@ private fun BandLockCard5g(
     onConfirm: (Pair<String, () -> Unit>) -> Unit,
     onSet5gBandLock: (String, String) -> Unit
 ) {
-    val singleBands = listOf(1, 3, 28, 40, 41, 78)
+    val singleBands = supported5gBands.ifEmpty { listOf(1, 3, 28, 40, 41, 78) }
+    val effective5gBandStrings = remember(effective5gBands) { effective5gBands.map { it.toString() } }
 
     val errorText = when (parsed.error) {
         BandListError.EMPTY -> null
@@ -939,7 +978,7 @@ private fun BandLockCard5g(
     val unlockAllPrompt = stringResource(R.string.radio_confirm_unlock_all_5g)
     val autoLabel = stringResource(R.string.radio_auto_all)
 
-    val lockCompact = FrequencyConverter.format5gBandLockCompact(signalState.nrBandLock)
+    val lockCompact = FrequencyConverter.format5gBandLockCompact(signalState.nrBandLock, effective5gBandStrings)
 
     RadioCard(
         title = stringResource(R.string.radio_section_5g_band),
@@ -949,7 +988,7 @@ private fun BandLockCard5g(
         }
     ) {
         Text(
-            text = stringResource(R.string.radio_lock_status, fiveGLockLabel(signalState)),
+            text = stringResource(R.string.radio_lock_status, fiveGLockLabel(signalState, effective5gBandStrings)),
             style = MonoLabel,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -973,6 +1012,11 @@ private fun BandLockCard5g(
                             modifier = Modifier.weight(1f)
                         )
                     }
+                    if (singleBands.size > 3) {
+                        repeat(3 - rowBands.size) {
+                            Spacer(Modifier.weight(1f))
+                        }
+                    }
                 }
             }
         }
@@ -981,7 +1025,7 @@ private fun BandLockCard5g(
             value = text,
             onValueChange = onTextChange,
             label = stringResource(R.string.radio_band_set_field),
-            placeholder = "1, 3, 28",
+            placeholder = effective5gBands.take(3).joinToString(", "),
             enabled = !isExecuting,
             isError = errorText != null,
             supportingText = supporting,
@@ -1023,7 +1067,7 @@ private fun BandLockCard5g(
                 onConfirm(
                     unlockAllPrompt to {
                         onSet5gBandLock(
-                            FrequencyConverter.FULL_5G_BANDS.joinToString(","),
+                            effective5gBands.joinToString(","),
                             autoLabel
                         )
                     }
@@ -1467,22 +1511,29 @@ private fun StateTag(text: String, level: Int?) {
 }
 
 @Composable
-private fun fourGLockLabel(signalState: OduSignalState): String {
+private fun fourGLockLabel(
+    signalState: OduSignalState,
+    supportedBands: List<Int> = FrequencyConverter.SUPPORTED_4G_BANDS
+): String {
     val bands = FrequencyConverter.parse4gActiveBands(signalState.lteBandLock)
         ?: return stringResource(R.string.radio_state_not_reported)
+    val target = supportedBands.ifEmpty { FrequencyConverter.SUPPORTED_4G_BANDS }
     return when {
         bands.isEmpty() -> stringResource(R.string.radio_all_bands_auto)
-        bands.containsAll(FrequencyConverter.SUPPORTED_4G_BANDS) ->
-            stringResource(R.string.radio_all_bands_auto)
+        bands.containsAll(target) -> stringResource(R.string.radio_all_bands_auto)
         else -> bands.joinToString(", ") { "B$it" }
     }
 }
 
 @Composable
-private fun fiveGLockLabel(signalState: OduSignalState): String {
+private fun fiveGLockLabel(
+    signalState: OduSignalState,
+    supportedBands: List<String> = FrequencyConverter.FULL_5G_BANDS
+): String {
     val raw = signalState.nrBandLock ?: return stringResource(R.string.radio_state_not_reported)
     val bands = FrequencyConverter.parse5gActiveBands(raw)
-    return if (bands.isEmpty() || bands.containsAll(FrequencyConverter.FULL_5G_BANDS)) {
+    val target = supportedBands.ifEmpty { FrequencyConverter.FULL_5G_BANDS }
+    return if (bands.isEmpty() || bands.containsAll(target)) {
         stringResource(R.string.radio_all_bands_auto)
     } else {
         bands.joinToString(", ") { "n$it" }

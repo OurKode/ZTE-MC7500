@@ -1,7 +1,9 @@
 package com.example.odumonitor.util
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.math.BigInteger
 
@@ -49,5 +51,20 @@ class FrequencyConverterBandLockTest {
         )
         assertNull(FrequencyConverter.format5gBandLockCompact(null))
         assertNull(FrequencyConverter.format5gBandLockCompact(""))
+    }
+
+    @Test
+    fun `SUPPORTED_4G_BANDS includes band 5 and excludes unsupported bands 42 and 43`() {
+        assertTrue(FrequencyConverter.SUPPORTED_4G_BANDS.contains(5))
+        assertFalse(FrequencyConverter.SUPPORTED_4G_BANDS.contains(42))
+        assertFalse(FrequencyConverter.SUPPORTED_4G_BANDS.contains(43))
+    }
+
+    @Test
+    fun `format band lock compact honors router-specific supported bands`() {
+        assertEquals("AUTO", FrequencyConverter.format4gBandLockCompact("0x14", listOf(3, 5)))
+        assertEquals("B5", FrequencyConverter.format4gBandLockCompact("0x10", listOf(3, 5)))
+        assertEquals("AUTO", FrequencyConverter.format5gBandLockCompact("40,41", listOf("40", "41")))
+        assertEquals("n41", FrequencyConverter.format5gBandLockCompact("41", listOf("40", "41")))
     }
 }

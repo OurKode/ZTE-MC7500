@@ -44,12 +44,14 @@ class OduApiServiceWriteTest {
         recordedCalls = java.util.Collections.synchronizedList(mutableListOf())
         OduApiService(context = null, client = OkHttpClient()).resetSession()
         OduApiService.clearReauthCooldown()
+        OduApiService.clearBandCapabilitiesCache()
     }
 
     @After
     fun tearDown() {
         OduApiService(context = null, client = OkHttpClient()).resetSession()
         OduApiService.clearReauthCooldown()
+        OduApiService.clearBandCapabilitiesCache()
     }
 
     private fun buildMockService(responder: (RecordedCall, Int) -> String): OduApiService {
@@ -505,7 +507,7 @@ class OduApiServiceWriteTest {
         )
 
         assertTrue(res.isFailure)
-        assertEquals(2, netinfoProbes)
+        assertEquals(5, netinfoProbes)
     }
 
     @Test
@@ -562,5 +564,57 @@ class OduApiServiceWriteTest {
         assertTrue(service.fetchTelemetry(creds).isSuccess)
         assertTrue(service.fetchTelemetry(creds).isSuccess)
         assertEquals(1, saltAttempts.get())
+    }
+
+    @Test
+    fun `fetchSupportedBands caches MC8830 device config and avoids repeat fetches`() = runBlocking {
+        val requestedUrls = mutableListOf<String>()
+        val interceptor = Interceptor { chain ->
+            val request = chain.request()
+            val url = request.url.toString()
+            requestedUrls.add(url)
+            val body = when {
+                url.endsWith("/js/config/config.js") -> """define(function(){var e={DEVICE:"cpe/MC8830"};return e;});"""
+                url.endsWith("/js/config/cpe/MC8830/config.js") ->
+                    """define(function(){return{FREQUENCY_TYPE_4G:[3,5],FREQUENCY_TYPE_SA:[40,41],FREQUENCY_TYPE_NSA:[40,41]};});"""
+                else -> error("Unexpected URL: $url")
+            }
+            Response.Builder()
+                .request(request)
+                .protocol(Protocol.HTTP_1_1)
+                .code(200)
+                .message("OK")
+                .body(body.toResponseBody("application/javascript".toMediaType()))
+                .build()
+        }
+        val service = OduApiService(context = null, client = OkHttpClient.Builder().addInterceptor(interceptor).build())
+
+        val first = service.fetchSupportedBands("192.168.254.1")
+        val second = service.fetchSupportedBands("192.168.254.1")
+
+        assertTrue(first.isSuccess)
+        assertTrue(second.isSuccess)
+        assertEquals(listOf(3, 5), first.getOrNull()?.lte4gBands)
+        assertEquals(listOf(40, 41), first.getOrNull()?.effective5gBands)
+        assertEquals(2, requestedUrls.size)
+    }
+
+    @Test
+    fun `fetchSupportedBands rejects config response larger than 256 KB`() = runBlocking {
+        val oversized = "a".repeat(262_145)
+        val interceptor = Interceptor { chain ->
+            Response.Builder()
+                .request(chain.request())
+                .protocol(Protocol.HTTP_1_1)
+                .code(200)
+                .message("OK")
+                .body(oversized.toResponseBody("application/javascript".toMediaType()))
+                .build()
+        }
+        val service = OduApiService(context = null, client = OkHttpClient.Builder().addInterceptor(interceptor).build())
+
+        val result = service.fetchSupportedBands("192.168.254.1")
+
+        assertTrue(result.isFailure)
     }
 }
