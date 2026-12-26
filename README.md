@@ -77,7 +77,7 @@ The repository uses a semantic versioning scheme (`MAJOR.MINOR.PATCH`) integrate
 - **Version Declaration**: Configured in [version.properties](version.properties).
 - **Automated Build Number (`versionCode`)**: Derived dynamically on each build from the total Git commit count (`git rev-list --count HEAD`). Every commit increments the build number automatically.
 - **Version Name (`versionName`)**: Formatted as `$VERSION_MAJOR.$VERSION_MINOR.$VERSION_PATCH`.
-- **In-App Display**: The settings panel footer dynamically shows the active version, for example `ZTE ODU Monitor v1.2.0 (Build 15)`.
+- **In-App Display**: The settings panel footer dynamically shows the active version, for example `ZTE ODU Monitor v1.8.2 (Build 92)`.
 
 ### Gradle Tasks for Version Management
 
@@ -131,28 +131,37 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 
 ## Privacy and Security
 
-This app talks to one device: the ZTE MC7500 on your own network. It sends no
-analytics, no crash reports and no telemetry anywhere else.
+This app sends no analytics, no crash reports, and no telemetry to third parties. It
+talks to two endpoints only: the ZTE MC7500 on your own network, and GitHub Releases
+(`api.github.com/repos/OurKode/ZTE-MC7500/releases/latest`) for optional in-app APK
+update checks.
 
 - **Credentials**: the router host, username and password are stored in a separate
   preferences file, each encrypted with AES-256-GCM under a key that stays inside the
-  Android keystore (`AesGcmCipher`, random IV per value, authenticated payload). The
+  Android keystore (`AesGcmCipher`, 12-byte random IV per value, 128-bit tag). The
   "log in to the router" switch is a plain boolean in the same file; it is a setting,
   not a secret. Plaintext values from older builds are migrated on first read and
   deleted. If the keystore is unavailable, credentials are kept in memory for the
   session only and never written as plaintext.
-- **No credential logging**: the app writes two log lines in total, both in
-  `SecureCredentialStore` about keystore availability. No password, hash or request
-  body is logged.
+- **No credential logging**: warning logs are limited to keystore/decryption
+  availability in `SecureCredentialStore`, non-secret write/elevation status codes and
+  exception class names in `OduApiService`, and fetch/persistence failures (including
+  the configured host) in `OduRepository`. No password, password hash, session token or
+  request body is logged.
 - **Backups are off** (`android:allowBackup="false"`), so preferences are not extractable
   through `adb backup`.
 - **HTTPS-only transport with TOFU pinning**: `network_security_config.xml` sets
   `cleartextTrafficPermitted="false"` with no HTTP downgrade fallback. Because the router
   presents a self-signed certificate, `RouterTrustManager` / `CertificatePinStore` pin
   the first certificate seen per peer and reject any later change; use **"Forget pinned
-  certificate"** in Settings after a router reset or replacement. Session `HttpOnly`
-  `webtoken` cookies are kept in memory only (`RouterCookieJar`) and cleared on session
-  reset.
+  certificate"** in **Settings → Router** after a router reset or replacement. Session
+  `HttpOnly` `webtoken` cookies are kept in memory only (`RouterCookieJar`) and cleared
+  on session reset.
+- **In-app updater verification**: update checks use OkHttp's default system CA trust
+  anchors (never the router's TOFU trust manager). Downloads require HTTPS, validate the
+  initial URL and final redirect against a GitHub host allowlist, enforce a 50 MB cap,
+  verify `SHA-256` when the release asset includes a `digest`, and verify the APK
+  package name before launching the installer.
 - **Radio writes always confirm**: band and cell locks pass through a confirmation
   dialog, and every write payload is covered by unit tests.
 
@@ -203,7 +212,9 @@ development.
 ```
 ZTE-MC7500/
 ├── .github/
-│   └── ISSUE_TEMPLATE/   # Bug report and feature request templates
+│   ├── ISSUE_TEMPLATE/   # Bug report and feature request Issue Forms (.yml)
+│   ├── PULL_REQUEST_TEMPLATE.md # Pull request checklist
+│   └── dependabot.yml    # Weekly Gradle dependency update checks
 ├── app/
 │   ├── src/main/java/com/example/odumonitor/
 │   │   ├── data/         # Data models, OkHttp API service, and repository
@@ -218,6 +229,7 @@ ZTE-MC7500/
 │   ├── screenshots/      # App screenshots embedded in README
 │   ├── API.md            # Complete ubus JSON-RPC API specification
 │   └── REFERENCE-SCRIPT.md  # Vendor script to Kotlin symbol map
+├── CODE_OF_CONDUCT.md    # Community conduct guidelines
 ├── CONTRIBUTING.md       # Contribution guidelines
 ├── SECURITY.md           # Supported versions and vulnerability reporting
 ├── LICENSE               # MIT License

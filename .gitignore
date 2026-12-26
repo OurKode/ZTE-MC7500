@@ -50,6 +50,7 @@ Thumbs.db
 *.md
 !README.md
 !CHANGELOG.md
+!CODE_OF_CONDUCT.md
 !CONTRIBUTING.md
 !SECURITY.md
 !docs/*.md
