@@ -165,7 +165,7 @@ dependencies {
 
     // Networking & JSON Parsing
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.2")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
 
     // Background Processing
     implementation("androidx.work:work-runtime-ktx:2.9.0")
