@@ -2,6 +2,15 @@
 
 All notable changes to **ZTE MC7500 ODU Monitor** are documented in this file.
 
+## [1.8.2] - 2026-12-26
+
+### Fixed
+- **5G band lock on ZTE MC7500 (`n40` / `n41` / `Auto`)**: prioritized the primary `nr5g_sa_band_lock` write in `OduRepository.set5gBandLock` and limited `nr5g_type: "1"` to best-effort sync only when the firmware reports a separate non-empty `nr5g_nsa_band_lock`, fixing failed 5G band locks on MC7500 (`MC8830`) builds where `nr5g_nsa_band_lock` is unused.
+- **4G Auto band list and radio write stability**: updated the fallback 4G band list to include Band 5 and exclude unsupported Bands 42/43, increased the radio write read timeout from `10s` to `30s`, and raised post-restart verification tolerance from `2` to `5` online polls.
+
+### Added
+- **Dynamic MC7500 supported-band discovery**: reads `FREQUENCY_TYPE_4G`, `FREQUENCY_TYPE_SA`, and `FREQUENCY_TYPE_NSA` from the router's `/js/config/config.js` → `/js/config/<DEVICE>/config.js` over pinned HTTPS (256 KB read cap, atomic host cache, and 5-minute retry cooldown), automatically adapting Radio quick-lock buttons, `Auto` unlock targets, `AUTO` badges, and unsupported-band warnings to each MC7500 firmware SKU.
+
 ## [1.8.1] - 2026-12-26
 
 ### Fixed
