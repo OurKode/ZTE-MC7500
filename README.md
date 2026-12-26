@@ -32,7 +32,7 @@ An Android application and homescreen widget suite (Jetpack Glance) built for mo
   - Multi-query batch payloads bundled into a single HTTP request to minimize router CPU usage.
 - **Radio & Band Control Tools**:
   - Bearer network selection: Auto (`5G/4G/3G`), `5G NSA`, `5G SA only`, or `4G LTE only`.
-  - Free-form 4G LTE (`nwinfo_set_lte_ext_band`) and 5G NR SA + NSA (`nwinfo_set_sa_bandlock`) band list locking using comma-separated band lists pre-filled from live active router state, with live lock status (`B3, B5` / `n41, n40` / `AUTO`) shown on both Monitor and Radio tabs.
+  - Free-form 4G LTE (`nwinfo_set_lte_ext_band`) and 5G NR (`nwinfo_set_sa_bandlock`, primary `nr5g_sa_band_lock` with best-effort NSA sync when reported by firmware) band list locking pre-filled from live active router state, with auto-discovered supported bands per MC7500 firmware SKU (`/js/config/config.js` → `/js/config/<DEVICE>/config.js`) and live lock status (`B3, B5` / `n41, n40` / `AUTO`) shown on both Monitor and Radio tabs.
   - Momentary cell locking (PCI and EARFCN/ARFCN) with before-apply confirmation dialogs and before/after device-restart notices on every modem write.
 - **In-App OTA Updater**:
   - Checks GitHub Releases (`OurKode/ZTE-MC7500`) for signed APKs with HTTPS host allowlist, redirect validation, `SHA-256` checksum verification, package validation, formatted release notes, and unknown-sources permission resume.
@@ -48,7 +48,7 @@ An Android application and homescreen widget suite (Jetpack Glance) built for mo
 
 The Radio tab reads current modem state directly from the router and lets you write band and cell locks without rigid presets:
 
-- **Free-form band lists** (`RadioInput.kt`): enter comma-separated band numbers for 4G LTE (`nwinfo_set_lte_ext_band`) and 5G NR (`nwinfo_set_sa_bandlock`, applying both NSA and SA locks sequentially), pre-filled from the router's live active lock or serving band rather than hardcoded templates or operator presets, with live active lock status displayed on both Monitor and Radio tabs.
+- **Free-form band lists** (`RadioInput.kt`): enter comma-separated band numbers for 4G LTE (`nwinfo_set_lte_ext_band`) and 5G NR (`nwinfo_set_sa_bandlock`, prioritizing `nr5g_sa_band_lock` with optional best-effort NSA sync when the router reports a separate `nr5g_nsa_band_lock`), pre-filled from the router's live active lock or serving band rather than hardcoded templates or operator presets. Quick-lock buttons, `Auto` unlock targets, `AUTO` badges, and unsupported-band warnings adapt automatically to the bands advertised by each MC7500 firmware via `/js/config/config.js` → `/js/config/<DEVICE>/config.js`.
 - **Momentary cell locking**: lock onto a specific 4G (`PCI` + `EARFCN`) or 5G (`PCI` + `ARFCN` + `Band`) cell, or unlock back to automatic selection.
 - **Confirmation & restart notices on every write**: every mode, band, or cell change opens a confirmation dialog with the exact values and a device-restart warning before sending the ubus command, followed by a success dialog once applied.
 

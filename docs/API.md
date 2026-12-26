@@ -334,6 +334,20 @@ NSA Request:
 ]
 ```
 
+> **MC7500 (`MC8830`) note:** Live inspection of `developer_options.html` shows only `#ltediv` and `#nr5gSaDiv` (no `#nr5gNsaDiv`), and `nwinfo_get_netinfo` keeps `nr5g_nsa_band_lock` empty (`""`) even in EN-DC (5G NSA) mode while storing active 5G band locks in `nr5g_sa_band_lock`. Clients should write `nr5g_sa_band_lock` first and only send `nr5g_type: "1"` best-effort when the firmware reports a non-empty `nr5g_nsa_band_lock`.
+
+### Supported Band Capability Discovery (Unauthenticated)
+
+Different MC7500 firmware SKUs restrict supported bands differently at both the Web UI and modem level (for example, carrier builds that only expose LTE `3, 5` and NR `40, 41`). Read-only discovery requires no authentication over HTTPS:
+
+1. `GET https://<host>/js/config/config.js` — extract the relative `DEVICE` path (e.g. `cpe/MC8830`) and any top-level `FREQUENCY_TYPE_*` arrays.
+2. `GET https://<host>/js/config/<DEVICE>/config.js` — extract override arrays:
+   - `FREQUENCY_TYPE_4G` (e.g. `[3,5]`)
+   - `FREQUENCY_TYPE_SA` (e.g. `[40,41]`)
+   - `FREQUENCY_TYPE_NSA` (e.g. `[40,41]`)
+
+Validate `DEVICE` against path traversal (`..`, leading `/`, backslashes, and unexpected characters) and cap response reads (e.g. 256 KB) before parsing.
+
 ### 4G LTE Cell Locking
 
 Locks the modem to a specific tower using its Physical Cell ID (PCI) and EARFCN.
