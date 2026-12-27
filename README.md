@@ -213,8 +213,7 @@ development.
 ZTE-MC7500/
 ├── .github/
 │   ├── ISSUE_TEMPLATE/   # Bug report and feature request Issue Forms (.yml)
-│   ├── PULL_REQUEST_TEMPLATE.md # Pull request checklist
-│   └── dependabot.yml    # Weekly Gradle dependency update checks
+│   └── PULL_REQUEST_TEMPLATE.md # Pull request checklist
 ├── app/
 │   ├── src/main/java/com/example/odumonitor/
 │   │   ├── data/         # Data models, OkHttp API service, and repository
