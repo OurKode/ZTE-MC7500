@@ -2,6 +2,25 @@
 
 All notable changes to **ZTE MC7500 ODU Monitor** are documented in this file.
 
+## [1.9.0] - 2026-12-28
+
+### Added
+- **Guest RF mode (unauthenticated)**: hides empty login-gated cards (`Throughput`, `Link integrity`, `Gateway`) on **Monitor** when connected without signing in, prioritizes working RF cards (`5G NR`, `4G LTE`, `CA`) with a compact sign-in prompt strip linking to **Settings → Router**, softens **Radio** to a neutral prompt with read-only current state, and displays a `GUEST RF` indicator in the Top Bar.
+- **Firmware readout & sanitized diagnostics**: reads `wa_inner_version`, `integrate_version`, `hardware_version`, `model_name`, and `device_market_name` from `uci get zwrt_common_info.common_config` (works without login; `imei_sv` is excluded) and adds a **Diagnostics** card in **Settings → System** with a privacy-safe **Copy diagnostics** action (`DiagnosticsFormatter`).
+- **One-tap reset all band & cell locks**: adds a confirmation-guarded **Reset all band & cell locks** action in **Radio → Mode** executing the four verified unlock calls sequentially (`unlock4gCell`, `unlock5gCell`, `set4gBandLock`, `set5gBandLock`).
+- **Multi-select 4G/5G band toggles**: tapping band buttons (`B1`/`B3`/`B5`/..., `n40`/`n41`/...) toggles them directly into the comma-separated band input with active highlight and `KeyboardType.Phone`, keeps a single confirmation-guarded **Apply** button, disables no-op writes matching the active lock, and shows removable chips only for custom extra bands.
+
+### Changed
+- **Unified polling hub & tiered ubus cadence**: replaced competing dashboard and service loops with a single `StateFlow` hub (`OduTelemetryHub`), polling fast metrics (`nwinfo_get_netinfo`, `router_get_status`, `get_wwandst`) every tick, slow metadata (`router_get_user_list_num`, `get_cpu_temp`, `get_device_info`) every `45s`, and static SIM / `common_config` metadata once per session or host.
+- **Monitor card redesign & calibrated packet alerts**: moved `InstrumentDragHandle` to the trailing edge beside the collapse toggle for flush left-aligned headers, made full header rows toggle expand/collapse, upgraded collapsed summaries (TX+RX today, CPU temp, device count, `↓`/`↑` accents, units, semantic RF colors, neighbor count), flattened unselected RF metric tiles, and calibrated `PacketIntegrity` alerts by loss ratio (`< 0.1%` calm, `0.1%–1%` amber, `>= 1%` red; fixed `"packets sorted"` wording).
+- **Telemetry storage trimmed to match charts**: reduced `HistoryRetention` to `1h / 6h / 24h` (legacy values fall back safely to `24h`), added WAL checkpoint + `VACUUM` on `clearAllHistory()`, and displayed live DB size and sample count in **Settings → System**.
+- **Glacier Light WCAG contrast, charts, & neighbor cells**: darkened light-mode inks/borders/disabled states for AA contrast, aligned `3×2` and `3×1` Settings grids, replaced 95th-percentile throughput clamping with clean headroom ticks, padded `SignalLineChart` bounds (including live readings), formatted raw `lte_neighbor_cell` entries as `PCI · EARFCN`, aligned `Gateway` daily/monthly totals (`RX + TX`) with widgets, and tightened foreground notification formatting to one line per band with consistent `·` separators.
+
+### Fixed
+- **Glance widgets showing `GUEST` while logged in & stale refresh**: switched `WidgetSignal` to read the full in-memory `OduTelemetryHub.latestSignal` state instead of partial SQLite rows, published `OduSyncWorker` fetches to the hub, observed `latestSignal.collectAsState` inside `provideContent` to prevent Glance 1.0.0 `SessionWorker` stale closures, triggered redraw on **Manual** toggle changes, enlarged the `↻` refresh button touch target, and compacted the 4×2 `OduDetailedWidget` layout to prevent bottom clipping.
+- **Repeated offline/online notification spam**: added a single `Connection: close` retry after evicting the pool on `ProtocolException` during read-only telemetry polls (handling ZTE HTTP keep-alive `Unexpected status line: 0`) and required 3 consecutive failed polls in `OduMonitorService` before alerting offline/back online.
+- **Guest UI artifacts & widget label glitches**: prevented fabricated `DEVICES: 0`, `PEAK 0 Mbps`, and duplicate `Drop --` states when unauthenticated, and passed `supportedBands` into Monitor `format4g/5gBandLockCompact` to match **Radio**.
+
 ## [1.8.2] - 2026-12-26
 
 ### Fixed

@@ -195,9 +195,13 @@ Key payload response fields:
 - `nr5g_sa_band_lock`: Active 5G SA band lock list (comma-separated, e.g., `"41"`).
 - `nr5g_nsa_band_lock`: Active 5G NSA band lock list (comma-separated, empty string when unlocked).
 
-### Batch Telemetry Query (Authenticated)
+### Batch Telemetry Query (Tiered Polling)
 
-To maximize performance, the application bundles all required RPC calls into a single JSON array payload:
+To minimize router load, the application runs one shared polling loop (`OduTelemetryHub`) and bundles ubus calls by change cadence:
+
+- **Fast (every tick, `1s`/`3s`/`5s`):** IDs `1`, `2`, `3` (authenticated); ID `1` only (unauthenticated/Guest).
+- **Slow (every `45s`):** IDs `5`, `6`, `7` (authenticated).
+- **Static (once per session/host, or on manual refresh):** ID `4` (authenticated) and ID `8` (both authenticated and Guest Mode).
 
 Request:
 ```json
@@ -206,21 +210,25 @@ Request:
   {"jsonrpc":"2.0","id":2,"method":"call","params":["<TOKEN>","zwrt_router.api","router_get_status",{}]},
   {"jsonrpc":"2.0","id":3,"method":"call","params":["<TOKEN>","zwrt_data","get_wwandst",{"source_module":"web","cid":1,"type":4}]},
   {"jsonrpc":"2.0","id":4,"method":"call","params":["<TOKEN>","zwrt_zte_mdm.api","get_sim_info",{}]},
+  {"jsonrpc":"2.0","id":5,"method":"call","params":["<TOKEN>","zwrt_router.api","router_get_user_list_num",{}]},
   {"jsonrpc":"2.0","id":6,"method":"call","params":["<TOKEN>","zwrt_bsp.thermal","get_cpu_temp",{}]},
-  {"jsonrpc":"2.0","id":7,"method":"call","params":["<TOKEN>","zwrt_mc.device.manager","get_device_info",{}]}
+  {"jsonrpc":"2.0","id":7,"method":"call","params":["<TOKEN>","zwrt_mc.device.manager","get_device_info",{}]},
+  {"jsonrpc":"2.0","id":8,"method":"call","params":["<TOKEN>","uci","get",{"config":"zwrt_common_info","section":"common_config"}]}
 ]
 ```
 
 Services overview:
 
-| ID | Service | Method | Target Telemetry |
-|---|---|---|---|
-| 1 | `zte_nwinfo_api` | `nwinfo_get_netinfo` | 4G & 5G radio signal metrics |
-| 2 | `zwrt_router.api` | `router_get_status` | `mwan_wanlan1_wan_ipaddr` (Public WAN IP), connection status |
-| 3 | `zwrt_data` | `get_wwandst` | `real_rx_speed` & `real_tx_speed` (Bps); `real_time` (connection duration, s); `real_`, `day_`, `month_`, `total_` groups each with `rx/tx_bytes`, `rx/tx_packets`, `rx/tx_drop_packets`, `rx/tx_error_packets`; `*_max_rx/tx_speed`. Verified live on MC7500 |
-| 4 | `zwrt_zte_mdm.api` | `get_sim_info` | `msisdn` (SIM telephone number), `sim_iccid` |
-| 6 | `zwrt_bsp.thermal` | `get_cpu_temp` | `cpuss_temp` (Gateway CPU temperature in Celsius) |
-| 7 | `zwrt_mc.device.manager` | `get_device_info` | `device_uptime` (Uptime in seconds), software version |
+| ID | Service | Method | Cadence | Target Telemetry |
+|---|---|---|---|---|
+| 1 | `zte_nwinfo_api` | `nwinfo_get_netinfo` | Fast | 4G & 5G radio signal metrics (unauthenticated allowed) |
+| 2 | `zwrt_router.api` | `router_get_status` | Fast | `mwan_wanlan1_wan_ipaddr` (Public WAN IP), connection status |
+| 3 | `zwrt_data` | `get_wwandst` | Fast | `real_rx_speed` & `real_tx_speed` (Bps); `real_time` (connection duration, s); `real_`, `day_`, `month_`, `total_` groups each with `rx/tx_bytes`, `rx/tx_packets`, `rx/tx_drop_packets`, `rx/tx_error_packets`; `*_max_rx/tx_speed`. Verified live on MC7500 |
+| 4 | `zwrt_zte_mdm.api` | `get_sim_info` | Static | `msisdn` (SIM telephone number), `sim_iccid` |
+| 5 | `zwrt_router.api` | `router_get_user_list_num` | Slow (`45s`) | `access_total_num` (connected devices count) |
+| 6 | `zwrt_bsp.thermal` | `get_cpu_temp` | Slow (`45s`) | `cpuss_temp` (Gateway CPU temperature in Celsius) |
+| 7 | `zwrt_mc.device.manager` | `get_device_info` | Slow (`45s`) | `device_uptime` (Uptime in seconds; firmware/model fields are absent on MC7500) |
+| 8 | `uci` | `get` (`zwrt_common_info.common_config`) | Static | `wa_inner_version`, `integrate_version`, `hardware_version`, `model_name`, `device_market_name` (unauthenticated allowed; `imei_sv` is never parsed or exported) |
 
 ---
 

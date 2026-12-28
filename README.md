@@ -21,19 +21,21 @@ An Android application and homescreen widget suite (Jetpack Glance) built for mo
 - **Authenticated Gateway Telemetry**:
   - Live download and upload throughput rates in Kbps/Mbps/Gbps with peak tracking.
   - Dual-line throughput and RF history charts (`1m` to `24h` windows) backed by local SQLite.
-  - Daily and monthly data quota consumption tracking.
+  - Daily and monthly data quota consumption tracking (`RX + TX` total with `↓ RX · ↑ TX` breakdown matching widgets).
   - Public WAN IP address and SIM card phone number (MSISDN) display.
-  - Gateway hardware health metrics, including CPU temperature and device uptime.
+  - Gateway hardware health metrics, including CPU temperature, connected devices, device uptime, and firmware/model/hardware readout (`zwrt_common_info.common_config`) with a sanitized **Copy diagnostics** button in **Settings → System**.
+- **Guest RF Mode**:
+  - When connected without signing in, hides login-gated cards (`Throughput`, `Link integrity`, `Gateway`), surfaces working RF/CA telemetry with a compact sign-in prompt, and shows a `GUEST RF` indicator in the Top Bar.
 - **Packet Integrity & Customizable Monitor**:
-  - Tracks daily `RX`/`TX` packet drops, errors, loss percentage, and link severity badges (`CLEAN`, `ERRORS`, `DROPS`).
-  - Drag-to-reorder Monitor cards and persisted per-card collapse to live one-line summaries.
+  - Tracks daily `RX`/`TX` packet drops, errors, loss percentage, and ratio-based link severity badges (`CLEAN`, `MINOR` `< 0.1%`, `ERRORS` `0.1%–1%`, `DROPS` `>= 1%`).
+  - Flush left-aligned collapsible cards with trailing drag grips, full-header tap-to-expand, live colored collapsed summaries, and neighbor cell formatting (`PCI · EARFCN`).
 - **High-Efficiency JSON-RPC Engine**:
   - HTTPS-only communication with the OpenWrt ubus subsystem on ZTE MC7500 using Trust-On-First-Use (TOFU) certificate pinning and a certificate pin reset option in Settings.
-  - Multi-query batch payloads bundled into a single HTTP request to minimize router CPU usage.
+  - Single process-wide `StateFlow` polling hub (`OduTelemetryHub`) with tiered ubus cadence (fast metrics every tick, slow metadata every `45s`, static SIM & `common_config` once per session/host) and single `Connection: close` retry on HTTP keep-alive `ProtocolException`.
 - **Radio & Band Control Tools**:
   - Bearer network selection: Auto (`5G/4G/3G`), `5G NSA`, `5G SA only`, or `4G LTE only`.
-  - Free-form 4G LTE (`nwinfo_set_lte_ext_band`) and 5G NR (`nwinfo_set_sa_bandlock`, primary `nr5g_sa_band_lock` with best-effort NSA sync when reported by firmware) band list locking pre-filled from live active router state, with auto-discovered supported bands per MC7500 firmware SKU (`/js/config/config.js` → `/js/config/<DEVICE>/config.js`) and live lock status (`B3, B5` / `n41, n40` / `AUTO`) shown on both Monitor and Radio tabs.
-  - Momentary cell locking (PCI and EARFCN/ARFCN) with before-apply confirmation dialogs and before/after device-restart notices on every modem write.
+  - Multi-select 4G LTE (`nwinfo_set_lte_ext_band`) and 5G NR (`nwinfo_set_sa_bandlock`, primary `nr5g_sa_band_lock` with best-effort NSA sync when reported by firmware) band toggles that fill the comma-separated input (`KeyboardType.Phone`), pre-filled from live active router state, with auto-discovered supported bands per MC7500 firmware SKU (`/js/config/config.js` → `/js/config/<DEVICE>/config.js`) and live lock status (`B3, B5` / `n41, n40` / `AUTO`) shown on both Monitor and Radio tabs.
+  - Momentary cell locking (PCI and EARFCN/ARFCN) and a one-tap **Reset all band & cell locks** recovery button (runs the four verified unlock calls sequentially) with confirmation dialogs and restart notices on every modem write.
 - **In-App OTA Updater**:
   - Checks GitHub Releases (`OurKode/ZTE-MC7500`) for signed APKs with HTTPS host allowlist, redirect validation, `SHA-256` checksum verification, package validation, formatted release notes, and unknown-sources permission resume.
 - **Real-Time System Notifications**:
@@ -77,7 +79,7 @@ The repository uses a semantic versioning scheme (`MAJOR.MINOR.PATCH`) integrate
 - **Version Declaration**: Configured in [version.properties](version.properties).
 - **Automated Build Number (`versionCode`)**: Derived dynamically on each build from the total Git commit count (`git rev-list --count HEAD`). Every commit increments the build number automatically.
 - **Version Name (`versionName`)**: Formatted as `$VERSION_MAJOR.$VERSION_MINOR.$VERSION_PATCH`.
-- **In-App Display**: The settings panel footer dynamically shows the active version, for example `ZTE ODU Monitor v1.8.2 (Build 92)`.
+- **In-App Display**: The settings panel footer dynamically shows the active version, for example `ZTE ODU Monitor v1.9.0 (build 101)`.
 
 ### Gradle Tasks for Version Management
 
