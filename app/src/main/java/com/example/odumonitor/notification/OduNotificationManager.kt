@@ -128,7 +128,7 @@ class OduNotificationManager(private val context: Context) {
         val collapsedText = if (state.isConnected) {
             when {
                 state.trafficAvailable -> {
-                    val speed = "↓ ${formatSpeed(state.downloadSpeedBps)}  ↑ ${formatSpeed(state.uploadSpeedBps)}"
+                    val speed = "↓ ${formatSpeed(state.downloadSpeedBps)} · ↑ ${formatSpeed(state.uploadSpeedBps)}"
                     if (primaryRsrp != null) "$speed · $primaryRsrp" else speed
                 }
                 state.nrRsrp != 0 -> "5G ${state.nrRsrp} dBm · SINR ${state.nrSinr.toInt()} dB"
@@ -159,17 +159,13 @@ class OduNotificationManager(private val context: Context) {
         if (state.isConnected) {
             val detailLines = mutableListOf<String>()
             if (state.trafficAvailable) {
-                detailLines.add("↓ ${formatSpeed(state.downloadSpeedBps)}   ↑ ${formatSpeed(state.uploadSpeedBps)}")
+                detailLines.add("↓ ${formatSpeed(state.downloadSpeedBps)} · ↑ ${formatSpeed(state.uploadSpeedBps)}")
             }
-            val rfParts = mutableListOf<String>()
             if (state.nrRsrp != 0) {
-                rfParts.add("5G ${state.nrRsrp} dBm (SINR ${state.nrSinr.toInt()} dB)")
+                detailLines.add("5G ${state.nrRsrp} dBm · SINR ${state.nrSinr.toInt()} dB")
             }
             if (state.lteRsrp != 0) {
-                rfParts.add("4G ${state.lteRsrp} dBm (SINR ${state.lteSinr.toInt()} dB)")
-            }
-            if (rfParts.isNotEmpty()) {
-                detailLines.add(rfParts.joinToString(" · "))
+                detailLines.add("4G ${state.lteRsrp} dBm · SINR ${state.lteSinr.toInt()} dB")
             }
             if (!state.wanIp.isNullOrBlank()) {
                 detailLines.add("WAN ${state.wanIp}")

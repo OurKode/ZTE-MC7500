@@ -6,13 +6,13 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
-import android.os.PowerManager
 import androidx.core.app.ServiceCompat
 import androidx.glance.appwidget.updateAll
 import com.example.odumonitor.R
 import com.example.odumonitor.data.local.WidgetPreferences
 import com.example.odumonitor.data.model.OduSignalState
 import com.example.odumonitor.data.repository.OduRepository
+import com.example.odumonitor.data.repository.OduTelemetryHub
 import com.example.odumonitor.notification.OduNotificationManager
 import com.example.odumonitor.widget.OduCompactWidget
 import com.example.odumonitor.widget.OduDetailedWidget
@@ -20,8 +20,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 
 class OduMonitorService : Service() {
@@ -33,11 +32,14 @@ class OduMonitorService : Service() {
 
     private var previousState: OduSignalState? = null
     private var lastWidgetUpdateMs: Long = 0L
+    private var consecutiveOfflineCount: Int = 0
+    private var offlineAlertSent: Boolean = false
 
     companion object {
         private const val ACTION_START = "ACTION_START"
         private const val ACTION_STOP = "ACTION_STOP"
         private const val WIDGET_UPDATE_MIN_INTERVAL_MS = 30_000L
+        private const val OFFLINE_CONFIRM_THRESHOLD = 3
 
         fun startService(context: Context) {
             val intent = Intent(context, OduMonitorService::class.java).apply {
@@ -87,26 +89,10 @@ class OduMonitorService : Service() {
     }
 
     private fun startTelemetryMonitoring() {
-        val powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager
+        OduTelemetryHub.setServiceActive(applicationContext, true)
         serviceScope.launch {
-            var consecutiveOfflinePolls = 0
-            while (isActive) {
-                val newState = repository.fetchCurrentSignalOnce()
+            OduTelemetryHub.latestSignal.filterNotNull().collect { newState ->
                 handleStateChange(newState)
-                val nextDelayMs = if (newState.isConnected) {
-                    consecutiveOfflinePolls = 0
-                    val screenOn = powerManager?.isInteractive ?: true
-                    if (screenOn) 3_000L else 15_000L
-                } else {
-                    consecutiveOfflinePolls++
-                    when (consecutiveOfflinePolls) {
-                        1 -> 3_000L
-                        2 -> 10_000L
-                        3 -> 20_000L
-                        else -> 30_000L
-                    }
-                }
-                delay(nextDelayMs)
             }
         }
     }
@@ -116,14 +102,25 @@ class OduMonitorService : Service() {
         val prev = previousState
 
         if (prev != null) {
-            // 1. ODU Offline / Reconnected Trigger
-            if (config.notifyOduOffline) {
-                if (prev.isConnected && !newState.isConnected) {
+            // 1. ODU Offline / Reconnected Trigger (debounced to ignore single transient blips)
+            if (!newState.isConnected) {
+                consecutiveOfflineCount++
+                if (config.notifyOduOffline &&
+                    !offlineAlertSent &&
+                    consecutiveOfflineCount >= OFFLINE_CONFIRM_THRESHOLD
+                ) {
+                    offlineAlertSent = true
                     notificationManager.sendOduOfflineAlert(
                         newState.errorMessage ?: getString(R.string.service_connection_lost)
                     )
-                } else if (!prev.isConnected && newState.isConnected) {
-                    notificationManager.sendOduOnlineAlert(newState.provider, newState.connectionType)
+                }
+            } else {
+                consecutiveOfflineCount = 0
+                if (offlineAlertSent) {
+                    offlineAlertSent = false
+                    if (config.notifyOduOffline) {
+                        notificationManager.sendOduOnlineAlert(newState.provider, newState.connectionType)
+                    }
                 }
             }
 
@@ -182,6 +179,7 @@ class OduMonitorService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        OduTelemetryHub.setServiceActive(applicationContext, false)
         super.onDestroy()
         serviceScope.cancel()
     }
