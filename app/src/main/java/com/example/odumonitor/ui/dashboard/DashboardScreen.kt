@@ -85,6 +85,7 @@ fun DashboardScreen(
     onUnlock4gCell: () -> Unit = {},
     onLock5gCell: (Int, Int, Int) -> Unit = { _, _, _ -> },
     onUnlock5gCell: () -> Unit = {},
+    onResetAllLocks: () -> Unit = {},
     onClearRadioMessage: () -> Unit = {},
     onClearRadioSuccessDialog: () -> Unit = {},
     onCheckForAppUpdate: () -> Unit = {},
@@ -203,6 +204,7 @@ fun DashboardScreen(
                                 onUnlock4gCell = onUnlock4gCell,
                                 onLock5gCell = onLock5gCell,
                                 onUnlock5gCell = onUnlock5gCell,
+                                onResetAllLocks = onResetAllLocks,
                                 onClearRadioMessage = onClearRadioMessage,
                                 radioSuccessDialogMessage = uiState.radioSuccessDialogMessage,
                                 onClearRadioSuccessDialog = onClearRadioSuccessDialog,
@@ -218,6 +220,9 @@ fun DashboardScreen(
                                 routerCreds = uiState.routerCredentials,
                                 notifConfig = uiState.notificationConfig,
                                 historyRetention = uiState.historyRetention,
+                                storageStats = uiState.storageStats,
+                                signalState = uiState.signalState,
+                                supportedBands = uiState.supportedBands,
                                 isTestingLogin = uiState.isTestingLogin,
                                 loginStatusMessage = uiState.loginStatusMessage,
                                 loginStatusSuccess = uiState.loginStatusSuccess,
@@ -313,9 +318,13 @@ private fun MonitorContent(
     val packets = signal.packetIntegrity()
     val collapsed = uiState.collapsedCards
 
+    val isGuestMode = isConnected && !signal.isRouterLoggedIn
     val showCa = uiState.appearanceConfig.showCarrierAggregationCard
-    val orderedCards = remember(uiState.cardOrder, showCa) {
-        uiState.cardOrder.filter { it != MonitorCard.CA || showCa }
+    val orderedCards = remember(uiState.cardOrder, showCa, isGuestMode) {
+        val loginGated = setOf(MonitorCard.TRAFFIC, MonitorCard.PACKETS, MonitorCard.GATEWAY)
+        uiState.cardOrder.filter { id ->
+            (id != MonitorCard.CA || showCa) && (!isGuestMode || id !in loginGated)
+        }
     }
     val listState = rememberLazyListState()
     val spacing = 14.dp
@@ -421,7 +430,6 @@ private fun MonitorContent(
                             signal = signal,
                             history = uiState.signalHistory,
                             chartTimeRange = uiState.chartTimeRange,
-                            pollingIntervalMs = uiState.pollingIntervalMs,
                             onOpenSettings = onOpenSettings,
                             appearanceConfig = uiState.appearanceConfig,
                             isCollapsed = MonitorCard.TRAFFIC in collapsed,
@@ -509,9 +517,55 @@ private fun MonitorContent(
                 }
             }
 
+            if (isGuestMode) {
+                item(key = "guest-signin", contentType = "guest-signin") {
+                    GuestSignInStrip(onOpenSettings = onOpenSettings)
+                }
+            }
+
             item(key = "footer", contentType = "footer") {
                 Spacer(Modifier.height(12.dp))
             }
+        }
+    }
+}
+
+@Composable
+private fun GuestSignInStrip(onOpenSettings: () -> Unit) {
+    InstrumentPlate(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+        borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.Lock,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.size(20.dp)
+            )
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = stringResource(R.string.guest_signin_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = stringResource(R.string.guest_signin_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            InstrumentButton(
+                text = stringResource(R.string.guest_signin_action),
+                onClick = onOpenSettings
+            )
         }
     }
 }
@@ -590,9 +644,15 @@ private fun RadioTechCard(
         dlFreqMhz = if (is5g) state.nrDlFreqMhz else state.lteDlFreqMhz,
         bandwidth = if (is5g) state.nrBandwidth else state.lteBandwidth,
         bandLockStatus = if (is5g) {
-            FrequencyConverter.format5gBandLockCompact(state.nrBandLock)
+            FrequencyConverter.format5gBandLockCompact(
+                state.nrBandLock,
+                uiState.supportedBands.effective5gBands.map { it.toString() }
+            )
         } else {
-            FrequencyConverter.format4gBandLockCompact(state.lteBandLock)
+            FrequencyConverter.format4gBandLockCompact(
+                state.lteBandLock,
+                uiState.supportedBands.lte4gBands
+            )
         },
         history = uiState.signalHistory,
         chartTimeRange = uiState.chartTimeRange,
@@ -630,6 +690,8 @@ private fun DashboardTopBar(
     }
     val intervalLabel = "${pollingIntervalMs / 1000}s"
 
+    val guestTag = stringResource(R.string.traffic_state_guest)
+
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
@@ -653,7 +715,8 @@ private fun DashboardTopBar(
                         )
                         Text(
                             text = if (isConnected) {
-                                "${signal.connectionType} \u00B7 ${signal.signalBar}/5"
+                                val base = "${signal.connectionType} \u00B7 ${signal.signalBar}/5"
+                                if (isRouterLoggedIn) base else "$base \u00B7 $guestTag"
                             } else {
                                 routerHost
                             },
@@ -678,9 +741,13 @@ private fun DashboardTopBar(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        if (isConnected && isRouterLoggedIn) {
+                        if (isConnected) {
                             Text(
-                                text = FrequencyConverter.formatBearerModeName(signal.netSelect),
+                                text = if (isRouterLoggedIn) {
+                                    FrequencyConverter.formatBearerModeName(signal.netSelect)
+                                } else {
+                                    guestTag
+                                },
                                 style = MonoLabel,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -710,43 +777,63 @@ private fun DashboardTopBar(
                                 style = MonoLabel.copy(fontWeight = FontWeight.SemiBold),
                                 color = if (!night) PaleGreenInk else signalColor(0, night)
                             )
+                            isConnected -> Text(
+                                text = guestTag,
+                                style = MonoLabel.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
             }
 
             if (activeTab == DashboardNavTab.MONITOR && isConnected) {
-                TextButton(
-                    onClick = { onPollingIntervalSelected(nextInterval) },
-                    modifier = Modifier.heightIn(min = 44.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                val intervalShape = RoundedCornerShape(8.dp)
+                Row(
+                    modifier = Modifier
+                        .heightIn(min = 44.dp)
+                        .clip(intervalShape)
+                        .border(1.dp, MaterialTheme.colorScheme.outline, intervalShape)
+                        .clickable { onPollingIntervalSelected(nextInterval) }
+                        .padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Text(
                         text = intervalLabel,
                         style = MonoLabel.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Icon(
+                        imageVector = Icons.Default.ArrowDropDown,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
                     )
                 }
+                Spacer(Modifier.width(4.dp))
             }
 
-            IconButton(
-                onClick = onRefresh,
-                enabled = !isRefreshing,
-                modifier = Modifier.size(44.dp)
-            ) {
-                if (isRefreshing) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 1.5.dp,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Default.Refresh,
-                        contentDescription = stringResource(R.string.action_refresh),
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(20.dp)
-                    )
+            if (activeTab != DashboardNavTab.SETTINGS) {
+                IconButton(
+                    onClick = onRefresh,
+                    enabled = !isRefreshing,
+                    modifier = Modifier.size(44.dp)
+                ) {
+                    if (isRefreshing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 1.5.dp,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = stringResource(R.string.action_refresh),
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
             }
         }

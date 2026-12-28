@@ -29,13 +29,30 @@ data class PacketIntegrity(
     val lossFraction: Double?
         get() = if (packetTotal > 0L) badTotal.toDouble() / packetTotal.toDouble() else null
 
-    /** 0 clean, 1 errors only, 2 drops present. */
+    /**
+     * Loss-rate severity calibrated for real cellular links so a handful of
+     * drops across tens of millions of packets never triggers an outage alarm:
+     * - 0: clean or negligible (< 0.1% loss)
+     * - 1: elevated warning (0.1% <= loss < 1.0%)
+     * - 2: critical (>= 1.0% loss)
+     */
     val severity: Int
-        get() = when {
-            dropTotal > 0L -> 2
-            errorTotal > 0L -> 1
-            else -> 0
+        get() {
+            val rate = lossFraction ?: return 0
+            return when {
+                rate >= CRITICAL_LOSS_THRESHOLD -> 2
+                rate >= WARNING_LOSS_THRESHOLD -> 1
+                else -> 0
+            }
         }
+
+    /** True when loss rate warrants banner/tinted-card attention (>= 0.1%). */
+    val hasSignificantTrouble: Boolean get() = hasCounters && severity > 0
+
+    companion object {
+        const val WARNING_LOSS_THRESHOLD = 0.001 // 0.1%
+        const val CRITICAL_LOSS_THRESHOLD = 0.01 // 1.0%
+    }
 }
 
 fun OduSignalState.packetIntegrity(): PacketIntegrity = PacketIntegrity(

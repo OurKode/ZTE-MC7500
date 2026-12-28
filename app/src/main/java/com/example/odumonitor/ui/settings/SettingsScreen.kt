@@ -1,5 +1,6 @@
 package com.example.odumonitor.ui.settings
 
+import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -47,7 +48,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -66,9 +69,15 @@ import com.example.odumonitor.data.local.HistoryRetention
 import com.example.odumonitor.data.local.NotificationConfig
 import com.example.odumonitor.data.local.RetroSkin
 import com.example.odumonitor.data.local.RouterCredentials
+import com.example.odumonitor.data.local.StorageStats
+import com.example.odumonitor.data.model.OduSignalState
+import com.example.odumonitor.data.remote.RouterBandCapabilities
 import com.example.odumonitor.data.local.WidgetConfig
 import com.example.odumonitor.data.update.AppUpdateState
 import com.example.odumonitor.data.update.ReleaseNotesFormatter
+import com.example.odumonitor.ui.common.DiagnosticsFormatter
+import com.example.odumonitor.ui.common.formatBytes
+import com.example.odumonitor.ui.common.formatCount
 import com.example.odumonitor.ui.theme.EditorialDisplay
 import com.example.odumonitor.ui.theme.EditorialTitle
 import com.example.odumonitor.ui.theme.InstrumentButton
@@ -103,6 +112,9 @@ fun SettingsScreen(
     routerCreds: RouterCredentials,
     notifConfig: NotificationConfig,
     historyRetention: HistoryRetention = HistoryRetention.TWENTY_FOUR_HOURS,
+    storageStats: StorageStats = StorageStats(),
+    signalState: OduSignalState = OduSignalState(),
+    supportedBands: RouterBandCapabilities = RouterBandCapabilities(),
     isTestingLogin: Boolean,
     loginStatusMessage: String?,
     loginStatusSuccess: Boolean? = null,
@@ -312,6 +324,9 @@ fun SettingsScreen(
                                 isDark = isDark,
                                 notifConfig = notifConfig,
                                 historyRetention = historyRetention,
+                                storageStats = storageStats,
+                                signalState = signalState,
+                                supportedBands = supportedBands,
                                 appUpdateState = appUpdateState,
                                 onNotificationConfigChanged = onNotificationConfigChanged,
                                 onHistoryRetentionChanged = onHistoryRetentionChanged,
@@ -626,16 +641,24 @@ private fun WidgetSection(
                 360 to stringResource(R.string.settings_interval_360),
                 -1 to stringResource(R.string.settings_interval_manual)
             )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                intervals.forEach { (minutes, label) ->
-                    InstrumentChip(
-                        selected = config.updateIntervalMinutes == minutes,
-                        onClick = { onConfigChanged(config.copy(updateIntervalMinutes = minutes)) },
-                        label = label
-                    )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                intervals.chunked(3).forEach { rowIntervals ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        rowIntervals.forEach { (minutes, label) ->
+                            InstrumentChip(
+                                selected = config.updateIntervalMinutes == minutes,
+                                onClick = { onConfigChanged(config.copy(updateIntervalMinutes = minutes)) },
+                                label = label,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        repeat(3 - rowIntervals.size) {
+                            Spacer(Modifier.weight(1f))
+                        }
+                    }
                 }
             }
         }
@@ -717,6 +740,9 @@ private fun SystemSection(
     isDark: Boolean,
     notifConfig: NotificationConfig,
     historyRetention: HistoryRetention,
+    storageStats: StorageStats,
+    signalState: OduSignalState,
+    supportedBands: RouterBandCapabilities,
     appUpdateState: AppUpdateState,
     onNotificationConfigChanged: (NotificationConfig) -> Unit,
     onHistoryRetentionChanged: (HistoryRetention) -> Unit,
@@ -791,25 +817,33 @@ private fun SystemSection(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                val retentionOptions = listOf(
+                    HistoryRetention.ONE_HOUR to stringResource(R.string.settings_retention_1h),
+                    HistoryRetention.SIX_HOURS to stringResource(R.string.settings_retention_6h),
+                    HistoryRetention.TWENTY_FOUR_HOURS to stringResource(R.string.settings_retention_24h)
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    HistoryRetention.entries.forEach { retentionOption ->
-                        val label = when (retentionOption) {
-                            HistoryRetention.TWENTY_FOUR_HOURS -> stringResource(R.string.settings_retention_24h)
-                            HistoryRetention.ONE_WEEK -> stringResource(R.string.settings_retention_week)
-                            HistoryRetention.ONE_MONTH -> stringResource(R.string.settings_retention_month)
-                            HistoryRetention.ONE_YEAR -> stringResource(R.string.settings_retention_year)
-                            HistoryRetention.MANUAL -> stringResource(R.string.settings_retention_manual)
-                        }
+                    retentionOptions.forEach { (retentionOption, label) ->
                         InstrumentChip(
                             selected = historyRetention == retentionOption,
                             onClick = { onHistoryRetentionChanged(retentionOption) },
-                            label = label
+                            label = label,
+                            modifier = Modifier.weight(1f)
                         )
                     }
                 }
+                Text(
+                    text = stringResource(
+                        R.string.settings_storage_stats,
+                        formatBytes(storageStats.sizeBytes),
+                        formatCount(storageStats.sampleCount)
+                    ),
+                    style = MonoLabel,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
 
             InstrumentDivider()
@@ -842,6 +876,63 @@ private fun SystemSection(
                     color = dangerFg
                 )
             }
+        }
+    }
+
+    val clipboardManager = LocalClipboardManager.current
+    var diagnosticsCopied by remember { mutableStateOf(false) }
+    val fwVersion = signalState.softwareVersion?.takeIf { it.isNotBlank() }
+        ?: stringResource(R.string.settings_firmware_unknown)
+
+    InstrumentPlate(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            SectionPlateHeader(
+                title = stringResource(R.string.settings_diagnostics_title),
+                description = stringResource(R.string.settings_diagnostics_desc)
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                PlateLabelText(stringResource(R.string.settings_firmware_label))
+                Text(
+                    text = fwVersion,
+                    style = MonoLabel,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                val deviceMeta = listOfNotNull(
+                    signalState.modelName?.takeIf { it.isNotBlank() },
+                    signalState.hardwareVersion?.takeIf { it.isNotBlank() }
+                ).joinToString(" · ")
+                if (deviceMeta.isNotEmpty()) {
+                    Text(
+                        text = deviceMeta,
+                        style = MonoLabel,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            InstrumentButton(
+                text = stringResource(
+                    if (diagnosticsCopied) R.string.settings_diagnostics_copied
+                    else R.string.settings_copy_diagnostics
+                ),
+                onClick = {
+                    val report = DiagnosticsFormatter.build(
+                        appVersion = BuildConfig.VERSION_NAME,
+                        versionCode = BuildConfig.VERSION_CODE,
+                        androidSdk = Build.VERSION.SDK_INT,
+                        deviceModel = "${Build.MANUFACTURER} ${Build.MODEL}".trim(),
+                        signal = signalState,
+                        supportedBands = supportedBands,
+                        storageStats = storageStats
+                    )
+                    clipboardManager.setText(AnnotatedString(report))
+                    diagnosticsCopied = true
+                },
+                filled = false,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 

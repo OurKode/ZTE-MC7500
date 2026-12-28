@@ -17,10 +17,12 @@
     <string name="card_collapse">Tutup kartu</string>
     <string name="card_expand">Buka kartu</string>
     <string name="card_reorder">Geser untuk ubah urutan</string>
-    <string name="card_summary_traffic">DL %1$s · UL %2$s</string>
-    <string name="card_summary_packets">%1$s loss · %2$s drop</string>
-    <string name="card_summary_radio">RSRP %1$s · SINR %2$s · RSRQ %3$s</string>
-    <string name="card_summary_gateway">%1$s · nyala %2$s</string>
+    <string name="card_summary_traffic">↓ %1$s · ↑ %2$s</string>
+    <string name="card_summary_packets">%1$s · %2$s err · %3$s drop</string>
+    <string name="card_summary_radio">%1$s dBm · %2$s dB · %3$s dB</string>
+    <string name="card_summary_gateway">%1$s hari ini · %2$s · %3$s prk</string>
+    <string name="card_summary_ca_inactive">Tanpa CA · %1$d sel tetangga</string>
+    <string name="card_summary_ca_inactive_none">Tanpa CA</string>
     <string name="monitor_reorder_hint">Tahan ikon geser untuk ubah urutan</string>
 
     <!-- Section titles -->
@@ -35,6 +37,7 @@
     <string name="packet_since_midnight">Sejak tengah malam, semua arah</string>
     <string name="packet_unit_pkts">pkt</string>
     <string name="packet_clean">BERSIH</string>
+    <string name="packet_minor">KECIL</string>
     <string name="packet_watch">ERROR</string>
     <string name="packet_degraded">DROP</string>
     <string name="packet_state_waiting">MENUNGGU</string>
@@ -53,10 +56,13 @@
     <string name="traffic_subtitle">Data langsung dari router</string>
     <string name="traffic_download">DOWNLOAD</string>
     <string name="traffic_upload">UPLOAD</string>
-    <string name="traffic_peak">PEAK %1$s</string>
+    <string name="traffic_peak">PEAK SESI %1$s</string>
     <string name="traffic_state_offline">OFFLINE</string>
     <string name="traffic_state_admin">ADMIN</string>
     <string name="traffic_state_guest">RF TAMU</string>
+    <string name="guest_signin_title">Mode RF tamu</string>
+    <string name="guest_signin_body">Login untuk membuka kecepatan langsung, kualitas paket, dan kuota gateway.</string>
+    <string name="guest_signin_action">Login</string>
 
     <!-- Metric grid -->
     <string name="metric_wan_ip">WAN IP</string>
@@ -71,7 +77,7 @@
 
     <!-- Charts -->
     <string name="chart_traffic_title">TRAFFIC %1$s</string>
-    <string name="chart_average_peak">RATA2 %1$s  PEAK %2$s</string>
+    <string name="chart_average_peak">RATA2 %1$s  MAKS %2$s</string>
     <string name="chart_scale">SKALA %1$s..%2$s</string>
     <string name="chart_paused_signal">JEDA, KONEKSI PUTUS</string>
     <string name="chart_paused_traffic">JEDA, KONEKSI PUTUS</string>
@@ -125,6 +131,7 @@
     <string name="vm_action_unlock_4g_cell">buka lock cell 4G</string>
     <string name="vm_action_lock_5g_cell">lock cell 5G, PCI %1$d di ARFCN %2$d, band n%3$d</string>
     <string name="vm_action_unlock_5g_cell">buka lock cell 5G</string>
+    <string name="vm_action_reset_all_locks">reset semua lock band dan cell</string>
 
     <!-- Widgets -->
     <string name="widget_odu_offline">ODU OFFLINE</string>

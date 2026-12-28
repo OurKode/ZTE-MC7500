@@ -50,10 +50,10 @@
     <string name="radio_section_4g_band">4G LTE bands</string>
     <string name="radio_4g_hint">Lock the modem to a set of LTE bands. The link reconnects after each write.</string>
     <string name="radio_lock_status">Locked to: %1$s</string>
-    <string name="radio_single_4g_band">Single band</string>
+    <string name="radio_single_4g_band">SELECT BANDS</string>
     <string name="radio_confirm_lock_4g_single">Lock the modem to 4G band %1$d only?</string>
-    <string name="radio_band_set_field">Bands</string>
-    <string name="radio_band_set_hint">Comma, plus, or space separated.</string>
+    <string name="radio_band_set_field">BANDS</string>
+    <string name="radio_band_set_hint">Tap bands above or type comma, plus, or space separated numbers.</string>
     <string name="radio_band_set_invalid_error">Use whole band numbers only, e.g. 1, 3, 28.</string>
     <string name="radio_band_set_duplicate_error">Remove duplicate bands.</string>
     <string name="radio_band_set_range_4g">LTE bands must be between 1 and 62.</string>
@@ -68,11 +68,13 @@
 
     <string name="radio_section_5g_band">5G NR bands</string>
     <string name="radio_5g_band_hint">Lock the modem to a set of 5G NR bands. The link reconnects after each write.</string>
-    <string name="radio_single_5g_band">Single band</string>
+    <string name="radio_single_5g_band">SELECT BANDS</string>
     <string name="radio_confirm_lock_5g_single">Lock the 5G SA frequency to band n%1$s?</string>
     <string name="radio_confirm_lock_5g_custom">Lock the 5G band set to %1$s?</string>
     <string name="radio_confirm_unlock_all_5g">Unlock and enable all 5G NR bands (auto)?</string>
     <string name="radio_unlock_all_5g">Unlock all 5G bands</string>
+    <string name="radio_reset_all_locks">Reset all band &amp; cell locks</string>
+    <string name="radio_confirm_reset_all_locks">Unlock 4G/5G cells and restore all supported 4G/5G bands to auto? Multiple modem writes will be sent in sequence.</string>
 
     <string name="radio_section_cell_lock">Cell lock</string>
     <string name="radio_cell_lock_body">Pin the modem to one cell to stop handovers.</string>
@@ -82,7 +84,7 @@
     <string name="radio_cell_pci">PCI</string>
     <string name="radio_cell_earfcn">EARFCN</string>
     <string name="radio_cell_arfcn">ARFCN</string>
-    <string name="radio_cell_band">Band</string>
+    <string name="radio_cell_band">BAND</string>
     <string name="radio_use_current_cell">Use current</string>
     <string name="radio_lock_cell">Lock cell</string>
     <string name="radio_unlock">Unlock</string>

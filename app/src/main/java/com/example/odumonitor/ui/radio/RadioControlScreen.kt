@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,6 +49,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -109,6 +112,7 @@ fun RadioControlScreen(
     onUnlock4gCell: () -> Unit,
     onLock5gCell: (Int, Int, Int) -> Unit,
     onUnlock5gCell: () -> Unit,
+    onResetAllLocks: () -> Unit = {},
     onClearRadioMessage: () -> Unit,
     radioSuccessDialogMessage: String? = null,
     onClearRadioSuccessDialog: () -> Unit = {},
@@ -373,6 +377,13 @@ fun RadioControlScreen(
                         isConnected = signalState.isConnected,
                         onGoToRouterLogin = onGoToRouterLogin
                     )
+                    if (signalState.isConnected) {
+                        StateSummary(
+                            signalState = signalState,
+                            supported4gBands = effective4gBands,
+                            supported5gBands = effective5gBandStrings
+                        )
+                    }
                 }
             } else {
                 AnimatedContent(
@@ -406,6 +417,15 @@ fun RadioControlScreen(
                                     onConfirm = { pendingConfirmation = it }
                                 )
 
+                                val resetPrompt = stringResource(R.string.radio_confirm_reset_all_locks)
+                                InstrumentButton(
+                                    text = stringResource(R.string.radio_reset_all_locks),
+                                    onClick = { pendingConfirmation = resetPrompt to onResetAllLocks },
+                                    enabled = !isExecutingRadioCommand,
+                                    filled = false,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+
                                 Disclaimer()
                             }
 
@@ -422,12 +442,16 @@ fun RadioControlScreen(
                                         hasEdited4g = true
                                         text4g = raw
                                     },
+                                    onToggleBand = { band ->
+                                        val current = parsed4g.bands.toSet()
+                                        val updated = if (band in current) current - band else current + band
+                                        hasEdited4g = true
+                                        text4g = updated.sorted().joinToString(", ")
+                                    },
                                     onRemoveBand = { band ->
                                         val updated = parsed4g.bands - band
-                                        if (updated.isNotEmpty()) {
-                                            hasEdited4g = true
-                                            text4g = updated.sorted().joinToString(", ")
-                                        }
+                                        hasEdited4g = true
+                                        text4g = updated.sorted().joinToString(", ")
                                     },
                                     onConfirm = { pendingConfirmation = it },
                                     onSet4gBandLock = { bands, label ->
@@ -450,12 +474,16 @@ fun RadioControlScreen(
                                         hasEdited5g = true
                                         text5g = raw
                                     },
+                                    onToggleBand = { band ->
+                                        val current = parsed5g.bands.toSet()
+                                        val updated = if (band in current) current - band else current + band
+                                        hasEdited5g = true
+                                        text5g = updated.sorted().joinToString(", ")
+                                    },
                                     onRemoveBand = { band ->
                                         val updated = parsed5g.bands - band
-                                        if (updated.isNotEmpty()) {
-                                            hasEdited5g = true
-                                            text5g = updated.sorted().joinToString(", ")
-                                        }
+                                        hasEdited5g = true
+                                        text5g = updated.sorted().joinToString(", ")
                                     },
                                     onConfirm = { pendingConfirmation = it },
                                     onSet5gBandLock = { bands, label ->
@@ -587,11 +615,30 @@ private fun AccessGate(
     onGoToRouterLogin: () -> Unit
 ) {
     val night = LocalRetroSkin.current == RetroSkin.CHARCOAL
-    val ink = signalColor(2, night)
+    val bgColor = when {
+        isConnected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+        night -> PaleRedNight
+        else -> PaleRed
+    }
+    val borderColor = if (isConnected) {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+    } else {
+        signalColor(2, night).copy(alpha = 0.4f)
+    }
+    val titleColor = when {
+        isConnected -> MaterialTheme.colorScheme.onPrimaryContainer
+        night -> signalColor(2, true)
+        else -> PaleRedInk
+    }
+    val bodyColor = if (isConnected) {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    } else {
+        titleColor
+    }
     InstrumentPlate(
         modifier = Modifier.fillMaxWidth(),
-        color = if (night) PaleRedNight else PaleRed,
-        borderColor = ink.copy(alpha = 0.35f)
+        color = bgColor,
+        borderColor = borderColor
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -601,7 +648,7 @@ private fun AccessGate(
                 Icon(
                     imageVector = if (isConnected) Icons.Default.Lock else Icons.Default.WifiOff,
                     contentDescription = null,
-                    tint = ink,
+                    tint = titleColor,
                     modifier = Modifier.size(20.dp)
                 )
                 Spacer(Modifier.width(8.dp))
@@ -611,7 +658,7 @@ private fun AccessGate(
                         else R.string.radio_odu_disconnected_title
                     ),
                     style = MaterialTheme.typography.titleSmall,
-                    color = ink
+                    color = titleColor
                 )
             }
             Text(
@@ -620,7 +667,7 @@ private fun AccessGate(
                     else R.string.radio_odu_disconnected_body
                 ),
                 style = MaterialTheme.typography.bodySmall,
-                color = ink.copy(alpha = 0.9f)
+                color = bodyColor
             )
             InstrumentButton(
                 text = stringResource(R.string.radio_open_router_login),
@@ -634,11 +681,11 @@ private fun AccessGate(
 @Composable
 private fun Disclaimer() {
     val night = LocalRetroSkin.current == RetroSkin.CHARCOAL
-    val ink = signalColor(1, night)
+    val ink = if (night) signalColor(1, true) else PaleYellowInk
     InstrumentPlate(
         modifier = Modifier.fillMaxWidth(),
         color = if (night) PaleYellowNight else PaleYellow,
-        borderColor = ink.copy(alpha = 0.35f)
+        borderColor = ink.copy(alpha = 0.4f)
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -652,7 +699,7 @@ private fun Disclaimer() {
             Text(
                 text = stringResource(R.string.radio_disclaimer_body),
                 style = MaterialTheme.typography.bodySmall,
-                color = ink.copy(alpha = 0.9f)
+                color = ink
             )
         }
     }
@@ -761,11 +808,7 @@ private fun NetworkModeCard(
     )
 
     RadioCard(
-        title = stringResource(R.string.radio_section_network_mode),
-        subtitle = stringResource(
-            R.string.radio_active_mode,
-            FrequencyConverter.formatBearerModeName(signalState.netSelect)
-        )
+        title = stringResource(R.string.radio_section_network_mode)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             modes.chunked(2).forEach { rowModes ->
@@ -802,6 +845,7 @@ private fun BandLockCard4g(
     selectedBands: Set<Int>,
     isExecuting: Boolean,
     onTextChange: (String) -> Unit,
+    onToggleBand: (Int) -> Unit,
     onRemoveBand: (Int) -> Unit,
     onConfirm: (Pair<String, () -> Unit>) -> Unit,
     onSet4gBandLock: (String, String) -> Unit
@@ -836,6 +880,10 @@ private fun BandLockCard4g(
     val autoLabel = stringResource(R.string.radio_auto_all)
 
     val lockCompact = FrequencyConverter.format4gBandLockCompact(signalState.lteBandLock, effective4gBands)
+    val active4gBands = remember(signalState.lteBandLock) {
+        FrequencyConverter.parse4gActiveBands(signalState.lteBandLock)?.toSet().orEmpty()
+    }
+    val isSameAsActive = parsed.isValid && active4gBands.isNotEmpty() && parsed.bands.toSet() == active4gBands
 
     RadioCard(
         title = stringResource(R.string.radio_section_4g_band),
@@ -858,14 +906,13 @@ private fun BandLockCard4g(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     rowBands.forEach { band ->
-                        val prompt = stringResource(R.string.radio_confirm_lock_4g_single, band)
+                        val isBandSelected = band in selectedBands
                         InstrumentButton(
                             text = "B$band",
-                            onClick = {
-                                onConfirm(prompt to { onSet4gBandLock(band.toString(), "Band $band") })
-                            },
+                            onClick = { onToggleBand(band) },
                             enabled = !isExecuting,
                             filled = false,
+                            selected = isBandSelected,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -883,23 +930,26 @@ private fun BandLockCard4g(
             onValueChange = onTextChange,
             label = stringResource(R.string.radio_band_set_field),
             placeholder = effective4gBands.take(3).joinToString(", "),
+            keyboardType = KeyboardType.Phone,
             enabled = !isExecuting,
             isError = errorText != null,
             supportingText = supporting,
             supportingIsWarning = warningText != null
         )
 
-        if (parsed.isValid && selectedBands.isNotEmpty()) {
+        val extra4gBands = remember(selectedBands, singleBands) {
+            (selectedBands - singleBands.toSet()).sorted()
+        }
+        if (parsed.isValid && extra4gBands.isNotEmpty()) {
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                selectedBands.sorted().forEach { band ->
-                    InstrumentChip(
-                        selected = true,
-                        onClick = { onRemoveBand(band) },
+                extra4gBands.forEach { band ->
+                    BandRemovableChip(
+                        label = "B$band",
                         enabled = !isExecuting,
-                        label = "B$band"
+                        onRemove = { onRemoveBand(band) }
                     )
                 }
             }
@@ -914,7 +964,7 @@ private fun BandLockCard4g(
             onClick = {
                 onConfirm(confirmCustom to { onSet4gBandLock(applyBands, customLabel) })
             },
-            enabled = parsed.isValid && !isExecuting,
+            enabled = parsed.isValid && !isSameAsActive && !isExecuting,
             modifier = Modifier.fillMaxWidth()
         )
 
@@ -944,6 +994,7 @@ private fun BandLockCard5g(
     selectedBands: Set<Int>,
     isExecuting: Boolean,
     onTextChange: (String) -> Unit,
+    onToggleBand: (Int) -> Unit,
     onRemoveBand: (Int) -> Unit,
     onConfirm: (Pair<String, () -> Unit>) -> Unit,
     onSet5gBandLock: (String, String) -> Unit
@@ -979,6 +1030,12 @@ private fun BandLockCard5g(
     val autoLabel = stringResource(R.string.radio_auto_all)
 
     val lockCompact = FrequencyConverter.format5gBandLockCompact(signalState.nrBandLock, effective5gBandStrings)
+    val active5gBands = remember(signalState.nrBandLock) {
+        FrequencyConverter.parse5gActiveBands(signalState.nrBandLock)
+            .mapNotNull { it.toIntOrNull() }
+            .toSet()
+    }
+    val isSameAsActive = parsed.isValid && active5gBands.isNotEmpty() && parsed.bands.toSet() == active5gBands
 
     RadioCard(
         title = stringResource(R.string.radio_section_5g_band),
@@ -1001,14 +1058,13 @@ private fun BandLockCard5g(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     rowBands.forEach { band ->
-                        val prompt = stringResource(R.string.radio_confirm_lock_5g_single, band.toString())
+                        val isBandSelected = band in selectedBands
                         InstrumentButton(
                             text = "n$band",
-                            onClick = {
-                                onConfirm(prompt to { onSet5gBandLock(band.toString(), "n$band") })
-                            },
+                            onClick = { onToggleBand(band) },
                             enabled = !isExecuting,
                             filled = false,
+                            selected = isBandSelected,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -1026,23 +1082,26 @@ private fun BandLockCard5g(
             onValueChange = onTextChange,
             label = stringResource(R.string.radio_band_set_field),
             placeholder = effective5gBands.take(3).joinToString(", "),
+            keyboardType = KeyboardType.Phone,
             enabled = !isExecuting,
             isError = errorText != null,
             supportingText = supporting,
             supportingIsWarning = warningText != null
         )
 
-        if (parsed.isValid && selectedBands.isNotEmpty()) {
+        val extra5gBands = remember(selectedBands, singleBands) {
+            (selectedBands - singleBands.toSet()).sorted()
+        }
+        if (parsed.isValid && extra5gBands.isNotEmpty()) {
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                selectedBands.sorted().forEach { band ->
-                    InstrumentChip(
-                        selected = true,
-                        onClick = { onRemoveBand(band) },
+                extra5gBands.forEach { band ->
+                    BandRemovableChip(
+                        label = "n$band",
                         enabled = !isExecuting,
-                        label = "n$band"
+                        onRemove = { onRemoveBand(band) }
                     )
                 }
             }
@@ -1057,7 +1116,7 @@ private fun BandLockCard5g(
             onClick = {
                 onConfirm(confirmCustom to { onSet5gBandLock(payload, customLabel) })
             },
-            enabled = parsed.isValid && !isExecuting,
+            enabled = parsed.isValid && !isSameAsActive && !isExecuting,
             modifier = Modifier.fillMaxWidth()
         )
 
@@ -1482,6 +1541,64 @@ private fun MicroLabel(text: String) {
         style = PlateLabel,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
+}
+
+@Composable
+private fun BandRemovableChip(
+    label: String,
+    enabled: Boolean,
+    onRemove: () -> Unit
+) {
+    val shape = RoundedCornerShape(999.dp)
+    val fill = if (enabled) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+    }
+    val fg = if (enabled) {
+        MaterialTheme.colorScheme.onPrimary
+    } else {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    }
+    Box(
+        modifier = Modifier
+            .heightIn(min = 44.dp)
+            .clip(shape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onRemove),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            modifier = Modifier
+                .widthIn(min = 60.dp)
+                .height(34.dp)
+                .clip(shape)
+                .background(fill, shape)
+                .border(
+                    1.dp,
+                    if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
+                    shape
+                )
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = fg,
+                maxLines = 1
+            )
+            if (enabled) {
+                Spacer(Modifier.width(4.dp))
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = null,
+                    tint = fg,
+                    modifier = Modifier.size(13.dp)
+                )
+            }
+        }
+    }
 }
 
 @Composable

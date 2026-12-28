@@ -82,14 +82,8 @@ fun ThroughputTrendChart(
         val avg = if (dlPoints.isNotEmpty()) dlPoints.map { it.value.toDouble() }.average().toLong() else 0L
         val allValues = dlPoints.map { it.value } + ulPoints.map { it.value }
         val peak = allValues.maxOrNull() ?: 0f
-        val positiveValues = allValues.filter { it > 0f }.sorted()
-        val scaleMax = if (positiveValues.isEmpty()) {
-            peak
-        } else {
-            val index = ((positiveValues.size - 1) * 0.95f).toInt().coerceIn(0, positiveValues.lastIndex)
-            positiveValues[index]
-        }
-        Triple(avg, peak, if (scaleMax > 0f) scaleMax else 125_000f)
+        val scaleMax = niceAxisMaxBytesPerSec(peak)
+        Triple(avg, peak, scaleMax)
     }
     val chartHeightDp = 132.dp
     val yAxisWidth = 36.dp
@@ -294,8 +288,10 @@ fun ThroughputTrendChart(
                         .drawWithCache {
                             val w = size.width
                             val h = size.height
-                            val padY = 2.dp.toPx()
-                            val usableH = (h - 4.dp.toPx()).coerceAtLeast(1f)
+                            val padX = 4.dp.toPx()
+                            val usableW = (w - padX * 2f).coerceAtLeast(1f)
+                            val padY = 4.dp.toPx()
+                            val usableH = (h - padY * 2f).coerceAtLeast(1f)
 
                             fun buildSeries(pts: List<TimedMetricPoint>): Triple<Path, Path, Offset?> {
                                 val linePath = Path()
@@ -303,7 +299,7 @@ fun ThroughputTrendChart(
                                 if (pts.isEmpty()) return Triple(linePath, fillPath, null)
                                 fun mapPt(pt: TimedMetricPoint): Offset {
                                     val timeFraction = ((pt.timestampMs - windowStartMs).toFloat() / windowDurationMs.toFloat()).coerceIn(0f, 1f)
-                                    val x = timeFraction * w
+                                    val x = padX + timeFraction * usableW
                                     val norm = (pt.value / maxVal).coerceIn(0f, 1f)
                                     val y = h - (norm * usableH) - padY
                                     return Offset(x, y)
@@ -378,11 +374,13 @@ fun ThroughputTrendChart(
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         val w = size.width
                         val h = size.height
-                        val padY = 2.dp.toPx()
-                        val usableH = (h - 4.dp.toPx()).coerceAtLeast(1f)
+                        val padX = 4.dp.toPx()
+                        val usableW = (w - padX * 2f).coerceAtLeast(1f)
+                        val padY = 4.dp.toPx()
+                        val usableH = (h - padY * 2f).coerceAtLeast(1f)
                         fun mapPt(pt: TimedMetricPoint): Offset {
                             val timeFraction = ((pt.timestampMs - windowStartMs).toFloat() / windowDurationMs.toFloat()).coerceIn(0f, 1f)
-                            val x = timeFraction * w
+                            val x = padX + timeFraction * usableW
                             val norm = (pt.value / maxVal).coerceIn(0f, 1f)
                             val y = h - (norm * usableH) - padY
                             return Offset(x, y)
@@ -442,11 +440,35 @@ fun ThroughputTrendChart(
     }
 }
 
+private fun niceAxisMaxBytesPerSec(peakBytesPerSec: Float): Float {
+    if (!peakBytesPerSec.isFinite() || peakBytesPerSec <= 0f) return 125_000f
+    val targetBps = peakBytesPerSec * 8f * 1.12f
+    val exponent = kotlin.math.floor(kotlin.math.log10(targetBps.toDouble()))
+    val magnitude = Math.pow(10.0, exponent)
+    val fraction = targetBps / magnitude
+    val niceFraction = when {
+        fraction <= 1.0 -> 1.0
+        fraction <= 1.5 -> 1.5
+        fraction <= 2.0 -> 2.0
+        fraction <= 3.0 -> 3.0
+        fraction <= 4.0 -> 4.0
+        fraction <= 5.0 -> 5.0
+        fraction <= 6.0 -> 6.0
+        fraction <= 8.0 -> 8.0
+        else -> 10.0
+    }
+    return ((niceFraction * magnitude) / 8.0).toFloat().coerceAtLeast(peakBytesPerSec * 1.05f)
+}
+
 private fun formatAxisSpeed(bytesPerSec: Float): String {
     if (!bytesPerSec.isFinite() || bytesPerSec <= 0f) return "0"
     val bps = bytesPerSec * 8f
     return when {
-        bps >= 1_000_000f -> String.format(Locale.US, "%.0fM", bps / 1_000_000f)
+        bps >= 1_000_000f -> {
+            val mbps = bps / 1_000_000f
+            if (mbps < 10f && mbps % 1f != 0f) String.format(Locale.US, "%.1fM", mbps)
+            else String.format(Locale.US, "%.0fM", mbps)
+        }
         bps >= 1_000f -> String.format(Locale.US, "%.0fK", bps / 1_000f)
         else -> String.format(Locale.US, "%.0fb", bps)
     }

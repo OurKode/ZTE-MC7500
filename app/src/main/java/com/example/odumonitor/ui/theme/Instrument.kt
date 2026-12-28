@@ -209,14 +209,14 @@ fun InstrumentCollapseToggle(
     )
     Box(
         modifier = modifier
-            .size(48.dp)
+            .size(36.dp)
             .clip(MaterialTheme.shapes.small)
             .clickable(onClickLabel = description, role = Role.Button, onClick = onToggle),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = if (collapsed) "+" else "\u2212",
-            style = MonoLabel.copy(fontSize = 20.sp, fontWeight = FontWeight.Medium),
+            style = MonoLabel.copy(fontSize = 19.sp, fontWeight = FontWeight.Medium),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.clearAndSetSemantics {}
         )
@@ -224,20 +224,20 @@ fun InstrumentCollapseToggle(
 }
 
 /**
- * The grip that starts a reorder. It is deliberately quiet: two dots columns,
- * no border, no fill. The pointer handler arrives from the list owner.
+ * The grip that starts a reorder. Placed on the trailing edge beside the
+ * accordion toggle so card titles always stay flush with the left content edge.
  */
 @Composable
 fun InstrumentDragHandle(modifier: Modifier = Modifier) {
     Box(
-        modifier = modifier.size(48.dp),
+        modifier = modifier.size(width = 28.dp, height = 36.dp),
         contentAlignment = Alignment.Center
     ) {
         Icon(
             imageVector = Icons.Default.DragIndicator,
             contentDescription = stringResource(R.string.card_reorder),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
-            modifier = Modifier.size(18.dp)
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+            modifier = Modifier.size(16.dp)
         )
     }
 }
@@ -364,27 +364,29 @@ fun InstrumentChip(
     modifier: Modifier = Modifier,
     enabled: Boolean = true
 ) {
+    val night = LocalRetroSkin.current == RetroSkin.CHARCOAL
     val shape = RoundedCornerShape(8.dp)
     val fill = when {
-        !enabled -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+        !enabled -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
         selected -> MaterialTheme.colorScheme.primary
         else -> MaterialTheme.colorScheme.surfaceVariant
     }
     val contentColor = when {
-        !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+        !enabled -> if (night) CharcoalDisabledInk else CreamDisabledInk
         selected -> MaterialTheme.colorScheme.onPrimary
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
+    val borderColor = when {
+        selected && enabled -> MaterialTheme.colorScheme.primary
+        !enabled -> MaterialTheme.colorScheme.outline
+        else -> if (night) CharcoalControlBorder else CreamControlBorder
+    }
     Box(
         modifier = modifier
-            .heightIn(min = 48.dp)
+            .height(48.dp)
             .clip(shape)
             .background(fill, shape)
-            .border(
-                1.dp,
-                if (selected && enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                shape
-            )
+            .border(1.dp, borderColor, shape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center
@@ -406,29 +408,34 @@ fun InstrumentButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    filled: Boolean = true
+    filled: Boolean = true,
+    selected: Boolean = false
 ) {
+    val night = LocalRetroSkin.current == RetroSkin.CHARCOAL
     val shape = RoundedCornerShape(8.dp)
     val fill = when {
-        !enabled -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+        !enabled -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
         filled -> MaterialTheme.colorScheme.primary
+        selected -> MaterialTheme.colorScheme.primaryContainer
         else -> Color.Transparent
     }
     val contentColor = when {
-        !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+        !enabled -> if (night) CharcoalDisabledInk else CreamDisabledInk
         filled -> MaterialTheme.colorScheme.onPrimary
+        selected -> MaterialTheme.colorScheme.onPrimaryContainer
         else -> MaterialTheme.colorScheme.onSurface
+    }
+    val borderColor = when {
+        !enabled -> MaterialTheme.colorScheme.outline
+        filled || selected -> MaterialTheme.colorScheme.primary
+        else -> if (night) CharcoalControlBorder else CreamControlBorder
     }
     Box(
         modifier = modifier
             .heightIn(min = 48.dp)
             .clip(shape)
             .background(fill, shape)
-            .border(
-                1.dp,
-                if (filled && enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                shape
-            )
+            .border(if (selected && enabled) 1.5.dp else 1.dp, borderColor, shape)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center
@@ -467,7 +474,7 @@ fun InstrumentTextField(
     val borderColor = when {
         !enabled -> MaterialTheme.colorScheme.outlineVariant
         isError -> signalColor(2, night)
-        else -> MaterialTheme.colorScheme.outline
+        else -> if (night) CharcoalControlBorder else CreamControlBorder
     }
     Column(modifier.fillMaxWidth()) {
         Text(
@@ -529,7 +536,7 @@ fun InstrumentTextField(
                 style = MaterialTheme.typography.bodySmall,
                 color = when {
                     isError -> signalColor(2, night)
-                    supportingIsWarning -> signalColor(1, night)
+                    supportingIsWarning -> if (night) signalColor(1, night) else PaleYellowInk
                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                 }
             )

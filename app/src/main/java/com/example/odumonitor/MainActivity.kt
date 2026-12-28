@@ -118,6 +118,7 @@ class MainActivity : ComponentActivity() {
                     onUnlock4gCell = viewModel::unlock4gCell,
                     onLock5gCell = viewModel::lock5gCell,
                     onUnlock5gCell = viewModel::unlock5gCell,
+                    onResetAllLocks = viewModel::resetAllLocks,
                     onClearRadioMessage = viewModel::clearRadioCommandMessage,
                     onClearRadioSuccessDialog = viewModel::clearRadioSuccessDialog,
                     onCheckForAppUpdate = { viewModel.checkForAppUpdate(silent = false) },

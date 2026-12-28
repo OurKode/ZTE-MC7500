@@ -50,10 +50,10 @@
     <string name="radio_section_4g_band">Band 4G LTE</string>
     <string name="radio_4g_hint">Kunci modem ke band LTE pilihan. Koneksi akan tersambung ulang setelah perubahan.</string>
     <string name="radio_lock_status">Terkunci di: %1$s</string>
-    <string name="radio_single_4g_band">Satu band</string>
+    <string name="radio_single_4g_band">PILIH BAND</string>
     <string name="radio_confirm_lock_4g_single">Kunci modem ke band 4G %1$d saja?</string>
-    <string name="radio_band_set_field">Band</string>
-    <string name="radio_band_set_hint">Pisahkan dengan koma, plus, atau spasi.</string>
+    <string name="radio_band_set_field">BAND</string>
+    <string name="radio_band_set_hint">Ketuk band di atas atau ketik angka dipisah koma, plus, atau spasi.</string>
     <string name="radio_band_set_invalid_error">Masukkan angka band saja, contoh: 1, 3, 28.</string>
     <string name="radio_band_set_duplicate_error">Hapus angka band yang dobel.</string>
     <string name="radio_band_set_range_4g">Band LTE harus antara 1 sampai 62.</string>
@@ -68,11 +68,13 @@
 
     <string name="radio_section_5g_band">Band 5G NR</string>
     <string name="radio_5g_band_hint">Kunci modem ke band 5G NR pilihan. Koneksi akan tersambung ulang setelah perubahan.</string>
-    <string name="radio_single_5g_band">Satu band</string>
+    <string name="radio_single_5g_band">PILIH BAND</string>
     <string name="radio_confirm_lock_5g_single">Kunci frekuensi 5G SA ke band n%1$s?</string>
     <string name="radio_confirm_lock_5g_custom">Kunci band 5G ke %1$s?</string>
     <string name="radio_confirm_unlock_all_5g">Buka lock dan aktifkan semua band 5G NR (otomatis)?</string>
     <string name="radio_unlock_all_5g">Buka semua band 5G</string>
+    <string name="radio_reset_all_locks">Reset semua lock band &amp; cell</string>
+    <string name="radio_confirm_reset_all_locks">Buka lock cell 4G/5G dan kembalikan semua band 4G/5G ke otomatis? Beberapa perintah akan dikirim berurutan.</string>
 
     <string name="radio_section_cell_lock">Cell lock</string>
     <string name="radio_cell_lock_body">Kunci modem ke satu cell agar tidak berpindah-pindah.</string>
@@ -82,7 +84,7 @@
     <string name="radio_cell_pci">PCI</string>
     <string name="radio_cell_earfcn">EARFCN</string>
     <string name="radio_cell_arfcn">ARFCN</string>
-    <string name="radio_cell_band">Band</string>
+    <string name="radio_cell_band">BAND</string>
     <string name="radio_use_current_cell">Pakai yang aktif</string>
     <string name="radio_lock_cell">Kunci cell</string>
     <string name="radio_unlock">Buka lock</string>

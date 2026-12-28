@@ -16,9 +16,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.odumonitor.R
 import com.example.odumonitor.data.local.AppearanceConfig
 import com.example.odumonitor.data.local.ChartTimeRange
@@ -62,7 +66,11 @@ fun SignalTechCard(
     val isChartVisible = if (is5g) appearanceConfig.show5gChart else appearanceConfig.show4gChart
 
     InstrumentPlate(modifier = modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp).animateContentSize(animationSpec = RetroMotion.layout(motion))) {
+        Column(
+            modifier = Modifier
+                .padding(horizontal = 16.dp, vertical = if (isCollapsed) 12.dp else 14.dp)
+                .animateContentSize(animationSpec = RetroMotion.layout(motion))
+        ) {
             val cleanBand = when {
                 band.startsWith("LTE BAND ", ignoreCase = true) -> "B" + band.substringAfter("LTE BAND ", "").trim()
                 band.startsWith("BAND ", ignoreCase = true) -> "B" + band.substringAfter("BAND ", "").trim()
@@ -79,12 +87,12 @@ fun SignalTechCard(
             val headerTitle = if (displayBand != null) "$title \u00B7 $displayBand" else title
 
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onToggleCollapsed),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                InstrumentDragHandle(dragHandleModifier)
-                Spacer(Modifier.width(6.dp))
                 Text(
                     text = headerTitle,
                     style = EditorialTitle,
@@ -94,7 +102,7 @@ fun SignalTechCard(
                     modifier = Modifier.weight(1f)
                 )
 
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(6.dp))
                 if (!isConnected) {
                     InstrumentTag(text = stringResource(R.string.traffic_state_offline), selected = false)
                 } else if (!bandLockStatus.isNullOrBlank()) {
@@ -102,37 +110,59 @@ fun SignalTechCard(
                     InstrumentTag(
                         text = lockTag,
                         selected = bandLockStatus != "AUTO",
-                        modifier = Modifier.widthIn(max = 156.dp)
+                        modifier = Modifier.widthIn(max = 148.dp)
                     )
                 } else {
                     val freqText = dlFreqMhz?.let { "${it.toInt()} MHz" } ?: stringResource(R.string.tech_no_signal)
                     InstrumentTag(
                         text = freqText,
                         accent = displayBand != null,
-                        modifier = Modifier.widthIn(max = 156.dp)
+                        modifier = Modifier.widthIn(max = 148.dp)
                     )
                 }
 
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(2.dp))
                 InstrumentCollapseToggle(collapsed = isCollapsed, onToggle = onToggleCollapsed)
+                InstrumentDragHandle(dragHandleModifier)
             }
 
             if (isCollapsed) {
-                Spacer(Modifier.height(8.dp))
-                InstrumentSummaryLine(
-                    text = stringResource(
-                        R.string.card_summary_radio,
-                        if (hasValidSignal) "$rsrp" else "--",
-                        if (hasValidSignal) "$sinr" else "--",
-                        if (hasValidSignal) "$rsrq" else "--"
-                    )
+                Spacer(Modifier.height(4.dp))
+                val muted = MaterialTheme.colorScheme.onSurfaceVariant
+                val summary = buildAnnotatedString {
+                    if (hasValidSignal) {
+                        withStyle(SpanStyle(color = getRsrpColor(rsrp, night), fontWeight = FontWeight.SemiBold)) {
+                            append("$rsrp dBm")
+                        }
+                        withStyle(SpanStyle(color = muted)) { append(" \u00B7 ") }
+                        withStyle(SpanStyle(color = getSinrColor(sinr, night), fontWeight = FontWeight.SemiBold)) {
+                            append("$sinr dB")
+                        }
+                        withStyle(SpanStyle(color = muted)) { append(" \u00B7 ") }
+                        withStyle(SpanStyle(color = getRsrqColor(rsrq, night), fontWeight = FontWeight.SemiBold)) {
+                            append("$rsrq dB")
+                        }
+                    } else {
+                        withStyle(SpanStyle(color = muted)) {
+                            append("-- dBm \u00B7 -- dB \u00B7 -- dB")
+                        }
+                    }
+                }
+                Text(
+                    text = summary,
+                    style = MonoLabel.copy(fontSize = 11.sp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth()
                 )
             } else {
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(10.dp))
 
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     MetricColumnItem(
@@ -145,6 +175,15 @@ fun SignalTechCard(
                         modifier = Modifier.weight(1f)
                     )
 
+                    if (selectedMetric == ChartMetric.RSRQ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight(0.6f)
+                                .width(1.dp)
+                                .background(MaterialTheme.colorScheme.outlineVariant)
+                        )
+                    }
+
                     MetricColumnItem(
                         label = stringResource(R.string.tech_sinr),
                         valueText = if (hasValidSignal) "$sinr" else "--",
@@ -154,6 +193,15 @@ fun SignalTechCard(
                         onClick = { onMetricSelected(ChartMetric.SINR) },
                         modifier = Modifier.weight(1f)
                     )
+
+                    if (selectedMetric == ChartMetric.RSRP) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight(0.6f)
+                                .width(1.dp)
+                                .background(MaterialTheme.colorScheme.outlineVariant)
+                        )
+                    }
 
                     MetricColumnItem(
                         label = stringResource(R.string.tech_rsrq),
@@ -167,16 +215,22 @@ fun SignalTechCard(
                 }
 
                 if (isChartVisible) {
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(10.dp))
                     InstrumentDivider()
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(10.dp))
 
+                    val liveVal = if (!hasValidSignal) null else when (selectedMetric) {
+                        ChartMetric.RSRP -> rsrp.toFloat()
+                        ChartMetric.SINR -> sinr
+                        ChartMetric.RSRQ -> rsrq.toFloat()
+                    }
                     SignalLineChart(
                         history = history,
                         isConnected = isConnected,
                         metric = selectedMetric,
                         chartTimeRange = chartTimeRange,
-                        is5g = is5g
+                        is5g = is5g,
+                        liveValue = liveVal
                     )
                 }
 
@@ -236,9 +290,9 @@ fun MetricColumnItem(
     val shape = RoundedCornerShape(10.dp)
     val bg by animateColorAsState(
         targetValue = if (isSelected) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
         } else {
-            MaterialTheme.colorScheme.surfaceVariant
+            Color.Transparent
         },
         animationSpec = RetroMotion.value(motion),
         label = "rf-tile-bg"
@@ -247,7 +301,7 @@ fun MetricColumnItem(
         targetValue = if (isSelected) {
             MaterialTheme.colorScheme.primary
         } else {
-            MaterialTheme.colorScheme.outlineVariant
+            Color.Transparent
         },
         animationSpec = RetroMotion.value(motion),
         label = "rf-tile-border"

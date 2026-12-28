@@ -1,5 +1,6 @@
 package com.example.odumonitor.ui.dashboard.components
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.animation.animateContentSize
 import androidx.compose.material3.MaterialTheme
@@ -32,77 +33,96 @@ fun GatewayDetailsCard(
     onToggleCollapsed: () -> Unit = {},
     dragHandleModifier: Modifier = Modifier
 ) {
+    val hasAuth = isConnected && signal.isRouterLoggedIn
+    val dayTotal = signal.dayRxBytes + signal.dayTxBytes
+    val monthTotal = signal.monthRxBytes + signal.monthTxBytes
     val metrics = listOf(
         GatewayMetric(
             label = stringResource(R.string.metric_wan_ip),
-            value = if (isConnected) signal.wanIp ?: "-" else "-",
+            value = if (hasAuth) signal.wanIp ?: "-" else "-",
             mono = true
         ),
         GatewayMetric(
             label = stringResource(R.string.metric_sim_no),
-            value = if (isConnected) signal.simPhoneNumber ?: "-" else "-",
+            value = if (hasAuth) signal.simPhoneNumber ?: "-" else "-",
             mono = true
         ),
         GatewayMetric(
             label = stringResource(R.string.metric_cpu_temp),
-            value = if (isConnected) {
+            value = if (hasAuth) {
                 signal.cpuTemp?.let { stringResource(R.string.unit_celsius, it) } ?: "-"
             } else "-"
         ),
         GatewayMetric(
             label = stringResource(R.string.metric_devices),
-            value = if (isConnected) signal.connectedDevicesCount.toString() else "-"
+            value = if (hasAuth) signal.connectedDevicesCount.toString() else "-"
         ),
         GatewayMetric(
             label = stringResource(R.string.metric_today),
-            value = if (isConnected && signal.dayRxBytes > 0) formatBytesDetailed(signal.dayRxBytes) else "-"
+            value = if (hasAuth && dayTotal > 0L) formatBytesDetailed(dayTotal) else "-",
+            detail = if (hasAuth && dayTotal > 0L) {
+                "\u2193 ${formatBytesDetailed(signal.dayRxBytes)} \u00B7 \u2191 ${formatBytesDetailed(signal.dayTxBytes)}"
+            } else null
         ),
         GatewayMetric(
             label = stringResource(R.string.metric_month),
-            value = if (isConnected && signal.monthRxBytes > 0) formatBytesDetailed(signal.monthRxBytes) else "-"
+            value = if (hasAuth && monthTotal > 0L) formatBytesDetailed(monthTotal) else "-",
+            detail = if (hasAuth && monthTotal > 0L) {
+                "\u2193 ${formatBytesDetailed(signal.monthRxBytes)} \u00B7 \u2191 ${formatBytesDetailed(signal.monthTxBytes)}"
+            } else null
         ),
         GatewayMetric(
             label = stringResource(R.string.metric_uptime),
-            value = if (isConnected) {
+            value = if (hasAuth) {
                 signal.deviceUptimeSeconds?.let { FrequencyConverter.formatUptime(it) } ?: "-"
             } else "-",
             mono = true
         ),
         GatewayMetric(
             label = stringResource(R.string.metric_session),
-            value = if (isConnected) FrequencyConverter.formatUptime(signal.connectionDurationSeconds) else "-",
+            value = if (hasAuth && signal.connectionDurationSeconds > 0L) {
+                FrequencyConverter.formatUptime(signal.connectionDurationSeconds)
+            } else "-",
             mono = true
         )
     )
 
     val motion = LocalMotionScale.current
     InstrumentPlate(modifier = modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp).animateContentSize(animationSpec = RetroMotion.layout(motion))) {
+        Column(
+            modifier = Modifier
+                .padding(horizontal = 16.dp, vertical = if (isCollapsed) 12.dp else 14.dp)
+                .animateContentSize(animationSpec = RetroMotion.layout(motion))
+        ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onToggleCollapsed),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                InstrumentDragHandle(dragHandleModifier)
-                Spacer(Modifier.width(6.dp))
                 Text(
                     text = stringResource(R.string.section_gateway),
                     style = EditorialTitle,
                     color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
 
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(4.dp))
                 InstrumentCollapseToggle(collapsed = isCollapsed, onToggle = onToggleCollapsed)
+                InstrumentDragHandle(dragHandleModifier)
             }
 
             if (isCollapsed) {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(4.dp))
                 InstrumentSummaryLine(
                     text = stringResource(
                         R.string.card_summary_gateway,
-                        metrics[0].value,
-                        metrics[6].value
+                        metrics[4].value,
+                        metrics[2].value,
+                        metrics[3].value
                     )
                 )
             } else {
@@ -134,7 +154,8 @@ fun GatewayDetailsCard(
 private data class GatewayMetric(
     val label: String,
     val value: String,
-    val mono: Boolean = false
+    val mono: Boolean = false,
+    val detail: String? = null
 )
 
 @Composable
@@ -153,5 +174,15 @@ private fun GatewayMetricItem(metric: GatewayMetric, modifier: Modifier = Modifi
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
+        if (!metric.detail.isNullOrBlank()) {
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = metric.detail,
+                style = MonoLabel.copy(fontSize = 10.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }

@@ -21,7 +21,7 @@ class PacketIntegrityTest {
     }
 
     @Test
-    fun dropsWinSeverity_andLossUsesBothDirections() {
+    fun negligibleLoss_staysCalmWhileKeepingExactCountsAndRate() {
         val packets = PacketIntegrity(
             rxErrors = 34L,
             rxDrops = 26L,
@@ -32,9 +32,27 @@ class PacketIntegrityTest {
         assertEquals(34L, packets.errorTotal)
         assertEquals(52L, packets.dropTotal)
         assertEquals(86L, packets.badTotal)
-        assertEquals(2, packets.severity)
+        assertEquals(0, packets.severity)
         assertTrue(packets.hasTrouble)
+        assertTrue(!packets.hasSignificantTrouble)
         assertEquals(86.0 / 50_245_317.0, packets.lossFraction!!, 1e-12)
+    }
+
+    @Test
+    fun elevatedAndCriticalLoss_scaleSeverityByRatio() {
+        val warning = PacketIntegrity(
+            rxErrors = 150L,
+            rxPackets = 100_000L // 0.15%
+        )
+        assertEquals(1, warning.severity)
+        assertTrue(warning.hasSignificantTrouble)
+
+        val critical = PacketIntegrity(
+            rxDrops = 1_500L,
+            rxPackets = 100_000L // 1.5%
+        )
+        assertEquals(2, critical.severity)
+        assertTrue(critical.hasSignificantTrouble)
     }
 
     @Test

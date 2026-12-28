@@ -11,11 +11,13 @@ import com.example.odumonitor.data.local.ChartTimeRange
 import com.example.odumonitor.data.local.HistoryRetention
 import com.example.odumonitor.data.local.NotificationConfig
 import com.example.odumonitor.data.local.RouterCredentials
+import com.example.odumonitor.data.local.StorageStats
 import com.example.odumonitor.data.local.UiPreferences
 import com.example.odumonitor.data.local.WidgetConfig
 import com.example.odumonitor.data.local.WidgetPreferences
 import com.example.odumonitor.data.model.OduSignalState
 import com.example.odumonitor.data.repository.OduRepository
+import com.example.odumonitor.data.repository.OduTelemetryHub
 import com.example.odumonitor.data.update.AppUpdateService
 import com.example.odumonitor.data.update.AppUpdateState
 import com.example.odumonitor.service.OduMonitorService
@@ -26,6 +28,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -46,6 +49,7 @@ data class DashboardUiState(
     val collapsedCards: Set<String> = emptySet(),
     val cardOrder: List<String> = MonitorCard.defaultOrder,
     val historyRetention: HistoryRetention = HistoryRetention.TWENTY_FOUR_HOURS,
+    val storageStats: StorageStats = StorageStats(),
     val isRefreshing: Boolean = true,
     val appearanceConfig: AppearanceConfig = AppearanceConfig(),
     val widgetConfig: WidgetConfig = WidgetConfig(),
@@ -102,11 +106,51 @@ class DashboardViewModel(
         const val BAND_CAPS_RETRY_COOLDOWN_MS = 5L * 60L * 1000L
     }
 
+    fun startPolling() {
+        pollingJob?.cancel()
+        OduTelemetryHub.setUiInterval(_uiState.value.pollingIntervalMs)
+        pollingJob = viewModelScope.launch {
+            OduTelemetryHub.latestSignal.filterNotNull().collect { newState ->
+                if (newState.isConnected && !_uiState.value.supportedBands.isPopulated) {
+                    ensureSupportedBandsLoaded()
+                }
+                val activeRange = _uiState.value.chartTimeRange
+                val updatedHistory = loadHistoryForActiveRange(activeRange, newState)
+                _uiState.value = if (_uiState.value.chartTimeRange == activeRange) {
+                    _uiState.value.copy(
+                        signalState = newState,
+                        signalHistory = updatedHistory,
+                        isRefreshing = false
+                    )
+                } else {
+                    _uiState.value.copy(
+                        signalState = newState,
+                        isRefreshing = false
+                    )
+                }
+            }
+        }
+    }
+
     init {
+        OduTelemetryHub.acquireUi(context, _uiState.value.pollingIntervalMs)
         startPolling()
+        refreshStorageStats()
         val elapsedSinceLastCheck = System.currentTimeMillis() - widgetPrefs.getLastOtaCheckMs()
         if (elapsedSinceLastCheck >= OTA_AUTO_CHECK_INTERVAL_MS) {
             checkForAppUpdate(silent = true)
+        }
+    }
+
+    override fun onCleared() {
+        OduTelemetryHub.releaseUi()
+        super.onCleared()
+    }
+
+    private fun refreshStorageStats() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val stats = repository.getStorageStats()
+            _uiState.value = _uiState.value.copy(storageStats = stats)
         }
     }
 
@@ -174,36 +218,11 @@ class DashboardViewModel(
         }
     }
 
-    fun startPolling() {
-        pollingJob?.cancel()
-        pollingJob = viewModelScope.launch {
-            repository.getSignalStream(_uiState.value.pollingIntervalMs).collect { newState ->
-                if (newState.isConnected && !_uiState.value.supportedBands.isPopulated) {
-                    ensureSupportedBandsLoaded()
-                }
-                val activeRange = _uiState.value.chartTimeRange
-                val updatedHistory = loadHistoryForActiveRange(activeRange, newState)
-                _uiState.value = if (_uiState.value.chartTimeRange == activeRange) {
-                    _uiState.value.copy(
-                        signalState = newState,
-                        signalHistory = updatedHistory,
-                        isRefreshing = false
-                    )
-                } else {
-                    _uiState.value.copy(
-                        signalState = newState,
-                        isRefreshing = false
-                    )
-                }
-            }
-        }
-    }
-
     fun setPollingInterval(intervalMs: Long) {
         val nextState = _uiState.value.copy(pollingIntervalMs = intervalMs)
         _uiState.value = nextState
         persistCurrentUiPreferences(nextState)
-        startPolling()
+        OduTelemetryHub.setUiInterval(intervalMs)
     }
 
     fun setChartTimeRange(range: ChartTimeRange) {
@@ -233,9 +252,13 @@ class DashboardViewModel(
     }
 
     fun setSelectedTab(tabIndex: Int) {
-        val nextState = _uiState.value.copy(selectedTab = tabIndex.coerceIn(0, 2))
+        val clamped = tabIndex.coerceIn(0, 2)
+        val nextState = _uiState.value.copy(selectedTab = clamped)
         _uiState.value = nextState
         persistCurrentUiPreferences(nextState)
+        if (clamped == 2) {
+            refreshStorageStats()
+        }
     }
 
     fun toggleCardCollapsed(cardId: String) {
@@ -269,13 +292,19 @@ class DashboardViewModel(
         _uiState.value = _uiState.value.copy(historyRetention = retention)
         viewModelScope.launch(Dispatchers.IO) {
             repository.saveHistoryRetention(retention)
+            val stats = repository.getStorageStats()
+            _uiState.value = _uiState.value.copy(storageStats = stats)
         }
     }
 
     fun clearSignalHistory() {
         viewModelScope.launch(Dispatchers.IO) {
             repository.clearAllHistory()
-            _uiState.value = _uiState.value.copy(signalHistory = emptyList())
+            val stats = repository.getStorageStats()
+            _uiState.value = _uiState.value.copy(
+                signalHistory = emptyList(),
+                storageStats = stats
+            )
         }
     }
 
@@ -283,7 +312,7 @@ class DashboardViewModel(
         refreshJob?.cancel()
         refreshJob = viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isRefreshing = true)
-            val newState = repository.fetchCurrentSignalOnce()
+            val newState = OduTelemetryHub.refreshNow(context, forceSlowRefresh = true)
             val activeRange = _uiState.value.chartTimeRange
             val updatedHistory = loadHistoryForActiveRange(activeRange, newState)
             _uiState.value = if (_uiState.value.chartTimeRange == activeRange) {
@@ -305,6 +334,9 @@ class DashboardViewModel(
         widgetPrefs.saveWidgetConfig(config)
         _uiState.value = _uiState.value.copy(widgetConfig = config)
         WidgetUpdateManager.scheduleWidgetUpdates(context, config.updateIntervalMinutes)
+        if (config.updateIntervalMinutes <= 0) {
+            WidgetUpdateManager.triggerImmediateSync(context)
+        }
     }
 
     fun updateAppearanceConfig(config: AppearanceConfig) {
@@ -471,6 +503,17 @@ class DashboardViewModel(
     fun unlock5gCell() {
         executeRadioAction(localizedContext().getString(R.string.vm_action_unlock_5g_cell)) {
             repository.unlock5gCell()
+        }
+    }
+
+    fun resetAllLocks() {
+        val caps = _uiState.value.supportedBands
+        val effective4g = caps.lte4gBands.ifEmpty { com.example.odumonitor.util.FrequencyConverter.SUPPORTED_4G_BANDS }
+        val effective5g = caps.effective5gBands.ifEmpty {
+            com.example.odumonitor.util.FrequencyConverter.FULL_5G_BANDS.mapNotNull { it.toIntOrNull() }
+        }
+        executeRadioAction(localizedContext().getString(R.string.vm_action_reset_all_locks)) {
+            repository.resetAllLocks(effective4g, effective5g)
         }
     }
 

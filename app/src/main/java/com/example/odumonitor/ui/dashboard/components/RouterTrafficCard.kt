@@ -12,8 +12,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.odumonitor.R
 import com.example.odumonitor.data.local.AppearanceConfig
 import com.example.odumonitor.data.local.ChartTimeRange
@@ -34,7 +39,6 @@ fun RouterTrafficCard(
     chartTimeRange: ChartTimeRange,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
-    pollingIntervalMs: Long = 3000L,
     appearanceConfig: AppearanceConfig = AppearanceConfig(),
     isCollapsed: Boolean = false,
     onToggleCollapsed: () -> Unit = {},
@@ -44,26 +48,27 @@ fun RouterTrafficCard(
     val downloadColor = MaterialTheme.colorScheme.primary
     val uploadColor = MaterialTheme.colorScheme.onSurface
     val isConnected = signal.isConnected
-    val intervalTag = "${pollingIntervalMs / 1000}s"
 
     InstrumentPlate(modifier = modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .animateContentSize(animationSpec = RetroMotion.layout(motion))
-                .padding(16.dp)
+                .padding(horizontal = 16.dp, vertical = if (isCollapsed) 12.dp else 14.dp)
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onToggleCollapsed),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                InstrumentDragHandle(dragHandleModifier)
-                Spacer(Modifier.width(6.dp))
                 Text(
                     text = stringResource(R.string.section_throughput),
                     style = EditorialTitle,
                     color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
 
@@ -74,28 +79,49 @@ fun RouterTrafficCard(
                 }
                 Box(
                     modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .clickable(onClick = onOpenSettings),
+                        .heightIn(min = 36.dp)
+                        .clickable(onClick = onOpenSettings)
+                        .padding(horizontal = 4.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     InstrumentTag(
-                        text = "$stateLabel \u00B7 $intervalTag",
+                        text = stateLabel,
                         accent = isConnected && signal.isRouterLoggedIn
                     )
                 }
 
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(2.dp))
                 InstrumentCollapseToggle(collapsed = isCollapsed, onToggle = onToggleCollapsed)
+                InstrumentDragHandle(dragHandleModifier)
             }
 
             if (isCollapsed) {
-                Spacer(Modifier.height(8.dp))
-                InstrumentSummaryLine(
-                    text = stringResource(
-                        R.string.card_summary_traffic,
-                        if (isConnected && signal.trafficAvailable) formatSpeed(signal.downloadSpeedBps) else "--",
-                        if (isConnected && signal.trafficAvailable) formatSpeed(signal.uploadSpeedBps) else "--"
-                    )
+                Spacer(Modifier.height(4.dp))
+                val hasSpeed = isConnected && signal.trafficAvailable
+                val dl = if (hasSpeed) formatSpeed(signal.downloadSpeedBps) else "--"
+                val ul = if (hasSpeed) formatSpeed(signal.uploadSpeedBps) else "--"
+                val muted = MaterialTheme.colorScheme.onSurfaceVariant
+                val summary = buildAnnotatedString {
+                    withStyle(
+                        SpanStyle(
+                            color = if (hasSpeed) downloadColor else muted,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    ) { append("\u2193 $dl") }
+                    withStyle(SpanStyle(color = muted)) { append(" \u00B7 ") }
+                    withStyle(
+                        SpanStyle(
+                            color = if (hasSpeed) uploadColor else muted,
+                            fontWeight = FontWeight.Medium
+                        )
+                    ) { append("\u2191 $ul") }
+                }
+                Text(
+                    text = summary,
+                    style = MonoLabel.copy(fontSize = 11.sp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth()
                 )
             } else {
                 Spacer(Modifier.height(12.dp))
@@ -110,7 +136,9 @@ fun RouterTrafficCard(
                     HeroReadout(
                         label = stringResource(R.string.traffic_download),
                         value = if (isConnected && signal.trafficAvailable) formatSpeed(signal.downloadSpeedBps) else null,
-                        peak = if (isConnected) formatSpeed(signal.peakDownloadSpeedBps) else null,
+                        peak = if (isConnected && signal.trafficAvailable && signal.peakDownloadSpeedBps > 0L) {
+                            formatSpeed(signal.peakDownloadSpeedBps)
+                        } else null,
                         color = downloadColor,
                         motionScale = motion,
                         modifier = Modifier.weight(1f)
@@ -126,7 +154,9 @@ fun RouterTrafficCard(
                     HeroReadout(
                         label = stringResource(R.string.traffic_upload),
                         value = if (isConnected && signal.trafficAvailable) formatSpeed(signal.uploadSpeedBps) else null,
-                        peak = if (isConnected) formatSpeed(signal.peakUploadSpeedBps) else null,
+                        peak = if (isConnected && signal.trafficAvailable && signal.peakUploadSpeedBps > 0L) {
+                            formatSpeed(signal.peakUploadSpeedBps)
+                        } else null,
                         color = uploadColor,
                         motionScale = motion,
                         modifier = Modifier

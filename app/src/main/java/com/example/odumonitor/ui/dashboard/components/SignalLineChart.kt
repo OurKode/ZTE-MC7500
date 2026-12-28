@@ -53,7 +53,8 @@ fun SignalLineChart(
     isConnected: Boolean,
     metric: ChartMetric,
     chartTimeRange: ChartTimeRange = ChartTimeRange.FIVE_MINUTES,
-    is5g: Boolean
+    is5g: Boolean,
+    liveValue: Float? = null
 ) {
     val isDark = LocalRetroSkin.current == RetroSkin.CHARCOAL
     val solidGridColor = MaterialTheme.colorScheme.outlineVariant
@@ -117,17 +118,20 @@ fun SignalLineChart(
         return
     }
 
-    val (minVal, maxVal, avgVal, currentVal) = remember(timedPoints) {
-        val min = timedPoints.minOf { it.value }
-        val max = timedPoints.maxOf { it.value }
+    val (minVal, maxVal, avgVal, currentVal) = remember(timedPoints, liveValue) {
+        val rawMin = timedPoints.minOf { it.value }
+        val rawMax = timedPoints.maxOf { it.value }
+        val min = if (liveValue != null) minOf(rawMin, liveValue) else rawMin
+        val max = if (liveValue != null) maxOf(rawMax, liveValue) else rawMax
         val avg = timedPoints.map { it.value.toDouble() }.average().toFloat()
-        val curr = timedPoints.last().value
+        val curr = liveValue ?: timedPoints.last().value
         listOf(min, max, avg, curr)
     }
 
-    val yMax = maxVal
-    val yMin = if (minVal == maxVal) minVal - 1f else minVal
-    val totalYSpan = (yMax - yMin).coerceAtLeast(0.5f)
+    val yPad = if (minVal == maxVal) 1f else ((maxVal - minVal) * 0.14f).coerceAtLeast(0.5f)
+    val yMax = maxVal + yPad
+    val yMin = minVal - yPad
+    val totalYSpan = (yMax - yMin).coerceAtLeast(1f)
     val yMid = (yMin + yMax) * 0.5f
 
     val chartHeightDp = 132.dp
@@ -289,13 +293,17 @@ fun SignalLineChart(
                     .drawWithCache {
                         val width = size.width
                         val height = size.height
+                        val padX = 4.dp.toPx()
+                        val usableW = (width - padX * 2f).coerceAtLeast(1f)
+                        val padY = 4.dp.toPx()
+                        val usableH = (height - padY * 2f).coerceAtLeast(1f)
                         fun valueToY(v: Float): Float {
                             val norm = ((v - yMin) / totalYSpan).coerceIn(0f, 1f)
-                            return height - (norm * height)
+                            return height - (norm * usableH) - padY
                         }
                         fun mapPt(pt: TimedMetricPoint): Offset {
                             val timeFraction = ((pt.timestampMs - windowStartMs).toFloat() / windowDurationMs.toFloat()).coerceIn(0f, 1f)
-                            return Offset(timeFraction * width, valueToY(pt.value))
+                            return Offset(padX + timeFraction * usableW, valueToY(pt.value))
                         }
 
                         val (goodMin, fairMin) = when (metric) {
@@ -348,23 +356,26 @@ fun SignalLineChart(
                         val gridStrokePx = 1.dp.toPx()
 
                         onDrawBehind {
+                            val goodAlpha = if (isDark) 0.035f else 0.055f
+                            val fairAlpha = if (isDark) 0.02f else 0.045f
+                            val poorAlpha = if (isDark) 0.03f else 0.045f
                             if (goodBottom > 0f) {
                                 drawRect(
-                                    color = goodColor.copy(alpha = 0.07f),
+                                    color = goodColor.copy(alpha = goodAlpha),
                                     topLeft = Offset(0f, 0f),
                                     size = Size(width, goodBottom)
                                 )
                             }
                             if (fairBottom > goodBottom) {
                                 drawRect(
-                                    color = fairColor.copy(alpha = 0.06f),
+                                    color = fairColor.copy(alpha = fairAlpha),
                                     topLeft = Offset(0f, goodBottom),
                                     size = Size(width, fairBottom - goodBottom)
                                 )
                             }
                             if (height > fairBottom) {
                                 drawRect(
-                                    color = poorColor.copy(alpha = 0.06f),
+                                    color = poorColor.copy(alpha = poorAlpha),
                                     topLeft = Offset(0f, fairBottom),
                                     size = Size(width, height - fairBottom)
                                 )
@@ -393,10 +404,14 @@ fun SignalLineChart(
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val width = size.width
                     val height = size.height
+                    val padX = 4.dp.toPx()
+                    val usableW = (width - padX * 2f).coerceAtLeast(1f)
+                    val padY = 4.dp.toPx()
+                    val usableH = (height - padY * 2f).coerceAtLeast(1f)
                     fun mapPt(pt: TimedMetricPoint): Offset {
                         val timeFraction = ((pt.timestampMs - windowStartMs).toFloat() / windowDurationMs.toFloat()).coerceIn(0f, 1f)
                         val norm = ((pt.value - yMin) / totalYSpan).coerceIn(0f, 1f)
-                        return Offset(timeFraction * width, height - (norm * height))
+                        return Offset(padX + timeFraction * usableW, height - (norm * usableH) - padY)
                     }
                     val activeIdx = scrubbedIndex?.takeIf { it in timedPoints.indices }
                     if (activeIdx != null) {

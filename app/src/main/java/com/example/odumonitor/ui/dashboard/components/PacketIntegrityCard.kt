@@ -1,6 +1,7 @@
 package com.example.odumonitor.ui.dashboard.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -13,6 +14,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.odumonitor.R
@@ -45,10 +47,10 @@ fun PacketIntegrityCard(
     val night = LocalRetroSkin.current == RetroSkin.CHARCOAL
     val packets = signal.packetIntegrity()
     val hasCounters = isConnected && packets.hasCounters
-    val hasTrouble = hasCounters && packets.hasTrouble
-    val severity = if (hasTrouble) packets.severity else 0
-    val cardColor = if (hasTrouble) signalContainer(severity, night) else MaterialTheme.colorScheme.surface
-    val borderColor = if (hasTrouble) {
+    val hasAlert = hasCounters && packets.hasSignificantTrouble
+    val severity = if (hasAlert) packets.severity else 0
+    val cardColor = if (hasAlert) signalContainer(severity, night) else MaterialTheme.colorScheme.surface
+    val borderColor = if (hasAlert) {
         signalColor(severity, night).copy(alpha = 0.32f)
     } else {
         MaterialTheme.colorScheme.outline
@@ -60,43 +62,52 @@ fun PacketIntegrityCard(
         color = cardColor,
         borderColor = borderColor
     ) {
-        Column(modifier = Modifier.padding(16.dp).animateContentSize(animationSpec = RetroMotion.layout(motion))) {
+        Column(
+            modifier = Modifier
+                .padding(horizontal = 16.dp, vertical = if (isCollapsed) 12.dp else 14.dp)
+                .animateContentSize(animationSpec = RetroMotion.layout(motion))
+        ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onToggleCollapsed),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                InstrumentDragHandle(dragHandleModifier)
-                Spacer(Modifier.width(6.dp))
                 Text(
                     text = stringResource(R.string.section_link_integrity),
                     style = EditorialTitle,
                     color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
+                Spacer(Modifier.width(6.dp))
                 PacketStatusBadge(packets = packets, isConnected = isConnected, severity = severity)
 
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(2.dp))
                 InstrumentCollapseToggle(collapsed = isCollapsed, onToggle = onToggleCollapsed)
+                InstrumentDragHandle(dragHandleModifier)
             }
 
             if (isCollapsed) {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(4.dp))
                 InstrumentSummaryLine(
                     text = stringResource(
                         R.string.card_summary_packets,
                         if (hasCounters) formatLoss(packets.lossFraction) else "--",
-                        if (hasCounters) formatCount(packets.rxDrops + packets.txDrops) else "--"
+                        if (hasCounters) formatCount(packets.errorTotal) else "--",
+                        if (hasCounters) formatCount(packets.dropTotal) else "--"
                     )
                 )
             } else {
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(16.dp))
 
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(
                         text = if (hasCounters) formatLoss(packets.lossFraction) else "--",
                         style = HeroNumeral,
-                        color = if (hasTrouble) signalColor(severity, night) else MaterialTheme.colorScheme.onSurface
+                        color = if (hasAlert) signalColor(severity, night) else MaterialTheme.colorScheme.onSurface
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
@@ -135,7 +146,7 @@ fun PacketIntegrityCard(
                                 PacketCounter(
                                     label = label,
                                     value = if (hasCounters) value else null,
-                                    alert = hasCounters && value > 0L,
+                                    alertLevel = if (hasCounters && value > 0L && hasAlert) severity else 0,
                                     night = night,
                                     modifier = Modifier.weight(1f)
                                 )
@@ -182,7 +193,7 @@ fun PacketAlertStrip(
 ) {
     val night = LocalRetroSkin.current == RetroSkin.CHARCOAL
     val packets = signal.packetIntegrity()
-    if (!isConnected || !packets.hasTrouble) return
+    if (!isConnected || !packets.hasSignificantTrouble) return
     val severity = packets.severity
     val ink = signalColor(severity, night)
 
@@ -231,26 +242,27 @@ private fun PacketStatusBadge(packets: PacketIntegrity, isConnected: Boolean, se
     val hasCounters = isConnected && packets.hasCounters
     val level = when {
         !hasCounters -> 1
-        packets.hasTrouble -> severity
+        packets.hasSignificantTrouble -> severity
         else -> 0
     }
     val label = when {
         !isConnected -> stringResource(R.string.packet_state_waiting)
         !packets.hasCounters -> stringResource(R.string.packet_state_unknown)
-        packets.dropTotal > 0L -> stringResource(R.string.packet_degraded)
-        packets.errorTotal > 0L -> stringResource(R.string.packet_watch)
+        severity >= 2 -> stringResource(R.string.packet_degraded)
+        severity == 1 -> stringResource(R.string.packet_watch)
+        packets.hasTrouble -> stringResource(R.string.packet_minor)
         else -> stringResource(R.string.packet_clean)
     }
-    val foreground = if (hasCounters) {
-        signalColor(level, night)
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
+    val foreground = when {
+        !hasCounters -> MaterialTheme.colorScheme.onSurfaceVariant
+        packets.hasTrouble && !packets.hasSignificantTrouble -> MaterialTheme.colorScheme.onSurfaceVariant
+        else -> signalColor(level, night)
     }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        if (hasCounters) {
+        if (hasCounters && (!packets.hasTrouble || packets.hasSignificantTrouble)) {
             SignalLed(level = level, size = 6.dp)
         }
         Text(
@@ -337,7 +349,7 @@ private fun LossCompositionBar(packets: PacketIntegrity, hasCounters: Boolean, n
 private fun PacketCounter(
     label: String,
     value: Long?,
-    alert: Boolean,
+    alertLevel: Int,
     night: Boolean,
     modifier: Modifier = Modifier
 ) {
@@ -352,7 +364,7 @@ private fun PacketCounter(
             Text(
                 text = value?.let { formatCount(it) } ?: "--",
                 style = MetricValue,
-                color = if (alert) signalColor(2, night) else MaterialTheme.colorScheme.onSurface
+                color = if (alertLevel > 0) signalColor(alertLevel, night) else MaterialTheme.colorScheme.onSurface
             )
             if (value != null) {
                 Spacer(Modifier.width(4.dp))
