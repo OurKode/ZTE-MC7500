@@ -199,16 +199,17 @@ private fun buildPacketText(context: Context, signal: OduSignalState): WidgetPac
             severity = null,
             lossValue = "--",
             dropLine = loginRequired,
-            errorLine = context.getString(R.string.widget_drop_summary, "--"),
+            errorLine = "",
             splitLine = null
         )
     }
 
     val severity = integrity.severity
-    val badge = when (severity) {
-        0 -> context.getString(R.string.widget_packets_clean)
-        1 -> context.getString(R.string.widget_packets_errors)
-        else -> context.getString(R.string.widget_packets_drops)
+    val badge = when {
+        !integrity.hasTrouble -> context.getString(R.string.widget_packets_clean)
+        severity >= 2 -> context.getString(R.string.widget_packets_drops)
+        severity == 1 -> context.getString(R.string.widget_packets_errors)
+        else -> context.getString(R.string.widget_packets_clean)
     }
 
     return WidgetPacketText(

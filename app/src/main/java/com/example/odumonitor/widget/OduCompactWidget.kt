@@ -3,6 +3,8 @@ package com.example.odumonitor.widget
 import android.content.Context
 import android.content.Intent
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
@@ -36,6 +38,7 @@ import com.example.odumonitor.data.local.AppearanceConfig
 import com.example.odumonitor.data.local.WidgetConfig
 import com.example.odumonitor.data.local.WidgetPreferences
 import com.example.odumonitor.data.model.OduSignalState
+import com.example.odumonitor.data.repository.OduTelemetryHub
 import com.example.odumonitor.worker.WidgetUpdateManager
 
 class OduCompactWidgetReceiver : GlanceAppWidgetReceiver() {
@@ -55,13 +58,15 @@ class OduCompactWidget : GlanceAppWidget() {
         val config = runCatching { prefs.getWidgetConfig() }.getOrDefault(WidgetConfig())
         val appearance = runCatching { prefs.getAppearanceConfig() }.getOrDefault(AppearanceConfig())
         val colors = widgetColors(appearance.skin)
-        val signal = loadWidgetSignal(context)
-        val text = widgetText(context, signal, config, detailed = false)
+        val initialSignal = loadWidgetSignal(context)
         val launchIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
 
         provideContent {
+            val liveSignal by OduTelemetryHub.latestSignal.collectAsState(initial = initialSignal)
+            val signal = liveSignal ?: initialSignal
+            val text = widgetText(context, signal, config, detailed = false)
             GlanceTheme {
                 CompactWidgetContent(signal, text, colors, launchIntent)
             }
@@ -117,15 +122,17 @@ fun CompactWidgetContent(
                 )
                 Box(
                     modifier = GlanceModifier
+                        .width(32.dp)
+                        .height(26.dp)
                         .cornerRadius(6.dp)
-                        .padding(horizontal = 4.dp, vertical = 2.dp)
-                        .clickable(actionRunCallback<RefreshCompactWidgetAction>())
+                        .clickable(actionRunCallback<RefreshCompactWidgetAction>()),
+                    contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = "\u21bb",
                         style = TextStyle(
-                            color = colors.ink2,
-                            fontSize = 13.sp,
+                            color = colors.ink,
+                            fontSize = 15.sp,
                             fontWeight = FontWeight.Bold
                         )
                     )

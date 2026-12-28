@@ -3,6 +3,8 @@ package com.example.odumonitor.widget
 import android.content.Context
 import android.content.Intent
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
@@ -37,6 +39,7 @@ import com.example.odumonitor.data.local.AppearanceConfig
 import com.example.odumonitor.data.local.WidgetConfig
 import com.example.odumonitor.data.local.WidgetPreferences
 import com.example.odumonitor.data.model.OduSignalState
+import com.example.odumonitor.data.repository.OduTelemetryHub
 import com.example.odumonitor.worker.WidgetUpdateManager
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -59,13 +62,15 @@ class OduDetailedWidget : GlanceAppWidget() {
         val config = runCatching { prefs.getWidgetConfig() }.getOrDefault(WidgetConfig())
         val appearance = runCatching { prefs.getAppearanceConfig() }.getOrDefault(AppearanceConfig())
         val colors = widgetColors(appearance.skin)
-        val signal = loadWidgetSignal(context)
-        val text = widgetText(context, signal, config, detailed = true)
+        val initialSignal = loadWidgetSignal(context)
         val launchIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
 
         provideContent {
+            val liveSignal by OduTelemetryHub.latestSignal.collectAsState(initial = initialSignal)
+            val signal = liveSignal ?: initialSignal
+            val text = widgetText(context, signal, config, detailed = true)
             GlanceTheme {
                 DetailedWidgetContent(signal, config, text, colors, launchIntent)
             }
@@ -93,7 +98,7 @@ fun DetailedWidgetContent(
             .fillMaxSize()
             .background(colors.shell)
             .cornerRadius(16.dp)
-            .padding(12.dp)
+            .padding(10.dp)
             .clickable(actionStartActivity(launchIntent))
     ) {
         Column(modifier = GlanceModifier.fillMaxSize()) {
@@ -140,29 +145,31 @@ fun DetailedWidgetContent(
 
                 Box(
                     modifier = GlanceModifier
+                        .width(36.dp)
+                        .height(28.dp)
                         .cornerRadius(6.dp)
-                        .padding(horizontal = 4.dp, vertical = 2.dp)
-                        .clickable(actionRunCallback<RefreshDetailedWidgetAction>())
+                        .clickable(actionRunCallback<RefreshDetailedWidgetAction>()),
+                    contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = "\u21bb",
                         style = TextStyle(
-                            color = colors.ink2,
-                            fontSize = 13.sp,
+                            color = colors.ink,
+                            fontSize = 16.sp,
                             fontWeight = FontWeight.Bold
                         )
                     )
                 }
             }
 
-            Spacer(modifier = GlanceModifier.height(6.dp))
+            Spacer(modifier = GlanceModifier.height(5.dp))
             Box(
                 modifier = GlanceModifier
                     .fillMaxWidth()
                     .height(1.dp)
                     .background(colors.hairline)
             ) {}
-            Spacer(modifier = GlanceModifier.height(8.dp))
+            Spacer(modifier = GlanceModifier.height(6.dp))
 
             if (!signal.isConnected) {
                 HairlinePlate(
@@ -209,7 +216,7 @@ fun DetailedWidgetContent(
                                 )
                             }
                             if (text.fiveG != null && text.fourG != null) {
-                                Spacer(modifier = GlanceModifier.width(8.dp))
+                                Spacer(modifier = GlanceModifier.width(6.dp))
                             }
                             text.fourG?.let { fourG ->
                                 DetailedSignalCard(
@@ -223,7 +230,7 @@ fun DetailedWidgetContent(
                     }
 
                     if (hasRow1 && hasRow2) {
-                        Spacer(modifier = GlanceModifier.height(8.dp))
+                        Spacer(modifier = GlanceModifier.height(6.dp))
                     }
 
                     if (hasRow2) {
@@ -236,7 +243,7 @@ fun DetailedWidgetContent(
                                 )
                             }
                             if (text.packets != null && text.traffic != null) {
-                                Spacer(modifier = GlanceModifier.width(8.dp))
+                                Spacer(modifier = GlanceModifier.width(6.dp))
                             }
                             text.traffic?.let { traffic ->
                                 TrafficGatewayBentoCard(
@@ -265,7 +272,7 @@ private fun DetailedSignalCard(
         modifier = modifier,
         outerCorner = 12.dp,
         innerCorner = 11.dp,
-        innerPadding = 10.dp
+        innerPadding = 8.dp
     ) {
         Column(modifier = GlanceModifier.fillMaxSize()) {
             Row(
@@ -291,7 +298,7 @@ private fun DetailedSignalCard(
                 }
             }
 
-            Spacer(modifier = GlanceModifier.height(5.dp))
+            Spacer(modifier = GlanceModifier.height(3.dp))
 
             Row(
                 modifier = GlanceModifier.fillMaxWidth(),
@@ -301,7 +308,7 @@ private fun DetailedSignalCard(
                     text = section.rsrpNumber,
                     style = TextStyle(
                         color = colors.ink,
-                        fontSize = 22.sp,
+                        fontSize = 19.sp,
                         fontWeight = FontWeight.Bold
                     ),
                     maxLines = 1
@@ -324,19 +331,15 @@ private fun DetailedSignalCard(
                 }
             }
 
-            Spacer(modifier = GlanceModifier.height(4.dp))
-
-            section.snr?.let { snr ->
+            val qualityLine = listOfNotNull(
+                section.snr?.removeSuffix(" dB"),
+                section.rsrq?.removeSuffix(" dB")
+            ).distinct().joinToString(" · ")
+            if (qualityLine.isNotEmpty()) {
+                Spacer(modifier = GlanceModifier.height(2.dp))
                 Text(
-                    text = snr,
-                    style = TextStyle(color = colors.ink2, fontSize = 10.sp),
-                    maxLines = 1
-                )
-            }
-            section.rsrq?.let { rsrq ->
-                Text(
-                    text = rsrq,
-                    style = TextStyle(color = colors.ink2, fontSize = 10.sp),
+                    text = qualityLine,
+                    style = TextStyle(color = colors.ink2, fontSize = 9.sp),
                     maxLines = 1
                 )
             }
@@ -362,7 +365,7 @@ private fun PacketIntegrityBentoCard(
         modifier = modifier,
         outerCorner = 12.dp,
         innerCorner = 11.dp,
-        innerPadding = 10.dp
+        innerPadding = 8.dp
     ) {
         Column(modifier = GlanceModifier.fillMaxSize()) {
             Row(
@@ -387,28 +390,28 @@ private fun PacketIntegrityBentoCard(
                 )
             }
 
-            Spacer(modifier = GlanceModifier.height(5.dp))
+            Spacer(modifier = GlanceModifier.height(3.dp))
 
             Text(
                 text = packets.lossValue,
                 style = TextStyle(
                     color = colors.ink,
-                    fontSize = 20.sp,
+                    fontSize = 18.sp,
                     fontWeight = FontWeight.Bold
                 ),
                 maxLines = 1
             )
 
-            Spacer(modifier = GlanceModifier.height(4.dp))
+            Spacer(modifier = GlanceModifier.height(2.dp))
 
+            val summaryLine = if (packets.errorLine.isNotEmpty()) {
+                "${packets.dropLine} · ${packets.errorLine}"
+            } else {
+                packets.dropLine
+            }
             Text(
-                text = packets.dropLine,
-                style = TextStyle(color = colors.ink2, fontSize = 10.sp),
-                maxLines = 1
-            )
-            Text(
-                text = packets.errorLine,
-                style = TextStyle(color = colors.ink2, fontSize = 10.sp),
+                text = summaryLine,
+                style = TextStyle(color = colors.ink2, fontSize = 9.sp),
                 maxLines = 1
             )
             packets.splitLine?.let { split ->
@@ -433,7 +436,7 @@ private fun TrafficGatewayBentoCard(
         modifier = modifier,
         outerCorner = 12.dp,
         innerCorner = 11.dp,
-        innerPadding = 10.dp
+        innerPadding = 8.dp
     ) {
         Column(modifier = GlanceModifier.fillMaxSize()) {
             Row(
@@ -457,13 +460,13 @@ private fun TrafficGatewayBentoCard(
                 )
             }
 
-            Spacer(modifier = GlanceModifier.height(5.dp))
+            Spacer(modifier = GlanceModifier.height(3.dp))
 
             Text(
                 text = "\u2193 ${traffic.dlSpeed}",
                 style = TextStyle(
                     color = colors.accent,
-                    fontSize = 14.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold
                 ),
                 maxLines = 1
@@ -473,13 +476,13 @@ private fun TrafficGatewayBentoCard(
                 text = "\u2191 ${traffic.ulSpeed}",
                 style = TextStyle(
                     color = colors.ink2,
-                    fontSize = 12.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.Medium
                 ),
                 maxLines = 1
             )
 
-            Spacer(modifier = GlanceModifier.defaultWeight())
+            Spacer(modifier = GlanceModifier.height(3.dp))
 
             val footerText = if (traffic.thermalLine != null) {
                 "${traffic.gatewayLine} · ${traffic.thermalLine}"
