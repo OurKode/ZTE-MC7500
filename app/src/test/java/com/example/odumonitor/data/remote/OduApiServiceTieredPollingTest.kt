@@ -1,0 +1,167 @@
+package com.example.odumonitor.data.remote
+
+import com.example.odumonitor.data.local.RouterCredentials
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.Interceptor
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.Buffer
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+class OduApiServiceTieredPollingTest {
+
+    private val creds = RouterCredentials(
+        host = "192.168.254.1",
+        username = "Admin",
+        password = "secret",
+        isLoginEnabled = true
+    )
+
+    @Before
+    fun setUp() {
+        OduApiService(context = null, client = OkHttpClient()).resetSession()
+        OduApiService.clearReauthCooldown()
+    }
+
+    @After
+    fun tearDown() {
+        OduApiService(context = null, client = OkHttpClient()).resetSession()
+        OduApiService.clearReauthCooldown()
+    }
+
+    @Test
+    fun `second poll sends only fast calls while preserving cached sim and slow payloads`() = runBlocking {
+        val batchMethods = mutableListOf<List<String>>()
+        val interceptor = Interceptor { chain ->
+            val request = chain.request()
+            val buffer = Buffer()
+            request.body?.writeTo(buffer)
+            val arr = Json.parseToJsonElement(buffer.readUtf8()).jsonArray
+            val methods = arr.map { it.jsonObject.getValue("params").jsonArray[2].jsonPrimitive.content }
+            if (methods.firstOrNull() == "nwinfo_get_netinfo") {
+                batchMethods.add(methods)
+            }
+            val respJson = arr.map { el ->
+                val id = el.jsonObject.getValue("id").jsonPrimitive.content
+                val method = el.jsonObject.getValue("params").jsonArray[2].jsonPrimitive.content
+                when (method) {
+                    "web_login_info" -> """{"jsonrpc":"2.0","id":$id,"result":[0,{"zte_web_sault":"SALT"}]}"""
+                    "web_login" -> """{"jsonrpc":"2.0","id":$id,"result":[0,{"result":0,"ubus_rpc_session":"tok_tier"}]}"""
+                    "web_developer_option_login" -> """{"jsonrpc":"2.0","id":$id,"result":[0,{"result":0}]}"""
+                    "nwinfo_get_netinfo" -> """{"jsonrpc":"2.0","id":$id,"result":[0,{"network_type":"ENDC","nr5g_action_band":"n40"}]}"""
+                    "router_get_status" -> """{"jsonrpc":"2.0","id":$id,"result":[0,{"mwan_wanlan1_wan_ipaddr":"10.0.0.1"}]}"""
+                    "get_wwandst" -> """{"jsonrpc":"2.0","id":$id,"result":[0,{"real_rx_speed":1000,"real_tx_speed":500}]}"""
+                    "get_sim_info" -> """{"jsonrpc":"2.0","id":$id,"result":[0,{"msisdn":"+6281111"}]}"""
+                    "router_get_user_list_num" -> """{"jsonrpc":"2.0","id":$id,"result":[0,{"access_total_num":2}]}"""
+                    "get_cpu_temp" -> """{"jsonrpc":"2.0","id":$id,"result":[0,{"cpuss_temp":51}]}"""
+                    "get_device_info" -> """{"jsonrpc":"2.0","id":$id,"result":[0,{"device_uptime":"1234"}]}"""
+                    "get" -> """{"jsonrpc":"2.0","id":$id,"result":[0,{"values":{"wa_inner_version":"BD_MC7500_V1.0.0B08","hardware_version":"MC7500HW_1.0.0","model_name":"MC7500","device_market_name":"G5 Plus"}}]}"""
+                    else -> """{"jsonrpc":"2.0","id":$id,"result":[0,{}]}"""
+                }
+            }.joinToString(prefix = "[", postfix = "]", separator = ",")
+            Response.Builder()
+                .request(request)
+                .protocol(Protocol.HTTP_1_1)
+                .code(200)
+                .message("OK")
+                .body(respJson.toResponseBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+        }
+        val api = OduApiService(context = null, client = OkHttpClient.Builder().addInterceptor(interceptor).build())
+
+        val first = api.fetchTelemetry(creds).getOrThrow()
+        val second = api.fetchTelemetry(creds).getOrThrow()
+        val forced = api.fetchTelemetry(creds, forceSlowRefresh = true).getOrThrow()
+
+        assertEquals(3, batchMethods.size)
+        assertEquals(8, batchMethods[0].size)
+        assertEquals(listOf("nwinfo_get_netinfo", "router_get_status", "get_wwandst"), batchMethods[1])
+        assertEquals(8, batchMethods[2].size)
+
+        assertEquals("+6281111", first.simInfo?.msisdn)
+        assertEquals("+6281111", second.simInfo?.msisdn)
+        assertEquals(2, second.userListNum?.accessTotalNum)
+        assertEquals("51", second.thermal?.cpussTemp)
+        assertEquals("BD_MC7500_V1.0.0B08", second.commonConfig?.waInnerVersion)
+        assertEquals("MC7500HW_1.0.0", second.commonConfig?.hardwareVersion)
+        assertTrue(forced.isLoggedIn)
+    }
+
+    @Test
+    fun `guest poll fetches common_config once and caches it without auth`() = runBlocking {
+        val batchMethods = mutableListOf<List<String>>()
+        val interceptor = Interceptor { chain ->
+            val request = chain.request()
+            val buffer = Buffer()
+            request.body?.writeTo(buffer)
+            val arr = Json.parseToJsonElement(buffer.readUtf8()).jsonArray
+            batchMethods.add(arr.map { it.jsonObject.getValue("params").jsonArray[2].jsonPrimitive.content })
+            val respJson = arr.map { el ->
+                val id = el.jsonObject.getValue("id").jsonPrimitive.content
+                val method = el.jsonObject.getValue("params").jsonArray[2].jsonPrimitive.content
+                when (method) {
+                    "nwinfo_get_netinfo" -> """{"jsonrpc":"2.0","id":$id,"result":[0,{"network_type":"ENDC"}]}"""
+                    "get" -> """{"jsonrpc":"2.0","id":$id,"result":[0,{"values":{"wa_inner_version":"BD_GUEST_FW","model_name":"MC7500"}}]}"""
+                    else -> """{"jsonrpc":"2.0","id":$id,"result":[0,{}]}"""
+                }
+            }.joinToString(prefix = "[", postfix = "]", separator = ",")
+            Response.Builder()
+                .request(request)
+                .protocol(Protocol.HTTP_1_1)
+                .code(200)
+                .message("OK")
+                .body(respJson.toResponseBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+        }
+        val guestCreds = creds.copy(isLoginEnabled = false, password = "")
+        val api = OduApiService(context = null, client = OkHttpClient.Builder().addInterceptor(interceptor).build())
+
+        val first = api.fetchTelemetry(guestCreds).getOrThrow()
+        val second = api.fetchTelemetry(guestCreds).getOrThrow()
+
+        assertEquals(listOf("nwinfo_get_netinfo", "get"), batchMethods[0])
+        assertEquals(listOf("nwinfo_get_netinfo"), batchMethods[1])
+        assertEquals("BD_GUEST_FW", first.commonConfig?.waInnerVersion)
+        assertEquals("BD_GUEST_FW", second.commonConfig?.waInnerVersion)
+    }
+
+    @Test
+    fun `telemetry poll retries once with Connection close after ProtocolException`() = runBlocking {
+        var attempts = 0
+        var secondHadClose = false
+        val interceptor = Interceptor { chain ->
+            attempts++
+            if (attempts == 1) {
+                throw java.net.ProtocolException("Unexpected status line: 0")
+            }
+            secondHadClose = chain.request().header("Connection") == "close"
+            val respJson = """[{"jsonrpc":"2.0","id":1,"result":[0,{"network_type":"ENDC"}]},{"jsonrpc":"2.0","id":8,"result":[0,{"values":{"wa_inner_version":"FW_OK"}}]}]"""
+            Response.Builder()
+                .request(chain.request())
+                .protocol(Protocol.HTTP_1_1)
+                .code(200)
+                .message("OK")
+                .body(respJson.toResponseBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+        }
+        val guestCreds = creds.copy(isLoginEnabled = false, password = "")
+        val api = OduApiService(context = null, client = OkHttpClient.Builder().addInterceptor(interceptor).build())
+
+        val result = api.fetchTelemetry(guestCreds).getOrThrow()
+
+        assertEquals(2, attempts)
+        assertTrue(secondHadClose)
+        assertEquals("ENDC", result.netInfo.networkType)
+    }
+}

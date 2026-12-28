@@ -145,4 +145,38 @@ class OduRepositoryBandLockTest {
         assertEquals("""{"nr5g_sa_band_lock":"40"}""", bandCalls[0].paramsJson)
         assertEquals("""{"nr5g_band":"40","nr5g_type":"1"}""", bandCalls[1].paramsJson)
     }
+
+    @Test
+    fun `resetAllLocks unlocks 4g cell, 5g cell, 4g bands, and 5g bands using verified payloads`() = runBlocking {
+        val repo = buildMockRepository(
+            netInfoResponder = {
+                """{"network_type":"ENDC","nr5g_nsa_band_lock":"","nr5g_sa_band_lock":"40","lte_band_lock":"5"}"""
+            },
+            saBandlockResponder = { """[{"jsonrpc":"2.0","id":1,"result":[0,{}]}]""" }
+        )
+
+        val result = repo.resetAllLocks(
+            effective4gBands = listOf(3, 5),
+            effective5gBands = listOf(40, 41)
+        )
+
+        assertTrue(result.isSuccess)
+        val writes = recordedCalls.filter {
+            it.method in setOf(
+                "nwinfo_lock_lte_cell",
+                "nwinfo_lock_nr_cell",
+                "nwinfo_set_lte_ext_band",
+                "nwinfo_set_sa_bandlock"
+            )
+        }
+        assertEquals(
+            listOf(
+                RecordedCall("nwinfo_lock_lte_cell", """{"lock_lte_pci":"0","lock_lte_earfcn":"0","source_module":"web"}"""),
+                RecordedCall("nwinfo_lock_nr_cell", """{"lock_nr_pci":"0","lock_nr_earfcn":"0","lock_nr_cell_band":"0","source_module":"web"}"""),
+                RecordedCall("nwinfo_set_lte_ext_band", """{"lte_band":"3,5"}"""),
+                RecordedCall("nwinfo_set_sa_bandlock", """{"nr5g_sa_band_lock":"40,41"}""")
+            ),
+            writes
+        )
+    }
 }

@@ -1,11 +1,9 @@
 package com.example.odumonitor.data.local
 
 enum class HistoryRetention(val label: String, val durationMillis: Long) {
-    TWENTY_FOUR_HOURS("24 hours", 24 * 60 * 60 * 1000L),
-    ONE_WEEK("One week", 7 * 24 * 60 * 60 * 1000L),
-    ONE_MONTH("One month", 30L * 24 * 60 * 60 * 1000L),
-    ONE_YEAR("One year", 365L * 24 * 60 * 60 * 1000L),
-    MANUAL("Manual", -1L);
+    ONE_HOUR("1 hour", 60 * 60 * 1000L),
+    SIX_HOURS("6 hours", 6 * 60 * 60 * 1000L),
+    TWENTY_FOUR_HOURS("24 hours", 24 * 60 * 60 * 1000L);
 
     companion object {
         fun fromName(name: String?): HistoryRetention {

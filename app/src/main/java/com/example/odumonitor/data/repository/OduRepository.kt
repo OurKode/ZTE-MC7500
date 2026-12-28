@@ -8,6 +8,7 @@ import com.example.odumonitor.data.local.CertificatePinStore
 import com.example.odumonitor.data.local.HistoryRetention
 import com.example.odumonitor.data.local.OduDatabaseHelper
 import com.example.odumonitor.data.local.RouterCredentials
+import com.example.odumonitor.data.local.StorageStats
 import com.example.odumonitor.data.local.WidgetPreferences
 import com.example.odumonitor.data.model.OduSignalState
 import com.example.odumonitor.data.model.OduTelemetryBundle
@@ -71,9 +72,9 @@ class OduRepository(
         }
     }
 
-    suspend fun fetchCurrentSignalOnce(): OduSignalState {
+    suspend fun fetchCurrentSignalOnce(forceSlowRefresh: Boolean = false): OduSignalState {
         val creds = currentCredentials()
-        val result = apiService.fetchTelemetry(creds)
+        val result = apiService.fetchTelemetry(creds, forceSlowRefresh = forceSlowRefresh)
         return if (result.isSuccess) {
             val mapped = mapPayloadToDomain(result.getOrNull()!!)
             saveAndPruneSignalHistory(mapped)
@@ -139,6 +140,10 @@ class OduRepository(
 
     fun clearAllHistory(): Int {
         return dbHelper?.clearAllHistory() ?: 0
+    }
+
+    fun getStorageStats(): StorageStats {
+        return dbHelper?.getStorageStats() ?: StorageStats()
     }
 
     /**
@@ -242,7 +247,17 @@ class OduRepository(
             // Deep Diagnostics Telemetry
             cpuTemp = cpuTempRaw,
             deviceUptimeSeconds = bundle.deviceInfo?.deviceUptime,
-            softwareVersion = bundle.deviceInfo?.softwareVersion ?: bundle.deviceInfo?.waInnerVersion,
+            softwareVersion = bundle.commonConfig?.waInnerVersion?.takeIf { it.isNotBlank() }
+                ?: bundle.commonConfig?.integrateVersion?.takeIf { it.isNotBlank() }
+                ?: bundle.deviceInfo?.waVersion?.takeIf { it.isNotBlank() }
+                ?: bundle.deviceInfo?.softwareVersion?.takeIf { it.isNotBlank() }
+                ?: bundle.deviceInfo?.waInnerVersion?.takeIf { it.isNotBlank() },
+            hardwareVersion = bundle.commonConfig?.hardwareVersion?.takeIf { it.isNotBlank() }
+                ?: bundle.deviceInfo?.hardwareVersion?.takeIf { it.isNotBlank() },
+            modelName = formatModelName(
+                bundle.commonConfig?.modelName,
+                bundle.commonConfig?.deviceMarketName
+            ),
 
             // Radio Selection & Cell Locks
             netSelect = p.netSelect,
@@ -404,5 +419,37 @@ class OduRepository(
 
     suspend fun unlock5gCell(): Result<Boolean> {
         return lock5gCell(0, 0, 0)
+    }
+
+    /**
+     * Resets all band and cell locks using only the verified unlock calls
+     * (never an unverified firmware reset method).
+     */
+    suspend fun resetAllLocks(
+        effective4gBands: List<Int> = com.example.odumonitor.util.FrequencyConverter.SUPPORTED_4G_BANDS,
+        effective5gBands: List<Int> = com.example.odumonitor.util.FrequencyConverter.FULL_5G_BANDS.mapNotNull { it.toIntOrNull() }
+    ): Result<Boolean> {
+        val safe4g = effective4gBands.ifEmpty { com.example.odumonitor.util.FrequencyConverter.SUPPORTED_4G_BANDS }
+        val safe5g = effective5gBands.ifEmpty {
+            com.example.odumonitor.util.FrequencyConverter.FULL_5G_BANDS.mapNotNull { it.toIntOrNull() }
+        }
+        val cell4g = unlock4gCell()
+        if (cell4g.isFailure) return cell4g
+        val cell5g = unlock5gCell()
+        if (cell5g.isFailure) return cell5g
+        val band4g = set4gBandLock(safe4g.joinToString(","))
+        if (band4g.isFailure) return band4g
+        return set5gBandLock(safe5g.joinToString(","))
+    }
+
+    private fun formatModelName(model: String?, marketName: String?): String? {
+        val m = model?.trim().orEmpty()
+        val k = marketName?.trim().orEmpty()
+        return when {
+            m.isNotEmpty() && k.isNotEmpty() && !k.equals(m, ignoreCase = true) -> "$m ($k)"
+            m.isNotEmpty() -> m
+            k.isNotEmpty() -> k
+            else -> null
+        }
     }
 }

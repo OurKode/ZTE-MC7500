@@ -57,10 +57,26 @@ class OduPayloadDecodingTest {
     fun deviceInfoPayload_decodesUptimeDeliveredAsString() {
         val d = decodePayload<OduDeviceInfoPayload>(
             """{"device_uptime":"5449","reboot_schedule_enable":"0","reboot_hour1":"2",
-               "WatchDog_Setting_Option":"on","wa_inner_version":"",
+               "WatchDog_Setting_Option":"on","wa_inner_version":"","wa_version":"BD_MC8830_V1.0.5",
                "meminfo":{"total":"84600","free":"10044","avaliable":"29896"}}"""
         )
         assertEquals(5449L, d.deviceUptime)
+        assertEquals("BD_MC8830_V1.0.5", d.waVersion)
+    }
+
+    @Test
+    fun commonConfigPayload_decodesFirmwareAndModelFields() {
+        val c = decodePayload<OduUciCommonConfigPayload>(
+            """{"values":{"wa_inner_version":"BD_XLIDESMC7500V1.0.0B08",
+               "integrate_version":"XL_IDES_MC75002G2GV1.0.0B10",
+               "hardware_version":"MC7500HW_1.0.0",
+               "model_name":"MC7500","device_market_name":"G5 Plus"}}"""
+        )
+        assertEquals("BD_XLIDESMC7500V1.0.0B08", c.values?.waInnerVersion)
+        assertEquals("XL_IDES_MC75002G2GV1.0.0B10", c.values?.integrateVersion)
+        assertEquals("MC7500HW_1.0.0", c.values?.hardwareVersion)
+        assertEquals("MC7500", c.values?.modelName)
+        assertEquals("G5 Plus", c.values?.deviceMarketName)
     }
 
     @Test

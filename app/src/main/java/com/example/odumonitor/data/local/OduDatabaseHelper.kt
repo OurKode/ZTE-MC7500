@@ -7,7 +7,16 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import com.example.odumonitor.data.model.OduSignalState
 
+import java.io.File
+
+data class StorageStats(
+    val sizeBytes: Long = 0L,
+    val sampleCount: Long = 0L
+)
+
 class OduDatabaseHelper(context: Context) : SQLiteOpenHelper(context.applicationContext, DATABASE_NAME, null, DATABASE_VERSION) {
+
+    private val appContext = context.applicationContext
 
     companion object {
         private const val DATABASE_NAME = "odu_monitor.db"
@@ -306,7 +315,6 @@ class OduDatabaseHelper(context: Context) : SQLiteOpenHelper(context.application
     }
 
     fun pruneOldHistory(retention: HistoryRetention): Int {
-        if (retention == HistoryRetention.MANUAL || retention.durationMillis <= 0) return 0
         val cutoffTimestamp = System.currentTimeMillis() - retention.durationMillis
         val db = writableDatabase
         return db.delete(TABLE_HISTORY, "$COLUMN_TIMESTAMP < ?", arrayOf(cutoffTimestamp.toString()))
@@ -314,6 +322,26 @@ class OduDatabaseHelper(context: Context) : SQLiteOpenHelper(context.application
 
     fun clearAllHistory(): Int {
         val db = writableDatabase
-        return db.delete(TABLE_HISTORY, null, null)
+        val deleted = db.delete(TABLE_HISTORY, null, null)
+        runCatching {
+            db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() }
+            db.execSQL("VACUUM")
+            db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() }
+        }
+        return deleted
+    }
+
+    fun getStorageStats(): StorageStats {
+        val db = readableDatabase
+        val count = db.rawQuery("SELECT COUNT(*) FROM $TABLE_HISTORY", null).use { c ->
+            if (c.moveToFirst()) c.getLong(0) else 0L
+        }
+        val dbFile = appContext.getDatabasePath(DATABASE_NAME)
+        val totalBytes = listOf(
+            dbFile,
+            File(dbFile.path + "-wal"),
+            File(dbFile.path + "-shm")
+        ).sumOf { if (it.exists()) it.length() else 0L }
+        return StorageStats(sizeBytes = totalBytes, sampleCount = count)
     }
 }

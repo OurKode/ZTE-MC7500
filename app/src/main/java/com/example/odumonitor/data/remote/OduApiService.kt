@@ -25,6 +25,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.EOFException
 import java.io.IOException
+import java.net.ProtocolException
 import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.security.MessageDigest
@@ -224,9 +225,49 @@ class OduApiService(
         private var lastReauthAtMs = 0L
 
         private const val MAX_CONFIG_BYTES = 262_144L
+        private const val SLOW_POLL_INTERVAL_MS = 45_000L
 
         @Volatile
         private var cachedBandCaps: Pair<String, RouterBandCapabilities>? = null
+
+        @Volatile
+        private var cachedMetaHost: String? = null
+
+        @Volatile
+        private var cachedMetaSession: String? = null
+
+        @Volatile
+        private var cachedSimInfo: OduSimInfoPayload? = null
+
+        @Volatile
+        private var cachedUserListNum: OduUserListNumPayload? = null
+
+        @Volatile
+        private var cachedThermal: OduThermalPayload? = null
+
+        @Volatile
+        private var cachedDeviceInfo: OduDeviceInfoPayload? = null
+
+        @Volatile
+        private var cachedCommonConfigHost: String? = null
+
+        @Volatile
+        private var cachedCommonConfig: OduCommonConfigValues? = null
+
+        @Volatile
+        private var lastSlowFetchAtMs: Long = 0L
+
+        internal fun clearTelemetryMetaCache() {
+            cachedMetaHost = null
+            cachedMetaSession = null
+            cachedSimInfo = null
+            cachedUserListNum = null
+            cachedThermal = null
+            cachedDeviceInfo = null
+            cachedCommonConfigHost = null
+            cachedCommonConfig = null
+            lastSlowFetchAtMs = 0L
+        }
 
         internal fun clearBandCapabilitiesCache() {
             cachedBandCaps = null
@@ -276,6 +317,7 @@ class OduApiService(
         isCurrentlyLoggedIn = false
         isDeveloperElevated = false
         sharedCookieJar.clear()
+        clearTelemetryMetaCache()
     }
 
     fun resetSession() {
@@ -423,7 +465,10 @@ class OduApiService(
         return false
     }
 
-    suspend fun fetchTelemetry(creds: RouterCredentials): Result<OduTelemetryBundle> = withContext(Dispatchers.IO) {
+    suspend fun fetchTelemetry(
+        creds: RouterCredentials,
+        forceSlowRefresh: Boolean = false
+    ): Result<OduTelemetryBundle> = withContext(Dispatchers.IO) {
         val cleanHost = sanitizeHost(creds.host)
         val canAuth = creds.isLoginEnabled && creds.password.isNotBlank()
 
@@ -456,7 +501,7 @@ class OduApiService(
 
         val usedToken = if (canAuth && isCurrentlyLoggedIn) sessionToken else ZERO_TOKEN
         val attemptedAuth = canAuth && usedToken != ZERO_TOKEN
-        var attemptResult = fetchTelemetryInternal(cleanHost, attemptedAuth, usedToken)
+        var attemptResult = fetchTelemetryInternal(cleanHost, attemptedAuth, usedToken, forceSlowRefresh)
 
         // Auto-reconnect if session timed out (-32002 Access Denied)
         if (attemptResult.isFailure && attemptedAuth) {
@@ -482,7 +527,7 @@ class OduApiService(
                         }
                     }
                     relogin.onSuccess { freshToken ->
-                        attemptResult = fetchTelemetryInternal(cleanHost, isAuth = true, token = freshToken)
+                        attemptResult = fetchTelemetryInternal(cleanHost, isAuth = true, token = freshToken, forceSlowRefresh = true)
                     }
                 }
             }
@@ -499,29 +544,61 @@ class OduApiService(
     private fun fetchTelemetryInternal(
         host: String,
         isAuth: Boolean,
-        token: String = if (isAuth) sessionToken else ZERO_TOKEN
+        token: String = if (isAuth) sessionToken else ZERO_TOKEN,
+        forceSlowRefresh: Boolean = false
     ): Result<OduTelemetryBundle> {
         return runCatching {
             val timestamp = System.currentTimeMillis()
             val activeToken = if (isAuth) token else ZERO_TOKEN
 
+            val sessionChanged = isAuth && (cachedMetaHost != host || cachedMetaSession != activeToken)
+            if (sessionChanged) {
+                clearTelemetryMetaCache()
+                cachedMetaHost = host
+                cachedMetaSession = activeToken
+            }
+
+            val needSim = isAuth && (forceSlowRefresh || cachedSimInfo == null)
+            val needCommonConfig = forceSlowRefresh || cachedCommonConfigHost != host || cachedCommonConfig == null
+            val needSlow = isAuth && (
+                forceSlowRefresh ||
+                    lastSlowFetchAtMs == 0L ||
+                    timestamp - lastSlowFetchAtMs >= SLOW_POLL_INTERVAL_MS
+                )
+
+            val commonConfigCall =
+                """{"jsonrpc":"2.0","id":8,"method":"call","params":["$activeToken","uci","get",{"config":"zwrt_common_info","section":"common_config"}]}"""
+
             val payload = if (isAuth) {
-                // Batch query: netinfo + router status + traffic + sim info + thermal + device info in 1 single HTTP request
-                """[
-                    {"jsonrpc":"2.0","id":1,"method":"call","params":["$activeToken","zte_nwinfo_api","nwinfo_get_netinfo",{}]},
-                    {"jsonrpc":"2.0","id":2,"method":"call","params":["$activeToken","zwrt_router.api","router_get_status",{}]},
-                    {"jsonrpc":"2.0","id":3,"method":"call","params":["$activeToken","zwrt_data","get_wwandst",{"source_module":"web","cid":1,"type":4}]},
-                    {"jsonrpc":"2.0","id":4,"method":"call","params":["$activeToken","zwrt_zte_mdm.api","get_sim_info",{}]},
-                    {"jsonrpc":"2.0","id":5,"method":"call","params":["$activeToken","zwrt_router.api","router_get_user_list_num",{}]},
-                    {"jsonrpc":"2.0","id":6,"method":"call","params":["$activeToken","zwrt_bsp.thermal","get_cpu_temp",{}]},
-                    {"jsonrpc":"2.0","id":7,"method":"call","params":["$activeToken","zwrt_mc.device.manager","get_device_info",{}]}
-                ]""".trimIndent()
+                // Fast calls run every tick; slow calls (users, temp, uptime) run every 45s;
+                // static SIM and device/firmware metadata run once per session/host (or on manual refresh).
+                buildList {
+                    add("""{"jsonrpc":"2.0","id":1,"method":"call","params":["$activeToken","zte_nwinfo_api","nwinfo_get_netinfo",{}]}""")
+                    add("""{"jsonrpc":"2.0","id":2,"method":"call","params":["$activeToken","zwrt_router.api","router_get_status",{}]}""")
+                    add("""{"jsonrpc":"2.0","id":3,"method":"call","params":["$activeToken","zwrt_data","get_wwandst",{"source_module":"web","cid":1,"type":4}]}""")
+                    if (needSim) {
+                        add("""{"jsonrpc":"2.0","id":4,"method":"call","params":["$activeToken","zwrt_zte_mdm.api","get_sim_info",{}]}""")
+                    }
+                    if (needSlow) {
+                        add("""{"jsonrpc":"2.0","id":5,"method":"call","params":["$activeToken","zwrt_router.api","router_get_user_list_num",{}]}""")
+                        add("""{"jsonrpc":"2.0","id":6,"method":"call","params":["$activeToken","zwrt_bsp.thermal","get_cpu_temp",{}]}""")
+                        add("""{"jsonrpc":"2.0","id":7,"method":"call","params":["$activeToken","zwrt_mc.device.manager","get_device_info",{}]}""")
+                    }
+                    if (needCommonConfig) {
+                        add(commonConfigCall)
+                    }
+                }.joinToString(prefix = "[", postfix = "]", separator = ",")
             } else {
-                """[{"jsonrpc":"2.0","id":1,"method":"call","params":["00000000000000000000000000000000","zte_nwinfo_api","nwinfo_get_netinfo",{}]}]"""
+                buildList {
+                    add("""{"jsonrpc":"2.0","id":1,"method":"call","params":["00000000000000000000000000000000","zte_nwinfo_api","nwinfo_get_netinfo",{}]}""")
+                    if (needCommonConfig) {
+                        add(commonConfigCall)
+                    }
+                }.joinToString(prefix = "[", postfix = "]", separator = ",")
             }
 
             val tag = if (isAuth) "router_get_status" else "nwinfo_get_netinfo"
-            val respString = executeRpc(host, tag, payload, timestamp)
+            val respString = executeRpc(host, tag, payload, timestamp, retryOnStaleSocket = true)
             val responses = json.decodeFromString<List<UbusResponse>>(respString)
 
             // netinfo and get_wwandst both need a live session. A rejected call (non-zero
@@ -539,19 +616,61 @@ class OduApiService(
 
             val routerStatus = if (isAuth) responses.find { it.id == 2 }?.extractPayload<OduRouterStatusPayload>(json) else null
             val traffic = if (isAuth) responses.find { it.id == 3 }?.extractPayload<OduTrafficPayload>(json) else null
-            val simInfo = if (isAuth) responses.find { it.id == 4 }?.extractPayload<OduSimInfoPayload>(json) else null
-            val userListNum = if (isAuth) responses.find { it.id == 5 }?.extractPayload<OduUserListNumPayload>(json) else null
-            val thermal = if (isAuth) responses.find { it.id == 6 }?.extractPayload<OduThermalPayload>(json) else null
-            val deviceInfo = if (isAuth) responses.find { it.id == 7 }?.extractPayload<OduDeviceInfoPayload>(json) else null
+
+            if (needSim) {
+                responses.find { it.id == 4 }
+                    ?.takeIf { !it.isFailed() }
+                    ?.extractPayload<OduSimInfoPayload>(json)
+                    ?.let { cachedSimInfo = it }
+            }
+            if (needSlow) {
+                var anySlowSuccess = false
+                responses.find { it.id == 5 }
+                    ?.takeIf { !it.isFailed() }
+                    ?.extractPayload<OduUserListNumPayload>(json)
+                    ?.let {
+                        cachedUserListNum = it
+                        anySlowSuccess = true
+                    }
+                responses.find { it.id == 6 }
+                    ?.takeIf { !it.isFailed() }
+                    ?.extractPayload<OduThermalPayload>(json)
+                    ?.let {
+                        cachedThermal = it
+                        anySlowSuccess = true
+                    }
+                responses.find { it.id == 7 }
+                    ?.takeIf { !it.isFailed() }
+                    ?.extractPayload<OduDeviceInfoPayload>(json)
+                    ?.let {
+                        cachedDeviceInfo = it
+                        anySlowSuccess = true
+                    }
+                if (anySlowSuccess) {
+                    lastSlowFetchAtMs = timestamp
+                }
+            }
+
+            if (needCommonConfig) {
+                responses.find { it.id == 8 }
+                    ?.takeIf { !it.isFailed() }
+                    ?.extractPayload<OduUciCommonConfigPayload>(json)
+                    ?.values
+                    ?.let {
+                        cachedCommonConfigHost = host
+                        cachedCommonConfig = it
+                    }
+            }
 
             OduTelemetryBundle(
                 netInfo = netInfo,
                 routerStatus = routerStatus,
                 traffic = traffic,
-                simInfo = simInfo,
-                userListNum = userListNum,
-                thermal = thermal,
-                deviceInfo = deviceInfo,
+                simInfo = if (isAuth) cachedSimInfo else null,
+                userListNum = if (isAuth) cachedUserListNum else null,
+                thermal = if (isAuth) cachedThermal else null,
+                deviceInfo = if (isAuth) cachedDeviceInfo else null,
+                commonConfig = if (cachedCommonConfigHost == host) cachedCommonConfig else null,
                 isLoggedIn = isAuth
             )
         }
@@ -562,14 +681,15 @@ class OduApiService(
         tag: String,
         jsonBody: String,
         timestamp: Long,
-        httpClient: OkHttpClient = client
+        httpClient: OkHttpClient = client,
+        retryOnStaleSocket: Boolean = false
     ): String {
         // HTTPS only. The old code retried over plain HTTP whenever TLS failed, which
         // let anyone on the network force the login hash and session token through
         // unencrypted. A router without HTTPS is now a visible error, not a downgrade.
         val cleanHost = sanitizeHost(host)
         val url = "https://$cleanHost/ubus/?t=$timestamp"
-        return executeRequest(url, tag, jsonBody, cleanHost, httpClient)
+        return executeRequest(url, tag, jsonBody, cleanHost, httpClient, retryOnStaleSocket)
     }
 
     fun getCachedBandCapabilities(host: String): RouterBandCapabilities? {
@@ -645,35 +765,53 @@ class OduApiService(
         tag: String,
         jsonBody: String,
         host: String,
-        httpClient: OkHttpClient = client
+        httpClient: OkHttpClient = client,
+        retryOnStaleSocket: Boolean = false
     ): String {
         val isHttps = targetUrl.startsWith("https", ignoreCase = true)
         val scheme = if (isHttps) "https" else "http"
         val origin = "$scheme://$host"
         val referer = "$scheme://$host/"
 
-        val request = Request.Builder()
-            .url(targetUrl)
-            .post(jsonBody.toRequestBody(jsonMediaType))
-            .header("Content-Type", "application/json; charset=utf-8")
-            .header("Accept", "application/json, text/javascript, */*; q=0.01")
-            .header("Origin", origin)
-            .header("Referer", referer)
-            .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
-            .header("X-Requested-With", "XMLHttpRequest")
-            .header("Z-Mode", "1")
-            .header("Z-Tag", tag)
-            .build()
+        fun runOnce(forceClose: Boolean): String {
+            val builder = Request.Builder()
+                .url(targetUrl)
+                .post(jsonBody.toRequestBody(jsonMediaType))
+                .header("Content-Type", "application/json; charset=utf-8")
+                .header("Accept", "application/json, text/javascript, */*; q=0.01")
+                .header("Origin", origin)
+                .header("Referer", referer)
+                .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+                .header("X-Requested-With", "XMLHttpRequest")
+                .header("Z-Mode", "1")
+                .header("Z-Tag", tag)
+            if (forceClose) {
+                builder.header("Connection", "close")
+            }
+            httpClient.newCall(builder.build()).execute().use { response ->
+                val bodyString = response.body?.string() ?: ""
+                if (!response.isSuccessful) {
+                    throw IOException("HTTP error ${response.code}")
+                }
+                if (bodyString.isBlank()) {
+                    throw IOException(text(R.string.api_empty_response, "The router returned an empty response."))
+                }
+                return bodyString
+            }
+        }
 
-        httpClient.newCall(request).execute().use { response ->
-            val bodyString = response.body?.string() ?: ""
-            if (!response.isSuccessful) {
-                throw IOException("HTTP error ${response.code}")
+        return try {
+            runOnce(forceClose = false)
+        } catch (err: ProtocolException) {
+            // ZTE's embedded HTTP server occasionally leaves a trailing chunk line
+            // ("0") on a reused keep-alive socket. Drop the pool and retry once on a
+            // clean connection for read-only telemetry polls.
+            httpClient.connectionPool.evictAll()
+            if (retryOnStaleSocket) {
+                runOnce(forceClose = true)
+            } else {
+                throw err
             }
-            if (bodyString.isBlank()) {
-                throw IOException(text(R.string.api_empty_response, "The router returned an empty response."))
-            }
-            return bodyString
         }
     }
 

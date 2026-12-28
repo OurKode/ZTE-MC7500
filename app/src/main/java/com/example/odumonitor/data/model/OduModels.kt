@@ -104,7 +104,22 @@ data class OduDeviceInfoPayload(
     @SerialName("device_uptime") val deviceUptime: Long? = null,
     @SerialName("hardware_version") val hardwareVersion: String? = null,
     @SerialName("software_version") val softwareVersion: String? = null,
+    @SerialName("wa_version") val waVersion: String? = null,
     @SerialName("wa_inner_version") val waInnerVersion: String? = null
+)
+
+@Serializable
+data class OduUciCommonConfigPayload(
+    val values: OduCommonConfigValues? = null
+)
+
+@Serializable
+data class OduCommonConfigValues(
+    @SerialName("wa_inner_version") val waInnerVersion: String? = null,
+    @SerialName("integrate_version") val integrateVersion: String? = null,
+    @SerialName("hardware_version") val hardwareVersion: String? = null,
+    @SerialName("model_name") val modelName: String? = null,
+    @SerialName("device_market_name") val deviceMarketName: String? = null
 )
 
 @Serializable
@@ -173,6 +188,7 @@ data class OduTelemetryBundle(
     val userListNum: OduUserListNumPayload? = null,
     val thermal: OduThermalPayload? = null,
     val deviceInfo: OduDeviceInfoPayload? = null,
+    val commonConfig: OduCommonConfigValues? = null,
     val isLoggedIn: Boolean = false
 )
 
@@ -232,6 +248,8 @@ data class OduSignalState(
     val cpuTemp: String? = null,
     val deviceUptimeSeconds: Long? = null,
     val softwareVersion: String? = null,
+    val hardwareVersion: String? = null,
+    val modelName: String? = null,
 
     // Radio Selection & Cell Locks
     val netSelect: String? = null,

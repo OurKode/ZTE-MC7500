@@ -157,9 +157,12 @@ That is the safe reboot path: set a schedule, do not press a button.
   `String?`; kotlinx tree-based decoding tolerates this, but it is fragile.
 - `device_uptime` is returned as a **string** (`"5449"`), while the app model uses
   `Long?`.
-- **`hardware_version` and `software_version` are absent** from the response. What
-  exists is `wa_inner_version` (empty) and `wa_version`. As a result
-  `OduSignalState.softwareVersion` is always `null`.
+- **`hardware_version` and `software_version` are absent** from `zwrt_mc.device.manager / get_device_info`, and `wa_version` / `wa_inner_version` were empty on the live MC7500 (`2026-12-27` probe). Verified via `/js/service_rpc.js` (`getDeviceInfo`) that the router's own web UI reads firmware/hardware/model from **`uci` `get` `{"config":"zwrt_common_info","section":"common_config"}`** (works even unauthenticated / zero token):
+  - `wa_inner_version` (e.g. `BD_XLIDESMC7500V1.0.0B08`)
+  - `integrate_version` (e.g. `XL_IDES_MC75002G2GV1.0.0B10`)
+  - `hardware_version` (e.g. `MC7500HW_1.0.0`)
+  - `model_name` (`MC7500`), `device_market_name` (`G5 Plus`)
+  - Note: `common_config` also contains `imei_sv`; do **not** parse or export it.
 - Unused extras: `meminfo` (total/free/available RAM), `flashinfo` (overlay partition
   usage), `reboot_schedule_*`, `WatchDog_Setting_Option`.
 
