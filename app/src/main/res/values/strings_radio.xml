@@ -102,4 +102,24 @@
     <string name="radio_cell_arfcn_warning">ARFCN is normally 0–3279165.</string>
     <string name="radio_cell_band_warning">NR band is normally 1–261.</string>
     <string name="radio_cell_lock_note">If the modem loses signal after a cell lock, press Unlock, then change network mode or reboot the ODU.</string>
+    <string name="radio_section_antenna">ODU antenna mode</string>
+    <string name="radio_antenna_hint">Resets to Automatic after reboot.</string>
+    <string name="radio_ant_auto">Automatic</string>
+    <string name="radio_ant_front">Directional</string>
+    <string name="radio_ant_rear">Wide beam</string>
+    <string name="radio_ant_omni">Omni</string>
+    <string name="radio_confirm_ant_auto">Set ODU antenna mode to Automatic?</string>
+    <string name="radio_confirm_ant_front">Set ODU antenna mode to Directional? This resets after reboot.</string>
+    <string name="radio_confirm_ant_rear">Set ODU antenna mode to Directional Wide Beam? This resets after reboot.</string>
+    <string name="radio_confirm_ant_omni">Set ODU antenna mode to Omnidirectional? This resets after reboot.</string>
+    <string name="radio_section_data_session">Internet connection</string>
+    <string name="radio_wwan_up">CONNECTED</string>
+    <string name="radio_wwan_down">DISCONNECTED</string>
+    <string name="radio_wwan_unknown">UNKNOWN</string>
+    <string name="radio_wwan_reconnect">Restart internet connection</string>
+    <string name="radio_wwan_connect_btn">Turn internet on</string>
+    <string name="radio_wwan_disconnect_btn">Turn internet off</string>
+    <string name="radio_confirm_wwan_reconnect">Disconnect and reconnect the ODU internet link to refresh the IP?</string>
+    <string name="radio_confirm_wwan_connect">Turn the ODU internet connection back on?</string>
+    <string name="radio_confirm_wwan_disconnect">Turn off the ODU internet connection? Internet stops until turned back on. Router login stays signed in.</string>
 </resources>

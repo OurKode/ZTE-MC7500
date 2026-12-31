@@ -102,4 +102,24 @@
     <string name="radio_cell_arfcn_warning">ARFCN biasanya 0–3279165.</string>
     <string name="radio_cell_band_warning">Band NR biasanya 1–261.</string>
     <string name="radio_cell_lock_note">Kalau sinyal hilang setelah cell lock, tekan Buka lock lalu ganti mode jaringan atau restart ODU.</string>
+    <string name="radio_section_antenna">Mode antena ODU</string>
+    <string name="radio_antenna_hint">Kembali ke Otomatis setelah reboot.</string>
+    <string name="radio_ant_auto">Otomatis</string>
+    <string name="radio_ant_front">Directional</string>
+    <string name="radio_ant_rear">Wide beam</string>
+    <string name="radio_ant_omni">Omni</string>
+    <string name="radio_confirm_ant_auto">Ubah mode antena ODU ke Otomatis?</string>
+    <string name="radio_confirm_ant_front">Ubah mode antena ODU ke Directional? Reset saat reboot.</string>
+    <string name="radio_confirm_ant_rear">Ubah mode antena ODU ke Wide Beam? Reset saat reboot.</string>
+    <string name="radio_confirm_ant_omni">Ubah mode antena ODU ke Omnidirectional? Reset saat reboot.</string>
+    <string name="radio_section_data_session">Koneksi internet</string>
+    <string name="radio_wwan_up">TERHUBUNG</string>
+    <string name="radio_wwan_down">TERPUTUS</string>
+    <string name="radio_wwan_unknown">TIDAK DIKETAHUI</string>
+    <string name="radio_wwan_reconnect">Restart koneksi internet</string>
+    <string name="radio_wwan_connect_btn">Nyalakan internet</string>
+    <string name="radio_wwan_disconnect_btn">Matikan internet</string>
+    <string name="radio_confirm_wwan_reconnect">Matikan lalu nyalakan ulang koneksi internet ODU untuk mendapat IP baru?</string>
+    <string name="radio_confirm_wwan_connect">Nyalakan kembali koneksi internet ODU?</string>
+    <string name="radio_confirm_wwan_disconnect">Matikan koneksi internet ODU? Internet berhenti sampai dinyalakan lagi. Sesi login router tidak terpengaruh.</string>
 </resources>

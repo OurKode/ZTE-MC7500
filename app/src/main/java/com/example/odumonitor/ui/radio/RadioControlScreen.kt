@@ -2,6 +2,7 @@
 
 package com.example.odumonitor.ui.radio
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -65,15 +66,15 @@ import com.example.odumonitor.ui.theme.EditorialTitle
 import com.example.odumonitor.ui.theme.InstrumentButton
 import com.example.odumonitor.ui.theme.InstrumentChip
 import com.example.odumonitor.ui.theme.InstrumentDivider
+import com.example.odumonitor.ui.theme.InstrumentGroupHeader
+import com.example.odumonitor.ui.theme.InstrumentMenuRow
 import com.example.odumonitor.ui.theme.InstrumentPlate
-import com.example.odumonitor.ui.theme.InstrumentTabStrip
+import com.example.odumonitor.ui.theme.InstrumentSubPageHeader
 import com.example.odumonitor.ui.theme.InstrumentTag
 import com.example.odumonitor.ui.theme.InstrumentTextField
 import com.example.odumonitor.ui.theme.LocalMotionScale
 import com.example.odumonitor.ui.theme.LocalRetroSkin
 import com.example.odumonitor.ui.theme.MonoLabel
-import com.example.odumonitor.ui.theme.PaleBlue
-import com.example.odumonitor.ui.theme.PaleBlueNight
 import com.example.odumonitor.ui.theme.PaleGreenInk
 import com.example.odumonitor.ui.theme.PaleRed
 import com.example.odumonitor.ui.theme.PaleRedInk
@@ -89,6 +90,7 @@ import com.example.odumonitor.ui.theme.signalContainer
 import com.example.odumonitor.util.FrequencyConverter
 
 private enum class RadioSection {
+    HUB,
     MODE,
     BAND_4G,
     BAND_5G,
@@ -312,15 +314,14 @@ fun RadioControlScreen(
         )
     }
 
-    var activeSection by rememberSaveable { mutableStateOf(RadioSection.MODE) }
+    var activeSection by rememberSaveable { mutableStateOf(RadioSection.HUB) }
     val motion = LocalMotionScale.current
     val hasAccess = signalState.isConnected && signalState.isRouterLoggedIn
-    val tabItems = listOf(
-        stringResource(R.string.radio_tab_overview),
-        stringResource(R.string.radio_tab_4g),
-        stringResource(R.string.radio_tab_5g),
-        stringResource(R.string.radio_tab_cell)
-    )
+    val night = LocalRetroSkin.current == RetroSkin.CHARCOAL
+
+    BackHandler(enabled = hasAccess && activeSection != RadioSection.HUB) {
+        activeSection = RadioSection.HUB
+    }
 
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -342,23 +343,6 @@ fun RadioControlScreen(
                         executing = isExecutingRadioCommand,
                         isError = !isExecutingRadioCommand && radioCommandSucceeded == false,
                         onDismiss = onClearRadioMessage
-                    )
-                }
-            }
-
-            // Pinned sub-tabs directly under the compact top bar
-            if (hasAccess) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = horizontalPad, end = horizontalPad, top = 2.dp)
-                ) {
-                    InstrumentTabStrip(
-                        items = tabItems,
-                        selectedIndex = activeSection.ordinal,
-                        onSelected = { idx ->
-                            RadioSection.entries.getOrNull(idx)?.let { activeSection = it }
-                        }
                     )
                 }
             }
@@ -394,40 +378,98 @@ fun RadioControlScreen(
                     label = "radio-section",
                     modifier = Modifier.weight(1f)
                 ) { section ->
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .imePadding()
-                            .padding(horizontal = horizontalPad, vertical = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        when (section) {
-                            RadioSection.MODE -> {
-                                StateSummary(
-                                    signalState = signalState,
-                                    supported4gBands = effective4gBands,
-                                    supported5gBands = effective5gBandStrings
-                                )
-
-                                NetworkModeCard(
-                                    signalState = signalState,
-                                    isExecuting = isExecutingRadioCommand,
-                                    onSetNetworkSelect = onSetNetworkSelect,
-                                    onConfirm = { pendingConfirmation = it }
-                                )
-
-                                val resetPrompt = stringResource(R.string.radio_confirm_reset_all_locks)
-                                InstrumentButton(
-                                    text = stringResource(R.string.radio_reset_all_locks),
-                                    onClick = { pendingConfirmation = resetPrompt to onResetAllLocks },
-                                    enabled = !isExecutingRadioCommand,
-                                    filled = false,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-
-                                Disclaimer()
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        if (section != RadioSection.HUB) {
+                            val titleRes = when (section) {
+                                RadioSection.MODE -> R.string.radio_section_network_mode
+                                RadioSection.BAND_4G -> R.string.radio_tab_4g
+                                RadioSection.BAND_5G -> R.string.radio_tab_5g
+                                RadioSection.CELL_LOCK -> R.string.radio_tab_cell
+                                RadioSection.HUB -> R.string.radio_title
                             }
+                            InstrumentSubPageHeader(
+                                title = stringResource(titleRes),
+                                onBack = { activeSection = RadioSection.HUB }
+                            )
+                        }
+
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
+                                .imePadding()
+                                .padding(horizontal = horizontalPad, vertical = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            when (section) {
+                                RadioSection.HUB -> {
+                                    // Warning sits at the top before any tuning control.
+                                    Disclaimer()
+
+                                    val cellLockedCount = listOf(is4gCellLocked(signalState), is5gCellLocked(signalState)).count { it }
+                                    val cellValue = if (cellLockedCount > 0) {
+                                        stringResource(R.string.radio_cell_locked)
+                                    } else {
+                                        stringResource(R.string.radio_cell_free)
+                                    }
+
+                                    InstrumentGroupHeader(stringResource(R.string.radio_group_tuning))
+                                    InstrumentPlate(modifier = Modifier.fillMaxWidth()) {
+                                        Column {
+                                            InstrumentMenuRow(
+                                                title = stringResource(R.string.radio_state_network),
+                                                value = FrequencyConverter.formatBearerModeName(signalState.netSelect),
+                                                onClick = { activeSection = RadioSection.MODE }
+                                            )
+                                            InstrumentDivider(Modifier.padding(horizontal = 16.dp))
+                                            InstrumentMenuRow(
+                                                title = stringResource(R.string.radio_tab_4g),
+                                                value = fourGLockLabel(signalState, effective4gBands),
+                                                onClick = { activeSection = RadioSection.BAND_4G }
+                                            )
+                                            InstrumentDivider(Modifier.padding(horizontal = 16.dp))
+                                            InstrumentMenuRow(
+                                                title = stringResource(R.string.radio_tab_5g),
+                                                value = fiveGLockLabel(signalState, effective5gBandStrings),
+                                                onClick = { activeSection = RadioSection.BAND_5G }
+                                            )
+                                            InstrumentDivider(Modifier.padding(horizontal = 16.dp))
+                                            InstrumentMenuRow(
+                                                title = stringResource(R.string.radio_tab_cell),
+                                                value = cellValue,
+                                                statusLevel = if (cellLockedCount > 0) 1 else null,
+                                                onClick = { activeSection = RadioSection.CELL_LOCK }
+                                            )
+                                        }
+                                    }
+
+                                    Spacer(Modifier.height(4.dp))
+                                    InstrumentGroupHeader(stringResource(R.string.radio_group_recovery))
+                                    val resetPrompt = stringResource(R.string.radio_confirm_reset_all_locks)
+                                    val dangerFg = signalColor(2, night)
+                                    InstrumentPlate(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        borderColor = dangerFg.copy(alpha = 0.4f)
+                                    ) {
+                                        InstrumentMenuRow(
+                                            title = stringResource(R.string.radio_reset_all_locks),
+                                            titleColor = dangerFg,
+                                            enabled = !isExecutingRadioCommand,
+                                            showChevron = false,
+                                            onClick = { pendingConfirmation = resetPrompt to onResetAllLocks }
+                                        )
+                                    }
+                                }
+
+                                RadioSection.MODE -> {
+                                    NetworkModeCard(
+                                        signalState = signalState,
+                                        isExecuting = isExecutingRadioCommand,
+                                        onSetNetworkSelect = onSetNetworkSelect,
+                                        onConfirm = { pendingConfirmation = it }
+                                    )
+                                }
 
                             RadioSection.BAND_4G -> {
                                 BandLockCard4g(
@@ -543,6 +585,7 @@ fun RadioControlScreen(
                         }
 
                         Spacer(Modifier.height(12.dp))
+                        }
                     }
                 }
             }
@@ -559,7 +602,7 @@ private fun CommandBanner(
 ) {
     val night = LocalRetroSkin.current == RetroSkin.CHARCOAL
     val bgColor = when {
-        executing -> if (night) PaleBlueNight else PaleBlue
+        executing -> MaterialTheme.colorScheme.primaryContainer
         isError -> signalContainer(2, night)
         else -> MaterialTheme.colorScheme.surfaceVariant
     }
@@ -817,13 +860,15 @@ private fun NetworkModeCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     rowModes.forEach { (label, modeCode, promptText) ->
-                        InstrumentChip(
-                            selected = signalState.netSelect == modeCode,
+                        val isCurrentMode = signalState.netSelect == modeCode
+                        InstrumentButton(
+                            text = label,
                             onClick = {
                                 onConfirm(promptText to { onSetNetworkSelect(modeCode) })
                             },
-                            enabled = !isExecuting,
-                            label = label,
+                            enabled = !isExecuting && !isCurrentMode,
+                            filled = false,
+                            selected = isCurrentMode,
                             modifier = Modifier
                                 .weight(1f)
                                 .heightIn(min = 48.dp)
@@ -977,7 +1022,7 @@ private fun BandLockCard4g(
                     }
                 )
             },
-            enabled = !isExecuting,
+            enabled = !isExecuting && lockCompact != "AUTO",
             filled = false,
             modifier = Modifier.fillMaxWidth()
         )
@@ -1132,7 +1177,7 @@ private fun BandLockCard5g(
                     }
                 )
             },
-            enabled = !isExecuting,
+            enabled = !isExecuting && lockCompact != "AUTO",
             filled = false,
             modifier = Modifier.fillMaxWidth()
         )
@@ -1246,9 +1291,9 @@ private fun CellLock4g(
             )
         }
 
-        Row(
+        Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
                 text = if (hasServing) {
@@ -1262,16 +1307,15 @@ private fun CellLock4g(
                 },
                 style = MonoLabel,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                maxLines = 2,
+                modifier = Modifier.fillMaxWidth()
             )
-            Spacer(Modifier.width(8.dp))
             InstrumentChip(
                 selected = false,
                 onClick = onUseCurrent,
                 enabled = hasServing && !isExecuting,
-                label = stringResource(R.string.radio_use_current_cell)
+                label = stringResource(R.string.radio_use_current_cell),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
             )
         }
 
@@ -1315,6 +1359,9 @@ private fun CellLock4g(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            val active4gCell = parseCellLockNumbers(signalState.lockLteCell)
+            val isSame4gCell = locked && pci != null && earfcn != null &&
+                active4gCell.size >= 2 && active4gCell[0] == pci && active4gCell[1] == earfcn
             InstrumentButton(
                 text = stringResource(R.string.radio_lock_cell),
                 onClick = {
@@ -1322,7 +1369,7 @@ private fun CellLock4g(
                         onConfirm(confirmLock to { onLock(pci, earfcn) })
                     }
                 },
-                enabled = pci != null && earfcn != null && !isExecuting,
+                enabled = pci != null && earfcn != null && !isSame4gCell && !isExecuting,
                 modifier = Modifier.weight(1f)
             )
             InstrumentButton(
@@ -1384,9 +1431,9 @@ private fun CellLock5g(
             )
         }
 
-        Row(
+        Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
                 text = when {
@@ -1405,16 +1452,15 @@ private fun CellLock5g(
                 },
                 style = MonoLabel,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                maxLines = 2,
+                modifier = Modifier.fillMaxWidth()
             )
-            Spacer(Modifier.width(8.dp))
             InstrumentChip(
                 selected = false,
                 onClick = onUseCurrent,
                 enabled = hasServing && !isExecuting,
-                label = stringResource(R.string.radio_use_current_cell)
+                label = stringResource(R.string.radio_use_current_cell),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
             )
         }
 
@@ -1473,6 +1519,9 @@ private fun CellLock5g(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            val active5gCell = parseCellLockNumbers(signalState.lockNrCell)
+            val isSame5gCell = locked && pci != null && arfcn != null && band != null &&
+                active5gCell.size >= 3 && active5gCell[0] == pci && active5gCell[1] == arfcn && active5gCell[2] == band
             InstrumentButton(
                 text = stringResource(R.string.radio_lock_cell),
                 onClick = {
@@ -1480,7 +1529,7 @@ private fun CellLock5g(
                         onConfirm(confirmLock to { onLock(pci, arfcn, band) })
                     }
                 },
-                enabled = pci != null && arfcn != null && band != null && !isExecuting,
+                enabled = pci != null && arfcn != null && band != null && !isSame5gCell && !isExecuting,
                 modifier = Modifier.weight(1f)
             )
             InstrumentButton(
@@ -1660,6 +1709,9 @@ private fun fiveGLockLabel(
 private fun is4gCellLocked(signalState: OduSignalState): Boolean = isCellLockActive(signalState.lockLteCell)
 
 private fun is5gCellLocked(signalState: OduSignalState): Boolean = isCellLockActive(signalState.lockNrCell)
+
+private fun parseCellLockNumbers(raw: String?): List<Int> =
+    raw?.split(",", ";", " ")?.mapNotNull { it.trim().toIntOrNull() }.orEmpty()
 
 private fun isCellLockActive(raw: String?): Boolean {
     val trimmed = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return false
