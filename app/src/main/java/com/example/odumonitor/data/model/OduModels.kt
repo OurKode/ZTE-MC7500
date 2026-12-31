@@ -1,12 +1,23 @@
 package com.example.odumonitor.data.model
 
+import androidx.compose.runtime.Immutable
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.descriptors.buildClassSerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonEncoder
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.put
 
 @Serializable
 data class UbusResponse(
@@ -83,6 +94,8 @@ data class OduNetInfoPayload(
     @SerialName("lteca_state") val lteCaState: Int? = 0,
     @SerialName("lteca") val lteCaString: String? = null,
     @SerialName("lte_neighbor_cell") val lteNeighborCell: String? = null,
+    @SerialName("nrca") val nrCaString: String? = null,
+    @SerialName("nr_neighbor_cell") val nrNeighborCell: String? = null,
 
     // Radio Selection & Cell Locks
     @SerialName("net_select") val netSelect: String? = null,
@@ -100,12 +113,194 @@ data class OduThermalPayload(
 )
 
 @Serializable
+data class OduMemInfoPayload(
+    val total: String? = null,
+    val free: String? = null,
+    // Vendor firmware spells "available" as "avaliable".
+    @SerialName("avaliable") val available: String? = null
+)
+
+@Serializable
+data class OduFlashInfoPayload(
+    val size: String? = null,
+    val used: String? = null,
+    val avail: String? = null,
+    val use: String? = null,
+    @SerialName("mounted_on") val mountedOn: String? = null
+)
+
+@Serializable(with = OduDeviceInfoPayloadSerializer::class)
 data class OduDeviceInfoPayload(
     @SerialName("device_uptime") val deviceUptime: Long? = null,
     @SerialName("hardware_version") val hardwareVersion: String? = null,
     @SerialName("software_version") val softwareVersion: String? = null,
     @SerialName("wa_version") val waVersion: String? = null,
-    @SerialName("wa_inner_version") val waInnerVersion: String? = null
+    @SerialName("wa_inner_version") val waInnerVersion: String? = null,
+    val meminfo: OduMemInfoPayload? = null,
+    val flashinfo: OduFlashInfoPayload? = null,
+    @SerialName("reboot_schedule_enable") val rebootScheduleEnable: String? = null,
+    @SerialName("reboot_schedule_mode") val rebootScheduleMode: String? = null,
+    @SerialName("reboot_hour1") val rebootHour1: String? = null,
+    @SerialName("reboot_min1") val rebootMin1: String? = null,
+    @SerialName("poweronoff_schedule_enable") val powerOnOffScheduleEnable: String? = null,
+    @SerialName("poweron_schedule_hour") val powerOnHour: String? = null,
+    @SerialName("poweron_schedule_min") val powerOnMin: String? = null,
+    @SerialName("poweroff_schedule_hour") val powerOffHour: String? = null,
+    @SerialName("poweroff_schedule_min") val powerOffMin: String? = null
+)
+
+private fun JsonObject.primitiveString(key: String): String? =
+    (this[key] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content
+
+private fun JsonObject.primitiveLong(key: String): Long? =
+    primitiveString(key)?.trim()?.let { raw ->
+        raw.toLongOrNull() ?: raw.toDoubleOrNull()?.toLong()
+    }
+
+private fun resolveFlashObject(element: kotlinx.serialization.json.JsonElement?): JsonObject? =
+    when (element) {
+        is JsonObject -> element
+        is JsonArray -> {
+            val objects = element.mapNotNull { it as? JsonObject }
+            objects.firstOrNull { it.primitiveString("mounted_on") == "/overlay" }
+                ?: objects.firstOrNull {
+                    it.primitiveString("size") != null && it.primitiveString("used") != null
+                }
+                ?: objects.firstOrNull()
+        }
+        else -> null
+    }
+
+/**
+ * Decodes `get_device_info` field-by-field so an unexpected type on an optional
+ * schedule/metadata key (object, array, boolean, number) never discards uptime,
+ * RAM, or overlay telemetry. Handles `flashinfo` as either an array of mounts
+ * (live MC7500 format, preferring `/overlay`) or a single object.
+ */
+object OduDeviceInfoPayloadSerializer : KSerializer<OduDeviceInfoPayload> {
+    override val descriptor: SerialDescriptor = buildClassSerialDescriptor("OduDeviceInfoPayload")
+
+    override fun deserialize(decoder: Decoder): OduDeviceInfoPayload {
+        val obj = (decoder as? JsonDecoder)?.decodeJsonElement() as? JsonObject
+            ?: return OduDeviceInfoPayload()
+        val memObj = obj["meminfo"] as? JsonObject
+        val flashObj = resolveFlashObject(obj["flashinfo"])
+        return OduDeviceInfoPayload(
+            deviceUptime = obj.primitiveLong("device_uptime"),
+            hardwareVersion = obj.primitiveString("hardware_version"),
+            softwareVersion = obj.primitiveString("software_version"),
+            waVersion = obj.primitiveString("wa_version"),
+            waInnerVersion = obj.primitiveString("wa_inner_version"),
+            meminfo = memObj?.let {
+                OduMemInfoPayload(
+                    total = it.primitiveString("total"),
+                    free = it.primitiveString("free"),
+                    available = it.primitiveString("avaliable") ?: it.primitiveString("available")
+                )
+            },
+            flashinfo = flashObj?.let {
+                OduFlashInfoPayload(
+                    size = it.primitiveString("size"),
+                    used = it.primitiveString("used"),
+                    avail = it.primitiveString("avail"),
+                    use = it.primitiveString("use"),
+                    mountedOn = it.primitiveString("mounted_on")
+                )
+            },
+            rebootScheduleEnable = obj.primitiveString("reboot_schedule_enable"),
+            rebootScheduleMode = obj.primitiveString("reboot_schedule_mode"),
+            rebootHour1 = obj.primitiveString("reboot_hour1"),
+            rebootMin1 = obj.primitiveString("reboot_min1"),
+            powerOnOffScheduleEnable = obj.primitiveString("poweronoff_schedule_enable"),
+            powerOnHour = obj.primitiveString("poweron_schedule_hour"),
+            powerOnMin = obj.primitiveString("poweron_schedule_min"),
+            powerOffHour = obj.primitiveString("poweroff_schedule_hour"),
+            powerOffMin = obj.primitiveString("poweroff_schedule_min")
+        )
+    }
+
+    override fun serialize(encoder: Encoder, value: OduDeviceInfoPayload) {
+        val jsonEncoder = encoder as JsonEncoder
+        jsonEncoder.encodeJsonElement(
+            buildJsonObject {
+                value.deviceUptime?.let { put("device_uptime", it) }
+                value.hardwareVersion?.let { put("hardware_version", it) }
+                value.softwareVersion?.let { put("software_version", it) }
+                value.waVersion?.let { put("wa_version", it) }
+                value.waInnerVersion?.let { put("wa_inner_version", it) }
+                value.meminfo?.let { mem ->
+                    put("meminfo", buildJsonObject {
+                        mem.total?.let { put("total", it) }
+                        mem.free?.let { put("free", it) }
+                        mem.available?.let { put("avaliable", it) }
+                    })
+                }
+                value.flashinfo?.let { fl ->
+                    put("flashinfo", buildJsonObject {
+                        fl.size?.let { put("size", it) }
+                        fl.used?.let { put("used", it) }
+                        fl.avail?.let { put("avail", it) }
+                        fl.use?.let { put("use", it) }
+                        fl.mountedOn?.let { put("mounted_on", it) }
+                    })
+                }
+                value.rebootScheduleEnable?.let { put("reboot_schedule_enable", it) }
+                value.rebootScheduleMode?.let { put("reboot_schedule_mode", it) }
+                value.rebootHour1?.let { put("reboot_hour1", it) }
+                value.rebootMin1?.let { put("reboot_min1", it) }
+                value.powerOnOffScheduleEnable?.let { put("poweronoff_schedule_enable", it) }
+                value.powerOnHour?.let { put("poweron_schedule_hour", it) }
+                value.powerOnMin?.let { put("poweron_schedule_min", it) }
+                value.powerOffHour?.let { put("poweroff_schedule_hour", it) }
+                value.powerOffMin?.let { put("poweroff_schedule_min", it) }
+            }
+        )
+    }
+}
+
+@Serializable
+data class OduUciAntennaModePayload(
+    val values: OduAntennaModeValues? = null
+)
+
+@Serializable
+data class OduAntennaModeValues(
+    @SerialName("as_mode") val asMode: String? = null
+)
+
+@Serializable
+data class OduUciWatchdogPayload(
+    val values: OduWatchdogValues? = null
+)
+
+@Serializable
+data class OduWatchdogValues(
+    val enable: String? = null,
+    val url: String? = null,
+    @SerialName("time_gap") val timeGap: String? = null,
+    @SerialName("ping_times") val pingTimes: String? = null
+)
+
+@Serializable
+data class OduUciRebootSchedulePayload(
+    val values: OduRebootScheduleValues? = null
+)
+
+@Serializable
+data class OduRebootScheduleValues(
+    @SerialName("reboot_schedule_enable") val rebootScheduleEnable: String? = null,
+    @SerialName("reboot_schedule_mode") val rebootScheduleMode: String? = null,
+    @SerialName("reboot_dow") val rebootDow: String? = null,
+    @SerialName("reboot_dod") val rebootDod: String? = null,
+    @SerialName("reboot_hour1") val rebootHour1: String? = null,
+    @SerialName("reboot_min1") val rebootMin1: String? = null,
+    @SerialName("reboot_hour2") val rebootHour2: String? = null,
+    @SerialName("reboot_min2") val rebootMin2: String? = null
+)
+
+@Serializable
+data class OduWwanIfacePayload(
+    @SerialName("connect_status") val connectStatus: String? = null
 )
 
 @Serializable
@@ -189,9 +384,14 @@ data class OduTelemetryBundle(
     val thermal: OduThermalPayload? = null,
     val deviceInfo: OduDeviceInfoPayload? = null,
     val commonConfig: OduCommonConfigValues? = null,
+    val antennaMode: OduAntennaModeValues? = null,
+    val watchdog: OduWatchdogValues? = null,
+    val wwanIface: OduWwanIfacePayload? = null,
+    val rebootSchedule: OduRebootScheduleValues? = null,
     val isLoggedIn: Boolean = false
 )
 
+@Immutable
 data class OduSignalState(
     val isConnected: Boolean = false,
     val connectionType: String = "Disconnected",
@@ -222,6 +422,8 @@ data class OduSignalState(
     val isCaActive: Boolean = false,
     val caDetails: String = "-",
     val neighborCells: String = "-",
+    val nrCaDetails: String = "-",
+    val nrNeighborCells: String = "-",
     val errorMessage: String? = null,
     val lastUpdated: Long = System.currentTimeMillis(),
 
@@ -250,6 +452,27 @@ data class OduSignalState(
     val softwareVersion: String? = null,
     val hardwareVersion: String? = null,
     val modelName: String? = null,
+    val memTotalKb: Long? = null,
+    val memAvailableKb: Long? = null,
+    val flashSizeKb: Long? = null,
+    val flashUsedKb: Long? = null,
+    val flashUsePercent: String? = null,
+    val antennaMode: String? = null,
+    val wwanConnectStatus: String? = null,
+    val rebootScheduleEnabled: Boolean = false,
+    val rebootScheduleMode: String? = null,
+    val rebootScheduleDow: String? = null,
+    val rebootScheduleHour: String? = null,
+    val rebootScheduleMin: String? = null,
+    val powerOnOffEnabled: Boolean = false,
+    val powerOnHour: String? = null,
+    val powerOnMin: String? = null,
+    val powerOffHour: String? = null,
+    val powerOffMin: String? = null,
+    val watchdogEnabled: Boolean = false,
+    val watchdogUrl: String? = null,
+    val watchdogTimeGapSec: Int? = null,
+    val watchdogPingTimes: Int? = null,
 
     // Radio Selection & Cell Locks
     val netSelect: String? = null,

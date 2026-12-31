@@ -1,5 +1,6 @@
 package com.example.odumonitor.data.update
 
+import com.example.odumonitor.util.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -25,7 +26,7 @@ class AppUpdateService(
 ) {
     suspend fun checkForUpdate(currentVersion: String): Result<AppUpdateInfo?> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingCancellable {
                 val request = Request.Builder()
                     .url(releasesUrl)
                     .get()
@@ -45,11 +46,11 @@ class AppUpdateService(
                 }
 
                 val release = json.decodeFromString<GitHubReleaseDto>(body)
-                if (release.draft || release.prerelease) return@runCatching null
+                if (release.draft || release.prerelease) return@runCatchingCancellable null
 
-                val parsedTag = SemanticVersion.parse(release.tag_name) ?: return@runCatching null
+                val parsedTag = SemanticVersion.parse(release.tag_name) ?: return@runCatchingCancellable null
                 if (!SemanticVersion.isNewerThan(currentVersion, release.tag_name)) {
-                    return@runCatching null
+                    return@runCatchingCancellable null
                 }
 
                 val apkAsset = selectApkAsset(release.assets)

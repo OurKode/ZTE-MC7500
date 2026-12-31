@@ -1,13 +1,19 @@
 package com.example.odumonitor.data.remote
 
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
 /**
- * Request bodies for the zte_nwinfo_api write methods, kept as pure functions so
- * the exact byte-for-byte payload can be asserted in unit tests. These are the
- * only place where a key name is allowed to be written; band-lock and cell-lock
- * payloads match the MC7500 (MC8830 firmware) web UI (service_rpc.js /
- * developer_options.js), which supersedes zte-script-ng.js where they differ.
+ * Request bodies for the zte_nwinfo_api, zwrt_data, zwrt_router.api, and
+ * zwrt_mc.device.manager write methods, kept as pure functions so exact key
+ * names can be asserted in unit tests. Payloads match the MC7500 (MC8830
+ * firmware) web UI (service_rpc.js / developer_options.js).
  */
 object UbusPayloads {
+
+    val ANTENNA_MODES = listOf("auto", "front_directional", "rear_directional", "omni")
 
     /** nwinfo_set_netselect: bearer mode identifier as a string. */
     fun networkSelect(mode: String): String = """{"net_select":"$mode"}"""
@@ -43,4 +49,48 @@ object UbusPayloads {
      */
     fun lock5gCell(pci: Int, earfcn: Int, band: Int): String =
         """{"lock_nr_pci":"$pci","lock_nr_earfcn":"$earfcn","lock_nr_cell_band":"$band","source_module":"web"}"""
+
+    /**
+     * nwinfo_reset_band_cell_setting: clears all band and cell locks in one call.
+     * Verified in MC7500 service_rpc.js (`setNetworkUnlock` + `network_unlock_confirm`).
+     */
+    fun resetBandAndCellSettings(): String = "{}"
+
+    /**
+     * nwinfo_set_odu_as_mode: switches ODU antenna mode (debugging; resets on reboot).
+     */
+    fun setAntennaMode(mode: String): String {
+        require(mode in ANTENNA_MODES) { "Unsupported antenna mode: $mode" }
+        return """{"odu_as_mode":"$mode"}"""
+    }
+
+    /** zwrt_data / set_wwaniface: bring cellular data session up (true) or down (false). */
+    fun setWwanEnabled(enabled: Boolean): String =
+        """{"source_module":"web","cid":1,"enable":${if (enabled) 1 else 0}}"""
+
+    /** zwrt_mc.device.manager / device_reboot & device_poweroff. */
+    fun devicePowerAction(): String = """{"moduleName":"web"}"""
+
+    /** zwrt_router.api / router_set_watchdog. */
+    fun setWatchdog(
+        enabled: Boolean,
+        url: String = "",
+        pingTimes: Int = 3,
+        timeGapSec: Int = 60
+    ): String = buildJsonObject {
+        put("enable", if (enabled) 1 else 0)
+        if (enabled) {
+            put("url", url.trim())
+            put("ping_times", pingTimes.coerceAtLeast(1))
+            put("time_gap", timeGapSec.coerceAtLeast(10))
+        }
+    }.toString()
+
+    /** zwrt_mc.device.manager / set_device_info: wraps key/value map under deviceInfoList. */
+    fun setDeviceInfo(fields: Map<String, String>): String {
+        val inner = JsonObject(fields.mapValues { JsonPrimitive(it.value) })
+        return buildJsonObject {
+            put("deviceInfoList", inner)
+        }.toString()
+    }
 }

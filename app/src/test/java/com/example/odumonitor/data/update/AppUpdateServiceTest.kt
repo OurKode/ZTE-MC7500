@@ -1,6 +1,6 @@
 package com.example.odumonitor.data.update
 
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -45,7 +45,7 @@ class AppUpdateServiceTest {
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
     @Test
-    fun checkForUpdateReturnsNewerReleaseWithSha256() = runBlocking {
+    fun checkForUpdateReturnsNewerReleaseWithSha256() = runTest {
         val digest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
         val json = """
             {
@@ -77,7 +77,7 @@ class AppUpdateServiceTest {
     }
 
     @Test
-    fun checkForUpdateIgnoresDraftAndPrerelease() = runBlocking {
+    fun checkForUpdateIgnoresDraftAndPrerelease() = runTest {
         val draftJson = """
             {
               "tag_name": "v1.9.0",
@@ -100,7 +100,7 @@ class AppUpdateServiceTest {
     }
 
     @Test
-    fun checkForUpdateRejectsUntrustedDownloadHost() = runBlocking {
+    fun checkForUpdateRejectsUntrustedDownloadHost() = runTest {
         val json = """
             {
               "tag_name": "v1.8.0",
@@ -121,7 +121,7 @@ class AppUpdateServiceTest {
     }
 
     @Test
-    fun downloadApkVerifiesSha256AndFailsOnMismatch() = runBlocking {
+    fun downloadApkVerifiesSha256AndFailsOnMismatch() = runTest {
         val payload = "fake-apk-bytes".toByteArray()
         val goodHash = sha256Hex(payload)
         val badHash = "0".repeat(64)
@@ -154,7 +154,7 @@ class AppUpdateServiceTest {
     }
 
     @Test
-    fun downloadApkRejectsUntrustedRedirectHost() = runBlocking {
+    fun downloadApkRejectsUntrustedRedirectHost() = runTest {
         val redirectingClient = OkHttpClient.Builder()
             .addInterceptor { chain ->
                 val evilRequest = chain.request().newBuilder()

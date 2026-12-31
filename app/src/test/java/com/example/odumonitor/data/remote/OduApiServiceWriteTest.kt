@@ -3,7 +3,7 @@ package com.example.odumonitor.data.remote
 import com.example.odumonitor.data.local.RouterCredentials
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -42,14 +42,14 @@ class OduApiServiceWriteTest {
     @Before
     fun setUp() {
         recordedCalls = java.util.Collections.synchronizedList(mutableListOf())
-        OduApiService(context = null, client = OkHttpClient()).resetSession()
+        OduApiService(context = null, client = OkHttpClient()).resetSessionForTesting()
         OduApiService.clearReauthCooldown()
         OduApiService.clearBandCapabilitiesCache()
     }
 
     @After
     fun tearDown() {
-        OduApiService(context = null, client = OkHttpClient()).resetSession()
+        OduApiService(context = null, client = OkHttpClient()).resetSessionForTesting()
         OduApiService.clearReauthCooldown()
         OduApiService.clearBandCapabilitiesCache()
     }
@@ -84,7 +84,7 @@ class OduApiServiceWriteTest {
     }
 
     @Test
-    fun `login elevates developer session and tolerates non-zero developer login result`() = runBlocking {
+    fun `login elevates developer session and tolerates non-zero developer login result`() = runTest {
         var devCalls = 0
         val service = buildMockService { call, _ ->
             when (call.method) {
@@ -117,7 +117,7 @@ class OduApiServiceWriteTest {
     }
 
     @Test
-    fun `executeAuthenticatedCommand retries spurious -32002 without re-logging in`() = runBlocking {
+    fun `executeAuthenticatedCommand retries spurious -32002 without re-logging in`() = runTest {
         var writeAttempts = 0
         var loginCount = 0
         val service = buildMockService { call, _ ->
@@ -155,7 +155,7 @@ class OduApiServiceWriteTest {
     }
 
     @Test
-    fun `executeAuthenticatedCommand re-elevates then re-authenticates after repeated -32002s`() = runBlocking {
+    fun `executeAuthenticatedCommand re-elevates then re-authenticates after repeated -32002s`() = runTest {
         var loginCount = 0
         var devLoginCount = 0
         var writeAttempts = 0
@@ -202,7 +202,7 @@ class OduApiServiceWriteTest {
     }
 
     @Test
-    fun `login fails fast when router reports login_fail_lock_lefttime`() = runBlocking {
+    fun `login fails fast when router reports login_fail_lock_lefttime`() = runTest {
         val service = buildMockService { call, _ ->
             when (call.method) {
                 "web_login_info" -> """[{"jsonrpc":"2.0","id":1,"result":[0,{"zte_web_sault":"SALT1234","login_fail_num":3,"login_fail_lock_lefttime":45}]}]"""
@@ -218,7 +218,7 @@ class OduApiServiceWriteTest {
     }
 
     @Test
-    fun `concurrent fetchTelemetry receiving -32002 on stale token does not re-login or kill refreshed token`() = runBlocking {
+    fun `concurrent fetchTelemetry receiving -32002 on stale token does not re-login or kill refreshed token`() = runTest {
         val loginCount = AtomicInteger(0)
         val pollStarted = CountDownLatch(1)
         val writeFinished = CountDownLatch(1)
@@ -280,7 +280,7 @@ class OduApiServiceWriteTest {
     }
 
     @Test
-    fun `fetchTelemetry does not reset session on -32002 while write command is active`() = runBlocking {
+    fun `fetchTelemetry does not reset session on -32002 while write command is active`() = runTest {
         val loginCount = AtomicInteger(0)
         val writeInFlight = CountDownLatch(1)
         val pollFinished = CountDownLatch(1)
@@ -338,7 +338,7 @@ class OduApiServiceWriteTest {
     }
 
     @Test
-    fun `executeAuthenticatedCommand sends MC7500 band lock methods and keys`() = runBlocking {
+    fun `executeAuthenticatedCommand sends MC7500 band lock methods and keys`() = runTest {
         val service = buildMockService { call, _ ->
             when (call.method) {
                 "web_login_info" -> """[{"jsonrpc":"2.0","id":1,"result":[0,{"zte_web_sault":"SALT1234"}]}]"""
@@ -408,12 +408,12 @@ class OduApiServiceWriteTest {
         assertEquals(1, afterRotate.size)
         assertEquals(""""NEWTOKEN1234"""", afterRotate[0].value)
 
-        OduApiService(context = null, client = OkHttpClient()).resetSession()
+        OduApiService(context = null, client = OkHttpClient()).resetSessionForTesting()
         assertTrue(jar.loadForRequest(routerUrl).isEmpty())
     }
 
     @Test
-    fun `executeAuthenticatedCommand verifies applied state after read timeout on router restart`() = runBlocking {
+    fun `executeAuthenticatedCommand verifies applied state after read timeout on router restart`() = runTest {
         var netinfoProbes = 0
         val service = buildMockService { call, _ ->
             when (call.method) {
@@ -447,7 +447,7 @@ class OduApiServiceWriteTest {
     }
 
     @Test
-    fun `executeAuthenticatedCommand does not verify on connect timeout`() = runBlocking {
+    fun `executeAuthenticatedCommand does not verify on connect timeout`() = runTest {
         var netinfoProbes = 0
         val service = buildMockService { call, _ ->
             when (call.method) {
@@ -479,7 +479,7 @@ class OduApiServiceWriteTest {
     }
 
     @Test
-    fun `executeAuthenticatedCommand fails verification when router comes back with old band lock`() = runBlocking {
+    fun `executeAuthenticatedCommand fails verification when router comes back with old band lock`() = runTest {
         var netinfoProbes = 0
         val service = buildMockService { call, _ ->
             when (call.method) {
@@ -519,7 +519,7 @@ class OduApiServiceWriteTest {
     }
 
     @Test
-    fun `fetchTelemetry stops auto-login after wrong credentials until cleared`() = runBlocking {
+    fun `fetchTelemetry stops auto-login after wrong credentials until cleared`() = runTest {
         val loginAttempts = AtomicInteger(0)
         val validNetInfoJson = """[{"jsonrpc":"2.0","id":1,"result":[0,{"network_type":"ENDC","signalbar":"5","lte_rsrp":-80}]}]"""
         val service = buildMockService { call, _ ->
@@ -546,7 +546,7 @@ class OduApiServiceWriteTest {
     }
 
     @Test
-    fun `fetchTelemetry respects router login_fail_lock_lefttime without retrying immediately`() = runBlocking {
+    fun `fetchTelemetry respects router login_fail_lock_lefttime without retrying immediately`() = runTest {
         val saltAttempts = AtomicInteger(0)
         val validNetInfoJson = """[{"jsonrpc":"2.0","id":1,"result":[0,{"network_type":"ENDC","signalbar":"5","lte_rsrp":-80}]}]"""
         val service = buildMockService { call, _ ->
@@ -567,7 +567,7 @@ class OduApiServiceWriteTest {
     }
 
     @Test
-    fun `fetchSupportedBands caches MC8830 device config and avoids repeat fetches`() = runBlocking {
+    fun `fetchSupportedBands caches MC8830 device config and avoids repeat fetches`() = runTest {
         val requestedUrls = mutableListOf<String>()
         val interceptor = Interceptor { chain ->
             val request = chain.request()
@@ -600,7 +600,7 @@ class OduApiServiceWriteTest {
     }
 
     @Test
-    fun `fetchSupportedBands rejects config response larger than 256 KB`() = runBlocking {
+    fun `fetchSupportedBands rejects config response larger than 256 KB`() = runTest {
         val oversized = "a".repeat(262_145)
         val interceptor = Interceptor { chain ->
             Response.Builder()

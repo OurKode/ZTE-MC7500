@@ -241,15 +241,17 @@ class OduDatabaseHelper(context: Context) : SQLiteOpenHelper(context.application
 
         if (bucketSizeMs <= 1000L) {
             val rawList = mutableListOf<OduSignalState>()
-            val cursor = db.query(
-                TABLE_HISTORY,
-                null,
-                "$COLUMN_TIMESTAMP >= ? AND $COLUMN_IS_CONNECTED = 1",
-                arrayOf(sinceTimestampMs.toString()),
-                null,
-                null,
-                "$COLUMN_TIMESTAMP ASC",
-                null
+            val latestLimit = maxPoints.coerceAtLeast(1) * 2
+            val cursor = db.rawQuery(
+                """
+                SELECT * FROM (
+                    SELECT * FROM $TABLE_HISTORY
+                    WHERE $COLUMN_TIMESTAMP >= ? AND $COLUMN_IS_CONNECTED = 1
+                    ORDER BY $COLUMN_TIMESTAMP DESC
+                    LIMIT ?
+                ) ORDER BY $COLUMN_TIMESTAMP ASC
+                """.trimIndent(),
+                arrayOf(sinceTimestampMs.toString(), latestLimit.toString())
             )
             cursor.use { c ->
                 if (c.moveToFirst()) {

@@ -1,7 +1,7 @@
 package com.example.odumonitor.data.remote
 
 import com.example.odumonitor.data.local.RouterCredentials
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -30,19 +30,20 @@ class OduApiServiceTieredPollingTest {
 
     @Before
     fun setUp() {
-        OduApiService(context = null, client = OkHttpClient()).resetSession()
+        OduApiService(context = null, client = OkHttpClient()).resetSessionForTesting()
         OduApiService.clearReauthCooldown()
     }
 
     @After
     fun tearDown() {
-        OduApiService(context = null, client = OkHttpClient()).resetSession()
+        OduApiService(context = null, client = OkHttpClient()).resetSessionForTesting()
         OduApiService.clearReauthCooldown()
     }
 
     @Test
-    fun `second poll sends only fast calls while preserving cached sim and slow payloads`() = runBlocking {
+    fun `second poll sends only fast calls while preserving cached sim and slow payloads`() = runTest {
         val batchMethods = mutableListOf<List<String>>()
+        val extrasBatchMethods = mutableListOf<List<String>>()
         val interceptor = Interceptor { chain ->
             val request = chain.request()
             val buffer = Buffer()
@@ -51,6 +52,8 @@ class OduApiServiceTieredPollingTest {
             val methods = arr.map { it.jsonObject.getValue("params").jsonArray[2].jsonPrimitive.content }
             if (methods.firstOrNull() == "nwinfo_get_netinfo") {
                 batchMethods.add(methods)
+            } else if (request.header("Z-Tag") == "odu_slow_extras") {
+                extrasBatchMethods.add(methods)
             }
             val respJson = arr.map { el ->
                 val id = el.jsonObject.getValue("id").jsonPrimitive.content
@@ -65,8 +68,17 @@ class OduApiServiceTieredPollingTest {
                     "get_sim_info" -> """{"jsonrpc":"2.0","id":$id,"result":[0,{"msisdn":"+6281111"}]}"""
                     "router_get_user_list_num" -> """{"jsonrpc":"2.0","id":$id,"result":[0,{"access_total_num":2}]}"""
                     "get_cpu_temp" -> """{"jsonrpc":"2.0","id":$id,"result":[0,{"cpuss_temp":51}]}"""
-                    "get_device_info" -> """{"jsonrpc":"2.0","id":$id,"result":[0,{"device_uptime":"1234"}]}"""
-                    "get" -> """{"jsonrpc":"2.0","id":$id,"result":[0,{"values":{"wa_inner_version":"BD_MC7500_V1.0.0B08","hardware_version":"MC7500HW_1.0.0","model_name":"MC7500","device_market_name":"G5 Plus"}}]}"""
+                    "get_device_info" -> """{"jsonrpc":"2.0","id":$id,"result":[0,{"device_uptime":"1234","meminfo":{"total":"84600","free":"11984","avaliable":"30508"}}]}"""
+                    "get" -> {
+                        val section = el.jsonObject.getValue("params").jsonArray[3].jsonObject["section"]?.jsonPrimitive?.content
+                        when (section) {
+                            "odu_as_mode" -> """{"jsonrpc":"2.0","id":$id,"result":[0,{"values":{"as_mode":"auto"}}]}"""
+                            "watchdog" -> """{"jsonrpc":"2.0","id":$id,"result":[0,{"values":{"enable":"1","url":"8.8.8.8","time_gap":"60","ping_times":"3"}}]}"""
+                            "reboot_schedule" -> """{"jsonrpc":"2.0","id":$id,"result":[0,{"values":{"reboot_schedule_enable":"1","reboot_schedule_mode":"2","reboot_dow":"1","reboot_hour1":"4","reboot_min1":"0"}}]}"""
+                            else -> """{"jsonrpc":"2.0","id":$id,"result":[0,{"values":{"wa_inner_version":"BD_MC7500_V1.0.0B08","hardware_version":"MC7500HW_1.0.0","model_name":"MC7500","device_market_name":"G5 Plus"}}]}"""
+                        }
+                    }
+                    "get_wwaniface" -> """{"jsonrpc":"2.0","id":$id,"result":[0,{"connect_status":"ppp_connected"}]}"""
                     else -> """{"jsonrpc":"2.0","id":$id,"result":[0,{}]}"""
                 }
             }.joinToString(prefix = "[", postfix = "]", separator = ",")
@@ -88,6 +100,9 @@ class OduApiServiceTieredPollingTest {
         assertEquals(8, batchMethods[0].size)
         assertEquals(listOf("nwinfo_get_netinfo", "router_get_status", "get_wwandst"), batchMethods[1])
         assertEquals(8, batchMethods[2].size)
+        assertEquals(2, extrasBatchMethods.size)
+        assertEquals(listOf("get", "get", "get_wwaniface", "get"), extrasBatchMethods[0])
+        assertEquals(listOf("get", "get", "get_wwaniface", "get"), extrasBatchMethods[1])
 
         assertEquals("+6281111", first.simInfo?.msisdn)
         assertEquals("+6281111", second.simInfo?.msisdn)
@@ -95,11 +110,16 @@ class OduApiServiceTieredPollingTest {
         assertEquals("51", second.thermal?.cpussTemp)
         assertEquals("BD_MC7500_V1.0.0B08", second.commonConfig?.waInnerVersion)
         assertEquals("MC7500HW_1.0.0", second.commonConfig?.hardwareVersion)
+        assertEquals("auto", second.antennaMode?.asMode)
+        assertEquals("1", second.watchdog?.enable)
+        assertEquals("ppp_connected", second.wwanIface?.connectStatus)
+        assertEquals("2", second.rebootSchedule?.rebootScheduleMode)
+        assertEquals("4", second.rebootSchedule?.rebootHour1)
         assertTrue(forced.isLoggedIn)
     }
 
     @Test
-    fun `guest poll fetches common_config once and caches it without auth`() = runBlocking {
+    fun `guest poll fetches common_config once and caches it without auth`() = runTest {
         val batchMethods = mutableListOf<List<String>>()
         val interceptor = Interceptor { chain ->
             val request = chain.request()
@@ -137,7 +157,7 @@ class OduApiServiceTieredPollingTest {
     }
 
     @Test
-    fun `telemetry poll retries once with Connection close after ProtocolException`() = runBlocking {
+    fun `telemetry poll retries once with Connection close after ProtocolException`() = runTest {
         var attempts = 0
         var secondHadClose = false
         val interceptor = Interceptor { chain ->

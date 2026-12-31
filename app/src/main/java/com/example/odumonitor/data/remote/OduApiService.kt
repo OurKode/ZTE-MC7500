@@ -7,8 +7,10 @@ import com.example.odumonitor.data.local.CertificatePinChecker
 import com.example.odumonitor.data.local.CertificatePinStore
 import com.example.odumonitor.data.local.RouterCredentials
 import com.example.odumonitor.data.model.*
+import com.example.odumonitor.util.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -16,6 +18,8 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.HttpUrl
@@ -23,6 +27,9 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import java.io.EOFException
 import java.io.IOException
 import java.net.ProtocolException
@@ -249,6 +256,18 @@ class OduApiService(
         private var cachedDeviceInfo: OduDeviceInfoPayload? = null
 
         @Volatile
+        private var cachedAntennaMode: OduAntennaModeValues? = null
+
+        @Volatile
+        private var cachedWatchdog: OduWatchdogValues? = null
+
+        @Volatile
+        private var cachedWwanIface: OduWwanIfacePayload? = null
+
+        @Volatile
+        private var cachedRebootSchedule: OduRebootScheduleValues? = null
+
+        @Volatile
         private var cachedCommonConfigHost: String? = null
 
         @Volatile
@@ -264,6 +283,10 @@ class OduApiService(
             cachedUserListNum = null
             cachedThermal = null
             cachedDeviceInfo = null
+            cachedAntennaMode = null
+            cachedWatchdog = null
+            cachedWwanIface = null
+            cachedRebootSchedule = null
             cachedCommonConfigHost = null
             cachedCommonConfig = null
             lastSlowFetchAtMs = 0L
@@ -320,7 +343,13 @@ class OduApiService(
         clearTelemetryMetaCache()
     }
 
-    fun resetSession() {
+    suspend fun resetSession() {
+        loginMutex.withLock {
+            resetSessionLocked()
+        }
+    }
+
+    internal fun resetSessionForTesting() {
         resetSessionLocked()
     }
 
@@ -333,7 +362,7 @@ class OduApiService(
     }
 
     private suspend fun loginLocked(host: String, username: String, password: String): Result<String> {
-        return runCatching {
+        return runCatchingCancellable {
             if (password.isBlank()) {
                 isCurrentlyLoggedIn = false
                 isDeveloperElevated = false
@@ -408,7 +437,7 @@ class OduApiService(
     private suspend fun elevateDeveloperSessionLocked(host: String, token: String, password: String): Boolean {
         repeat(DEV_ELEVATE_MAX_ATTEMPTS) { attempt ->
             var shouldRetry = false
-            val elevated = runCatching {
+            val elevated = runCatchingCancellable {
                 val timestamp = System.currentTimeMillis()
                 val saltPayload = """[{"jsonrpc":"2.0","id":1,"method":"call","params":["$token","zwrt_web","web_login_info",{}]}]"""
                 val saltResp = executeRpc(host, "web_login_info", saltPayload, timestamp)
@@ -418,14 +447,14 @@ class OduApiService(
                     if (context != null) {
                         runCatching { Log.w(TAG, "Developer elevation salt returned -32002 (attempt ${attempt + 1})") }
                     }
-                    return@runCatching false
+                    return@runCatchingCancellable false
                 }
                 val salt = saltResponseObj?.extractPayload<OduLoginInfoPayload>(json)?.zteWebSault
                 if (salt.isNullOrBlank()) {
                     if (context != null) {
                         runCatching { Log.w(TAG, "Developer elevation salt empty (attempt ${attempt + 1})") }
                     }
-                    return@runCatching false
+                    return@runCatchingCancellable false
                 }
 
                 val passwordHash = computeZtePasswordHash(password, salt)
@@ -437,7 +466,7 @@ class OduApiService(
                     if (context != null) {
                         runCatching { Log.w(TAG, "Developer login returned -32002 (attempt ${attempt + 1})") }
                     }
-                    return@runCatching false
+                    return@runCatchingCancellable false
                 }
                 val devResult = devResponseObj?.extractPayload<OduLoginResultPayload>(json)
                 if (devResult?.result == 0) {
@@ -541,13 +570,13 @@ class OduApiService(
         attemptResult
     }
 
-    private fun fetchTelemetryInternal(
+    private suspend fun fetchTelemetryInternal(
         host: String,
         isAuth: Boolean,
         token: String = if (isAuth) sessionToken else ZERO_TOKEN,
         forceSlowRefresh: Boolean = false
     ): Result<OduTelemetryBundle> {
-        return runCatching {
+        return runCatchingCancellable {
             val timestamp = System.currentTimeMillis()
             val activeToken = if (isAuth) token else ZERO_TOKEN
 
@@ -639,13 +668,64 @@ class OduApiService(
                         cachedThermal = it
                         anySlowSuccess = true
                     }
-                responses.find { it.id == 7 }
+                val devInfoResp = responses.find { it.id == 7 }
+                val devInfo = devInfoResp
                     ?.takeIf { !it.isFailed() }
                     ?.extractPayload<OduDeviceInfoPayload>(json)
-                    ?.let {
-                        cachedDeviceInfo = it
-                        anySlowSuccess = true
+                if (devInfo != null) {
+                    cachedDeviceInfo = devInfo
+                    anySlowSuccess = true
+                } else if (context != null) {
+                    runCatching {
+                        Log.w(
+                            TAG,
+                            "get_device_info unavailable: present=${devInfoResp != null} status=${devInfoResp?.callStatus()} hasError=${devInfoResp?.error != null}"
+                        )
                     }
+                }
+                // Keep extra slow calls in their own 3-call batch so the proven 8-call main batch
+                // never grows past what uhttpd accepts and failures stay isolated.
+                runCatchingCancellable {
+                    val extrasPayload = listOf(
+                        """{"jsonrpc":"2.0","id":9,"method":"call","params":["$activeToken","uci","get",{"config":"zte_nwinfo","section":"odu_as_mode"}]}""",
+                        """{"jsonrpc":"2.0","id":10,"method":"call","params":["$activeToken","uci","get",{"config":"zwrt_router","section":"watchdog"}]}""",
+                        """{"jsonrpc":"2.0","id":11,"method":"call","params":["$activeToken","zwrt_data","get_wwaniface",{"source_module":"web","cid":1,"connect_status":""}]}""",
+                        """{"jsonrpc":"2.0","id":12,"method":"call","params":["$activeToken","uci","get",{"config":"zwrt_zte_mc","section":"reboot_schedule"}]}"""
+                    ).joinToString(prefix = "[", postfix = "]", separator = ",")
+                    val extrasResp = executeRpc(host, "odu_slow_extras", extrasPayload, timestamp, retryOnStaleSocket = true)
+                    val extras = json.decodeFromString<List<UbusResponse>>(extrasResp)
+                    extras.find { it.id == 9 }
+                        ?.takeIf { !it.isFailed() }
+                        ?.extractPayload<OduUciAntennaModePayload>(json)
+                        ?.values
+                        ?.let {
+                            cachedAntennaMode = it
+                            anySlowSuccess = true
+                        }
+                    extras.find { it.id == 10 }
+                        ?.takeIf { !it.isFailed() }
+                        ?.extractPayload<OduUciWatchdogPayload>(json)
+                        ?.values
+                        ?.let {
+                            cachedWatchdog = it
+                            anySlowSuccess = true
+                        }
+                    extras.find { it.id == 11 }
+                        ?.takeIf { !it.isFailed() }
+                        ?.extractPayload<OduWwanIfacePayload>(json)
+                        ?.let {
+                            cachedWwanIface = it
+                            anySlowSuccess = true
+                        }
+                    extras.find { it.id == 12 }
+                        ?.takeIf { !it.isFailed() }
+                        ?.extractPayload<OduUciRebootSchedulePayload>(json)
+                        ?.values
+                        ?.let {
+                            cachedRebootSchedule = it
+                            anySlowSuccess = true
+                        }
+                }
                 if (anySlowSuccess) {
                     lastSlowFetchAtMs = timestamp
                 }
@@ -671,12 +751,16 @@ class OduApiService(
                 thermal = if (isAuth) cachedThermal else null,
                 deviceInfo = if (isAuth) cachedDeviceInfo else null,
                 commonConfig = if (cachedCommonConfigHost == host) cachedCommonConfig else null,
+                antennaMode = if (isAuth) cachedAntennaMode else null,
+                watchdog = if (isAuth) cachedWatchdog else null,
+                wwanIface = if (isAuth) cachedWwanIface else null,
+                rebootSchedule = if (isAuth) cachedRebootSchedule else null,
                 isLoggedIn = isAuth
             )
         }
     }
 
-    private fun executeRpc(
+    private suspend fun executeRpc(
         host: String,
         tag: String,
         jsonBody: String,
@@ -704,12 +788,12 @@ class OduApiService(
             if (!forceRefresh && cached?.first == cleanHost) {
                 return@withContext Result.success(cached.second)
             }
-            runCatching {
+            runCatchingCancellable {
                 val baseJs = executeGet("https://$cleanHost/js/config/config.js", cleanHost)
                 val base = RouterConfigParser.parseBandCapabilities(baseJs)
                 val devicePath = RouterConfigParser.parseDevicePath(baseJs)
                 val override = if (devicePath != null) {
-                    runCatching {
+                    runCatchingCancellable {
                         val devJs = executeGet("https://$cleanHost/js/config/$devicePath/config.js", cleanHost)
                         RouterConfigParser.parseBandCapabilities(devJs)
                     }.getOrNull()
@@ -726,41 +810,79 @@ class OduApiService(
             }
         }
 
-    private fun executeGet(targetUrl: String, host: String, httpClient: OkHttpClient = client): String {
+    private suspend fun <T> OkHttpClient.executeCancellable(
+        request: Request,
+        transform: (Response) -> T
+    ): T = suspendCancellableCoroutine { cont ->
+        val call = newCall(request)
+        cont.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                if (cont.isActive) {
+                    cont.resumeWithException(e)
+                }
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                try {
+                    val result = response.use(transform)
+                    if (cont.isActive) {
+                        cont.resume(result)
+                    }
+                } catch (e: Throwable) {
+                    if (cont.isActive) {
+                        cont.resumeWithException(e)
+                    }
+                }
+            }
+        })
+    }
+
+    private suspend fun executeGet(targetUrl: String, host: String, httpClient: OkHttpClient = client): String {
         val isHttps = targetUrl.startsWith("https", ignoreCase = true)
         val scheme = if (isHttps) "https" else "http"
         val origin = "$scheme://$host"
         val referer = "$scheme://$host/"
 
-        val request = Request.Builder()
-            .url(targetUrl)
-            .get()
-            .header("Accept", "*/*")
-            .header("Origin", origin)
-            .header("Referer", referer)
-            .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
-            .build()
+        suspend fun runOnce(forceClose: Boolean): String {
+            val builder = Request.Builder()
+                .url(targetUrl)
+                .get()
+                .header("Accept", "*/*")
+                .header("Origin", origin)
+                .header("Referer", referer)
+                .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+            if (forceClose) {
+                builder.header("Connection", "close")
+            }
+            return httpClient.executeCancellable(builder.build()) { response ->
+                if (!response.isSuccessful) {
+                    throw IOException("HTTP error ${response.code}")
+                }
+                val source = response.body?.source()
+                    ?: throw IOException(text(R.string.api_empty_response, "The router returned an empty response."))
+                source.request(MAX_CONFIG_BYTES + 1)
+                val buffer = source.buffer
+                if (buffer.size > MAX_CONFIG_BYTES) {
+                    throw IOException("Router config response exceeded $MAX_CONFIG_BYTES bytes")
+                }
+                val bodyString = buffer.readUtf8()
+                if (bodyString.isBlank()) {
+                    throw IOException(text(R.string.api_empty_response, "The router returned an empty response."))
+                }
+                bodyString
+            }
+        }
 
-        httpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) {
-                throw IOException("HTTP error ${response.code}")
-            }
-            val source = response.body?.source()
-                ?: throw IOException(text(R.string.api_empty_response, "The router returned an empty response."))
-            source.request(MAX_CONFIG_BYTES + 1)
-            val buffer = source.buffer
-            if (buffer.size > MAX_CONFIG_BYTES) {
-                throw IOException("Router config response exceeded $MAX_CONFIG_BYTES bytes")
-            }
-            val bodyString = buffer.readUtf8()
-            if (bodyString.isBlank()) {
-                throw IOException(text(R.string.api_empty_response, "The router returned an empty response."))
-            }
-            return bodyString
+        return try {
+            runOnce(forceClose = false)
+        } catch (_: ProtocolException) {
+            httpClient.connectionPool.evictAll()
+            runOnce(forceClose = true)
         }
     }
 
-    private fun executeRequest(
+    private suspend fun executeRequest(
         targetUrl: String,
         tag: String,
         jsonBody: String,
@@ -773,7 +895,7 @@ class OduApiService(
         val origin = "$scheme://$host"
         val referer = "$scheme://$host/"
 
-        fun runOnce(forceClose: Boolean): String {
+        suspend fun runOnce(forceClose: Boolean): String {
             val builder = Request.Builder()
                 .url(targetUrl)
                 .post(jsonBody.toRequestBody(jsonMediaType))
@@ -788,7 +910,7 @@ class OduApiService(
             if (forceClose) {
                 builder.header("Connection", "close")
             }
-            httpClient.newCall(builder.build()).execute().use { response ->
+            return httpClient.executeCancellable(builder.build()) { response ->
                 val bodyString = response.body?.string() ?: ""
                 if (!response.isSuccessful) {
                     throw IOException("HTTP error ${response.code}")
@@ -796,7 +918,7 @@ class OduApiService(
                 if (bodyString.isBlank()) {
                     throw IOException(text(R.string.api_empty_response, "The router returned an empty response."))
                 }
-                return bodyString
+                bodyString
             }
         }
 
@@ -963,7 +1085,7 @@ class OduApiService(
         // and the retry fails again, so retry the request first and only touch the
         // session after every attempt was denied.
         repeat(WRITE_MAX_ATTEMPTS) { attempt ->
-            val result = runCatching { executeWriteOnce(host, token, service, method, paramsJson, tag) }
+            val result = runCatchingCancellable { executeWriteOnce(host, token, service, method, paramsJson, tag) }
 
             if (result.isSuccess) return Result.success(true)
 
@@ -984,7 +1106,7 @@ class OduApiService(
     }
 
     /** One authenticated write attempt. Throws [AccessDeniedException] on -32002. */
-    private fun executeWriteOnce(
+    private suspend fun executeWriteOnce(
         host: String,
         token: String,
         service: String,
@@ -1026,8 +1148,8 @@ class OduApiService(
     }
 
     private class AccessDeniedException : IOException("Access denied (-32002)")
-    private class BadCredentialsException(message: String) : IOException(message)
-    private class LoginLockedException(val lockSeconds: Int, message: String) : IOException(message)
+    internal class BadCredentialsException(message: String) : IOException(message)
+    internal class LoginLockedException(val lockSeconds: Int, message: String) : IOException(message)
 
     suspend fun fetchNetInfo(): Result<OduNetInfoPayload> = withContext(Dispatchers.IO) {
         fetchTelemetry(RouterCredentials(isLoginEnabled = false)).map { it.netInfo }

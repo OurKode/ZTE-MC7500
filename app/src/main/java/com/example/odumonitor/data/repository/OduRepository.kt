@@ -6,6 +6,7 @@ import com.example.odumonitor.R
 import com.example.odumonitor.data.local.ChartTimeRange
 import com.example.odumonitor.data.local.CertificatePinStore
 import com.example.odumonitor.data.local.HistoryRetention
+import com.example.odumonitor.data.local.InMemorySignalHistoryBuffer
 import com.example.odumonitor.data.local.OduDatabaseHelper
 import com.example.odumonitor.data.local.RouterCredentials
 import com.example.odumonitor.data.local.StorageStats
@@ -14,15 +15,15 @@ import com.example.odumonitor.data.model.OduSignalState
 import com.example.odumonitor.data.model.OduTelemetryBundle
 import com.example.odumonitor.data.remote.OduApiService
 import com.example.odumonitor.data.remote.UbusPayloads
+import com.example.odumonitor.util.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
 
 class OduRepository(
     private val context: Context? = null,
     private val apiService: OduApiService = OduApiService(context),
-    private val credentialsProvider: (() -> RouterCredentials)? = null
+    private val credentialsProvider: (() -> RouterCredentials)? = null,
+    widgetPreferences: WidgetPreferences? = null
 ) {
     private companion object {
         const val TAG = "OduRepository"
@@ -41,36 +42,8 @@ class OduRepository(
         localizedContext()?.getString(resId, *args) ?: fallback
 
     private val dbHelper = context?.let { OduDatabaseHelper.getInstance(it) }
-    private val widgetPrefs = context?.let { WidgetPreferences(it) }
-
-    fun getSignalStream(pollingIntervalMs: Long = 3000L): Flow<OduSignalState> = flow {
-        while (true) {
-            val creds = currentCredentials()
-            val result = apiService.fetchTelemetry(creds)
-            if (result.isSuccess) {
-                val bundle = result.getOrNull()!!
-                val state = mapPayloadToDomain(bundle)
-                saveAndPruneSignalHistory(state)
-                emit(state)
-            } else {
-                Log.w(TAG, "Telemetry fetch failed for ${creds.host}", result.exceptionOrNull())
-                val friendlyErr = com.example.odumonitor.data.remote.ErrorMessageMapper.toUserMessage(
-                    localizedContext(),
-                    result.exceptionOrNull()
-                )
-                emit(
-                    OduSignalState(
-                        isConnected = false,
-                        connectionType = text(R.string.repo_disconnected, "Disconnected"),
-                        provider = text(R.string.repo_offline_provider, "ODU offline"),
-                        errorMessage = text(R.string.repo_link_error, "Cannot reach the ODU at ${creds.host}. $friendlyErr", creds.host, friendlyErr),
-                        lastUpdated = System.currentTimeMillis()
-                    )
-                )
-            }
-            kotlinx.coroutines.delay(pollingIntervalMs)
-        }
-    }
+    private val widgetPrefs = widgetPreferences ?: context?.let { WidgetPreferences(it) }
+    private val ramHistoryBuffer = InMemorySignalHistoryBuffer()
 
     suspend fun fetchCurrentSignalOnce(forceSlowRefresh: Boolean = false): OduSignalState {
         val creds = currentCredentials()
@@ -99,7 +72,7 @@ class OduRepository(
         return apiService.login(creds.host, creds.username, creds.password)
     }
 
-    fun resetAuthSession() {
+    suspend fun resetAuthSession() {
         routerUsesSeparateNsaLock = false
         apiService.resetSession()
         com.example.odumonitor.data.remote.OduApiService.clearReauthCooldown()
@@ -109,9 +82,14 @@ class OduRepository(
         return dbHelper?.getHistory(limit = 1)?.firstOrNull()
     }
 
+    @Volatile
     private var lastPruneAtMs = 0L
 
     private suspend fun saveAndPruneSignalHistory(state: OduSignalState) = withContext(Dispatchers.IO) {
+        if (!isHistoryStorageEnabled()) {
+            ramHistoryBuffer.record(state)
+            return@withContext
+        }
         dbHelper?.let { db ->
             if (!db.insertSignal(state)) {
                 Log.w(TAG, "Signal sample was not persisted")
@@ -131,14 +109,23 @@ class OduRepository(
 
     fun getHistoryForRange(range: ChartTimeRange, maxPoints: Int = 60): List<OduSignalState> {
         val sinceMs = System.currentTimeMillis() - range.durationMillis
-        return dbHelper?.getHistorySince(
-            sinceTimestampMs = sinceMs,
-            windowDurationMs = range.durationMillis,
-            maxPoints = maxPoints
-        ) ?: emptyList()
+        return if (!isHistoryStorageEnabled()) {
+            ramHistoryBuffer.query(
+                sinceTimestampMs = sinceMs,
+                windowDurationMs = range.durationMillis,
+                maxPoints = maxPoints
+            )
+        } else {
+            dbHelper?.getHistorySince(
+                sinceTimestampMs = sinceMs,
+                windowDurationMs = range.durationMillis,
+                maxPoints = maxPoints
+            ) ?: emptyList()
+        }
     }
 
     fun clearAllHistory(): Int {
+        ramHistoryBuffer.clear()
         return dbHelper?.clearAllHistory() ?: 0
     }
 
@@ -161,7 +148,20 @@ class OduRepository(
 
     fun saveHistoryRetention(retention: HistoryRetention) {
         widgetPrefs?.saveHistoryRetention(retention)
-        dbHelper?.pruneOldHistory(retention)
+        if (isHistoryStorageEnabled()) {
+            dbHelper?.pruneOldHistory(retention)
+        }
+    }
+
+    fun isHistoryStorageEnabled(): Boolean {
+        return widgetPrefs?.isHistoryStorageEnabled() ?: true
+    }
+
+    fun saveHistoryStorageEnabled(enabled: Boolean) {
+        widgetPrefs?.saveHistoryStorageEnabled(enabled)
+        if (enabled) {
+            ramHistoryBuffer.clear()
+        }
     }
 
     private fun mapPayloadToDomain(bundle: OduTelemetryBundle): OduSignalState {
@@ -212,6 +212,8 @@ class OduRepository(
             isCaActive = (p.lteCaState ?: 0) > 0,
             caDetails = p.lteCaString ?: "-",
             neighborCells = p.lteNeighborCell ?: "-",
+            nrCaDetails = p.nrCaString?.takeIf { it.isNotBlank() } ?: "-",
+            nrNeighborCells = p.nrNeighborCell?.takeIf { it.isNotBlank() } ?: "-",
             errorMessage = null,
             lastUpdated = System.currentTimeMillis(),
 
@@ -258,6 +260,31 @@ class OduRepository(
                 bundle.commonConfig?.modelName,
                 bundle.commonConfig?.deviceMarketName
             ),
+            memTotalKb = bundle.deviceInfo?.meminfo?.total?.toLongOrNull(),
+            memAvailableKb = bundle.deviceInfo?.meminfo?.available?.toLongOrNull(),
+            flashSizeKb = bundle.deviceInfo?.flashinfo?.size?.toLongOrNull(),
+            flashUsedKb = bundle.deviceInfo?.flashinfo?.used?.toLongOrNull(),
+            flashUsePercent = bundle.deviceInfo?.flashinfo?.use?.takeIf { it.isNotBlank() },
+            antennaMode = bundle.antennaMode?.asMode?.takeIf { it.isNotBlank() },
+            wwanConnectStatus = bundle.wwanIface?.connectStatus?.takeIf { it.isNotBlank() },
+            rebootScheduleEnabled = (bundle.rebootSchedule?.rebootScheduleEnable
+                ?: bundle.deviceInfo?.rebootScheduleEnable) == "1",
+            rebootScheduleMode = (bundle.rebootSchedule?.rebootScheduleMode
+                ?: bundle.deviceInfo?.rebootScheduleMode)?.takeIf { it.isNotBlank() },
+            rebootScheduleDow = bundle.rebootSchedule?.rebootDow?.takeIf { it.isNotBlank() },
+            rebootScheduleHour = (bundle.rebootSchedule?.rebootHour1
+                ?: bundle.deviceInfo?.rebootHour1)?.takeIf { it.isNotBlank() },
+            rebootScheduleMin = (bundle.rebootSchedule?.rebootMin1
+                ?: bundle.deviceInfo?.rebootMin1)?.takeIf { it.isNotBlank() },
+            powerOnOffEnabled = bundle.deviceInfo?.powerOnOffScheduleEnable == "1",
+            powerOnHour = bundle.deviceInfo?.powerOnHour?.takeIf { it.isNotBlank() },
+            powerOnMin = bundle.deviceInfo?.powerOnMin?.takeIf { it.isNotBlank() },
+            powerOffHour = bundle.deviceInfo?.powerOffHour?.takeIf { it.isNotBlank() },
+            powerOffMin = bundle.deviceInfo?.powerOffMin?.takeIf { it.isNotBlank() },
+            watchdogEnabled = bundle.watchdog?.enable == "1",
+            watchdogUrl = bundle.watchdog?.url?.takeIf { it.isNotBlank() },
+            watchdogTimeGapSec = bundle.watchdog?.timeGap?.toIntOrNull(),
+            watchdogPingTimes = bundle.watchdog?.pingTimes?.toIntOrNull(),
 
             // Radio Selection & Cell Locks
             netSelect = p.netSelect,
@@ -350,7 +377,7 @@ class OduRepository(
         if (saResult.isFailure) return saResult
 
         if (routerUsesSeparateNsaLock) {
-            runCatching {
+            runCatchingCancellable {
                 apiService.executeAuthenticatedCommand(
                     creds = creds,
                     service = "zte_nwinfo_api",
@@ -422,24 +449,163 @@ class OduRepository(
     }
 
     /**
-     * Resets all band and cell locks using only the verified unlock calls
-     * (never an unverified firmware reset method).
+     * Resets all band and cell locks using the single verified MC7500 call
+     * (`nwinfo_reset_band_cell_setting`, confirmed in `service_rpc.js`).
      */
-    suspend fun resetAllLocks(
-        effective4gBands: List<Int> = com.example.odumonitor.util.FrequencyConverter.SUPPORTED_4G_BANDS,
-        effective5gBands: List<Int> = com.example.odumonitor.util.FrequencyConverter.FULL_5G_BANDS.mapNotNull { it.toIntOrNull() }
-    ): Result<Boolean> {
-        val safe4g = effective4gBands.ifEmpty { com.example.odumonitor.util.FrequencyConverter.SUPPORTED_4G_BANDS }
-        val safe5g = effective5gBands.ifEmpty {
-            com.example.odumonitor.util.FrequencyConverter.FULL_5G_BANDS.mapNotNull { it.toIntOrNull() }
+    suspend fun resetAllLocks(): Result<Boolean> {
+        return apiService.executeAuthenticatedCommand(
+            creds = currentCredentials(),
+            service = "zte_nwinfo_api",
+            method = "nwinfo_reset_band_cell_setting",
+            paramsJson = UbusPayloads.resetBandAndCellSettings(),
+            tag = "nwinfo_reset_band_cell_setting"
+        )
+    }
+
+    suspend fun setAntennaMode(mode: String): Result<Boolean> {
+        return apiService.executeAuthenticatedCommand(
+            creds = currentCredentials(),
+            service = "zte_nwinfo_api",
+            method = "nwinfo_set_odu_as_mode",
+            paramsJson = UbusPayloads.setAntennaMode(mode),
+            tag = "nwinfo_set_odu_as_mode"
+        )
+    }
+
+    suspend fun setWwanEnabled(enabled: Boolean): Result<Boolean> {
+        return apiService.executeAuthenticatedCommand(
+            creds = currentCredentials(),
+            service = "zwrt_data",
+            method = "set_wwaniface",
+            paramsJson = UbusPayloads.setWwanEnabled(enabled),
+            tag = "set_wwaniface"
+        )
+    }
+
+    suspend fun reconnectDataSession(): Result<Boolean> {
+        val creds = currentCredentials()
+        if (creds.password.isBlank()) {
+            return Result.failure(java.io.IOException("This command needs a router login."))
         }
-        val cell4g = unlock4gCell()
-        if (cell4g.isFailure) return cell4g
-        val cell5g = unlock5gCell()
-        if (cell5g.isFailure) return cell5g
-        val band4g = set4gBandLock(safe4g.joinToString(","))
-        if (band4g.isFailure) return band4g
-        return set5gBandLock(safe5g.joinToString(","))
+        // Bringing WAN down can reset the router's ubus session or drop port 443 briefly
+        // (verified in live MC7500 logcat), so always attempt enable=1 with backoff instead
+        // of stranding the device offline after a transient disconnect error.
+        val down = setWwanEnabled(false)
+        val downErr = down.exceptionOrNull()
+        if (downErr is OduApiService.BadCredentialsException ||
+            downErr is OduApiService.LoginLockedException
+        ) {
+            return down
+        }
+        kotlinx.coroutines.delay(5_000L)
+        var lastResult: Result<Boolean> = Result.failure(java.io.IOException("Reconnect did not complete."))
+        repeat(4) { attempt ->
+            val up = setWwanEnabled(true)
+            if (up.isSuccess) return up
+            val upErr = up.exceptionOrNull()
+            if (upErr is OduApiService.BadCredentialsException ||
+                upErr is OduApiService.LoginLockedException
+            ) {
+                return up
+            }
+            lastResult = up
+            if (attempt < 3) {
+                kotlinx.coroutines.delay(4_000L)
+            }
+        }
+        return lastResult
+    }
+
+    suspend fun rebootDevice(): Result<Boolean> {
+        return apiService.executeAuthenticatedCommand(
+            creds = currentCredentials(),
+            service = "zwrt_mc.device.manager",
+            method = "device_reboot",
+            paramsJson = UbusPayloads.devicePowerAction(),
+            tag = "device_reboot"
+        )
+    }
+
+    suspend fun powerOffDevice(): Result<Boolean> {
+        return apiService.executeAuthenticatedCommand(
+            creds = currentCredentials(),
+            service = "zwrt_mc.device.manager",
+            method = "device_poweroff",
+            paramsJson = UbusPayloads.devicePowerAction(),
+            tag = "device_poweroff"
+        )
+    }
+
+    suspend fun setWatchdog(
+        enabled: Boolean,
+        url: String,
+        pingTimes: Int = 3,
+        timeGapSec: Int = 60
+    ): Result<Boolean> {
+        return apiService.executeAuthenticatedCommand(
+            creds = currentCredentials(),
+            service = "zwrt_router.api",
+            method = "router_set_watchdog",
+            paramsJson = UbusPayloads.setWatchdog(enabled, url, pingTimes, timeGapSec),
+            tag = "router_set_watchdog"
+        )
+    }
+
+    suspend fun setRebootSchedule(
+        enabled: Boolean,
+        mode: String = "2",
+        dow: String? = null,
+        hour: Int,
+        minute: Int
+    ): Result<Boolean> {
+        val normalizedMode = if (mode == "1") "1" else "2"
+        val fields = if (enabled) {
+            buildMap {
+                put("reboot_schedule_enable", "1")
+                put("reboot_schedule_mode", normalizedMode)
+                if (normalizedMode == "1" && !dow.isNullOrBlank()) {
+                    put("reboot_dow", dow.trim())
+                }
+                put("reboot_hour1", hour.coerceIn(0, 23).toString())
+                put("reboot_min1", minute.coerceIn(0, 59).toString())
+            }
+        } else {
+            mapOf("reboot_schedule_enable" to "0")
+        }
+        return apiService.executeAuthenticatedCommand(
+            creds = currentCredentials(),
+            service = "zwrt_mc.device.manager",
+            method = "set_device_info",
+            paramsJson = UbusPayloads.setDeviceInfo(fields),
+            tag = "set_device_info"
+        )
+    }
+
+    suspend fun setPowerOnOffSchedule(
+        enabled: Boolean,
+        powerOnHour: Int,
+        powerOnMin: Int,
+        powerOffHour: Int,
+        powerOffMin: Int
+    ): Result<Boolean> {
+        val fields = if (enabled) {
+            mapOf(
+                "poweronoff_schedule_enable" to "1",
+                "poweron_schedule_hour" to powerOnHour.coerceIn(0, 23).toString(),
+                "poweron_schedule_min" to powerOnMin.coerceIn(0, 59).toString(),
+                "poweroff_schedule_hour" to powerOffHour.coerceIn(0, 23).toString(),
+                "poweroff_schedule_min" to powerOffMin.coerceIn(0, 59).toString()
+            )
+        } else {
+            mapOf("poweronoff_schedule_enable" to "0")
+        }
+        return apiService.executeAuthenticatedCommand(
+            creds = currentCredentials(),
+            service = "zwrt_mc.device.manager",
+            method = "set_device_info",
+            paramsJson = UbusPayloads.setDeviceInfo(fields),
+            tag = "set_device_info"
+        )
     }
 
     private fun formatModelName(model: String?, marketName: String?): String? {

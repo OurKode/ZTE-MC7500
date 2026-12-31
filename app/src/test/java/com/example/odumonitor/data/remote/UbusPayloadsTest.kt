@@ -116,4 +116,57 @@ class UbusPayloadsTest {
 
         assertEquals("9", obj.getValue("net_select").jsonPrimitive.content)
     }
+
+    @Test
+    fun `reset band and cell settings sends empty object`() {
+        assertEquals("{}", UbusPayloads.resetBandAndCellSettings())
+    }
+
+    @Test
+    fun `antenna mode accepts verified modes and rejects unknown`() {
+        listOf("auto", "front_directional", "rear_directional", "omni").forEach { mode ->
+            val obj = fields(UbusPayloads.setAntennaMode(mode))
+            assertEquals(mode, obj.getValue("odu_as_mode").jsonPrimitive.content)
+        }
+        val rejected = runCatching { UbusPayloads.setAntennaMode("invalid") }.isFailure
+        assert(rejected) { "Unknown antenna mode must throw" }
+    }
+
+    @Test
+    fun `wwan enable sends source_module, cid, and numeric enable`() {
+        val up = fields(UbusPayloads.setWwanEnabled(true))
+        assertEquals("web", up.getValue("source_module").jsonPrimitive.content)
+        assertEquals("1", up.getValue("cid").jsonPrimitive.content)
+        assertEquals("1", up.getValue("enable").jsonPrimitive.content)
+
+        val down = fields(UbusPayloads.setWwanEnabled(false))
+        assertEquals("0", down.getValue("enable").jsonPrimitive.content)
+    }
+
+    @Test
+    fun `device power action sends web moduleName`() {
+        val obj = fields(UbusPayloads.devicePowerAction())
+        assertEquals("web", obj.getValue("moduleName").jsonPrimitive.content)
+    }
+
+    @Test
+    fun `watchdog payload matches service_rpc contract`() {
+        val on = fields(UbusPayloads.setWatchdog(true, "8.8.8.8", pingTimes = 3, timeGapSec = 60))
+        assertEquals("1", on.getValue("enable").jsonPrimitive.content)
+        assertEquals("8.8.8.8", on.getValue("url").jsonPrimitive.content)
+        assertEquals("3", on.getValue("ping_times").jsonPrimitive.content)
+        assertEquals("60", on.getValue("time_gap").jsonPrimitive.content)
+
+        val off = fields(UbusPayloads.setWatchdog(false, "8.8.8.8"))
+        assertEquals(setOf("enable"), off.keys)
+        assertEquals("0", off.getValue("enable").jsonPrimitive.content)
+    }
+
+    @Test
+    fun `setDeviceInfo wraps fields in deviceInfoList`() {
+        val obj = fields(UbusPayloads.setDeviceInfo(mapOf("reboot_schedule_enable" to "1", "reboot_hour1" to "4")))
+        val inner = obj.getValue("deviceInfoList").jsonObject
+        assertEquals("1", inner.getValue("reboot_schedule_enable").jsonPrimitive.content)
+        assertEquals("4", inner.getValue("reboot_hour1").jsonPrimitive.content)
+    }
 }

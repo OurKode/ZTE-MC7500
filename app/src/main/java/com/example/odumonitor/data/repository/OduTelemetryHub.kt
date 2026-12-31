@@ -2,7 +2,10 @@ package com.example.odumonitor.data.repository
 
 import android.content.Context
 import android.os.PowerManager
+import android.util.Log
 import com.example.odumonitor.data.model.OduSignalState
+import com.example.odumonitor.di.AppContainer
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -13,6 +16,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -22,8 +27,10 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 object OduTelemetryHub {
 
+    private const val TAG = "OduTelemetryHub"
     private val hubScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val uiPollerCount = AtomicInteger(0)
+    private val fetchMutex = Mutex()
 
     @Volatile
     private var serviceActive: Boolean = false
@@ -47,7 +54,7 @@ object OduTelemetryHub {
         val ctx = context.applicationContext
         appContext = ctx
         return repository ?: synchronized(lock) {
-            repository ?: OduRepository(ctx).also { repository = it }
+            repository ?: AppContainer.get(ctx).repository.also { repository = it }
         }
     }
 
@@ -76,16 +83,18 @@ object OduTelemetryHub {
 
     suspend fun refreshNow(context: Context, forceSlowRefresh: Boolean = true): OduSignalState {
         val repo = ensureRepository(context)
-        val fresh = repo.fetchCurrentSignalOnce(forceSlowRefresh = forceSlowRefresh)
-        _latestSignal.value = fresh
-        return fresh
+        return fetchMutex.withLock {
+            val fresh = repo.fetchCurrentSignalOnce(forceSlowRefresh = forceSlowRefresh)
+            _latestSignal.value = fresh
+            fresh
+        }
     }
 
     fun publishSignal(state: OduSignalState) {
         _latestSignal.value = state
     }
 
-    fun resetAuthSession(context: Context) {
+    suspend fun resetAuthSession(context: Context) {
         ensureRepository(context).resetAuthSession()
     }
 
@@ -98,8 +107,21 @@ object OduTelemetryHub {
                 pollingJob = hubScope.launch {
                     var consecutiveOfflinePolls = 0
                     while (isActive && (uiPollerCount.get() > 0 || serviceActive)) {
-                        val state = repo.fetchCurrentSignalOnce()
-                        _latestSignal.value = state
+                        val state = try {
+                            fetchMutex.withLock {
+                                val fetched = repo.fetchCurrentSignalOnce()
+                                _latestSignal.value = fetched
+                                fetched
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Throwable) {
+                            if (appContext != null) {
+                                runCatching { Log.e(TAG, "Unexpected telemetry poll error", e) }
+                            }
+                            delay(5_000L)
+                            continue
+                        }
 
                         val delayMs = if (uiPollerCount.get() > 0) {
                             consecutiveOfflinePolls = 0

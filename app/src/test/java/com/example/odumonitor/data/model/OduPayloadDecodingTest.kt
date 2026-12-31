@@ -62,6 +62,33 @@ class OduPayloadDecodingTest {
         )
         assertEquals(5449L, d.deviceUptime)
         assertEquals("BD_MC8830_V1.0.5", d.waVersion)
+        assertEquals("84600", d.meminfo?.total)
+        assertEquals("29896", d.meminfo?.available)
+    }
+
+    @Test
+    fun extraV191Payloads_decodeCleanly() {
+        val d = decodePayload<OduDeviceInfoPayload>(
+            """{"device_uptime":"100","flashinfo":{"size":"72708","used":"3764","avail":"65196","use":"5%","mounted_on":"/overlay"},
+               "reboot_schedule_enable":"1","reboot_hour1":"4","reboot_min1":"30",
+               "poweronoff_schedule_enable":"0","poweron_schedule_hour":"5","poweroff_schedule_hour":"1"}"""
+        )
+        assertEquals("72708", d.flashinfo?.size)
+        assertEquals("3764", d.flashinfo?.used)
+        assertEquals("5%", d.flashinfo?.use)
+        assertEquals("1", d.rebootScheduleEnable)
+        assertEquals("4", d.rebootHour1)
+        assertEquals("30", d.rebootMin1)
+
+        val ant = decodePayload<OduUciAntennaModePayload>("""{"values":{"as_mode":"auto"}}""")
+        assertEquals("auto", ant.values?.asMode)
+
+        val wd = decodePayload<OduUciWatchdogPayload>("""{"values":{"enable":"1","url":"8.8.8.8","time_gap":"60","ping_times":"3"}}""")
+        assertEquals("1", wd.values?.enable)
+        assertEquals("8.8.8.8", wd.values?.url)
+
+        val iface = decodePayload<OduWwanIfacePayload>("""{"connect_status":"ppp_connected"}""")
+        assertEquals("ppp_connected", iface.connectStatus)
     }
 
     @Test
@@ -85,6 +112,41 @@ class OduPayloadDecodingTest {
             """{"access_total_num":1,"lan_num":1,"wireless_num":0,"offline_num":0}"""
         )
         assertEquals(1, u.accessTotalNum)
+    }
+
+    @Test
+    fun deviceInfoPayload_toleratesUnexpectedTypesInOptionalFields() {
+        val d = decodePayload<OduDeviceInfoPayload>(
+            """{"device_uptime":5449,"meminfo":{"total":84600,"free":"11984","available":30508},
+               "flashinfo":{"size":"72708","used":3764,"use":"5%"},
+               "reboot_schedule_enable":0,"reboot_schedule_mode":{"mode":"daily"},
+               "reboot_hour1":[],"reboot_min1":false,
+               "poweronoff_schedule_enable":"1","poweron_schedule_hour":5}"""
+        )
+        assertEquals(5449L, d.deviceUptime)
+        assertEquals("84600", d.meminfo?.total)
+        assertEquals("30508", d.meminfo?.available)
+        assertEquals("72708", d.flashinfo?.size)
+        assertEquals("3764", d.flashinfo?.used)
+        assertEquals("0", d.rebootScheduleEnable)
+        assertEquals(null, d.rebootScheduleMode)
+        assertEquals(null, d.rebootHour1)
+        assertEquals("false", d.rebootMin1)
+        assertEquals("1", d.powerOnOffScheduleEnable)
+        assertEquals("5", d.powerOnHour)
+    }
+
+    @Test
+    fun deviceInfoPayload_decodesFlashInfoArrayPreferringOverlay() {
+        val d = decodePayload<OduDeviceInfoPayload>(
+            """{"device_uptime":"100","flashinfo":[
+               {"filesystem":"/dev/root","size":"12000","used":"12000","avail":"0","use":"100%","mounted_on":"/rom"},
+               {"filesystem":"/dev/ubi1_1","size":"72708","used":"3764","avail":"65196","use":"5%","mounted_on":"/overlay"}]}"""
+        )
+        assertEquals("72708", d.flashinfo?.size)
+        assertEquals("3764", d.flashinfo?.used)
+        assertEquals("5%", d.flashinfo?.use)
+        assertEquals("/overlay", d.flashinfo?.mountedOn)
     }
 
     @Test

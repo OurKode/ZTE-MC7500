@@ -50,7 +50,16 @@ object DiagnosticsFormatter {
             appendLine("CA active: ${signal.isCaActive}")
             appendLine("Supported 4G bands: ${supported4g.ifEmpty { "fallback" }}")
             appendLine("Supported 5G bands: ${supported5g.ifEmpty { "fallback" }}")
+            val memLine = if (signal.memTotalKb != null && signal.memAvailableKb != null) {
+                "${formatBytes(signal.memAvailableKb * 1024L)} free / ${formatBytes(signal.memTotalKb * 1024L)}"
+            } else "-"
+            val flashLine = if (signal.flashSizeKb != null && signal.flashUsedKb != null) {
+                val pct = signal.flashUsePercent?.let { " ($it)" } ?: ""
+                "${formatBytes(signal.flashUsedKb * 1024L)} / ${formatBytes(signal.flashSizeKb * 1024L)}$pct"
+            } else "-"
+            appendLine("Antenna mode: ${signal.antennaMode ?: "-"} | Watchdog: ${if (signal.watchdogEnabled) "on" else "off"}")
             appendLine("CPU temp: ${signal.cpuTemp ?: "-"} C | Uptime: ${signal.deviceUptimeSeconds?.let { FrequencyConverter.formatUptime(it) } ?: "-"}")
+            appendLine("RAM: $memLine | Overlay: $flashLine")
             append("SQLite: ${formatBytes(storageStats.sizeBytes)} (${formatCount(storageStats.sampleCount)} samples)")
         }
     }

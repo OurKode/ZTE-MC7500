@@ -24,5 +24,19 @@ enum class ChartTimeRange(val shortLabel: String, val fullLabel: String, val dur
         fun fromName(name: String?): ChartTimeRange {
             return values().firstOrNull { it.name == name } ?: FIVE_MINUTES
         }
+
+        fun availableRanges(saveToStorage: Boolean): List<ChartTimeRange> =
+            if (saveToStorage) {
+                entries
+            } else {
+                entries.filter { it.durationMillis <= InMemorySignalHistoryBuffer.DEFAULT_MAX_AGE_MS }
+            }
+
+        fun clampForStorageMode(range: ChartTimeRange, saveToStorage: Boolean): ChartTimeRange =
+            if (!saveToStorage && range.durationMillis > InMemorySignalHistoryBuffer.DEFAULT_MAX_AGE_MS) {
+                FIFTEEN_MINUTES
+            } else {
+                range
+            }
     }
 }

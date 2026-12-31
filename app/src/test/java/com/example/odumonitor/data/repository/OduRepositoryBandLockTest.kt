@@ -2,7 +2,7 @@ package com.example.odumonitor.data.repository
 
 import com.example.odumonitor.data.local.RouterCredentials
 import com.example.odumonitor.data.remote.OduApiService
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -39,13 +39,13 @@ class OduRepositoryBandLockTest {
     @Before
     fun setUp() {
         recordedCalls = java.util.Collections.synchronizedList(mutableListOf())
-        OduApiService(context = null, client = OkHttpClient()).resetSession()
+        OduApiService(context = null, client = OkHttpClient()).resetSessionForTesting()
         OduApiService.clearReauthCooldown()
     }
 
     @After
     fun tearDown() {
-        OduApiService(context = null, client = OkHttpClient()).resetSession()
+        OduApiService(context = null, client = OkHttpClient()).resetSessionForTesting()
         OduApiService.clearReauthCooldown()
     }
 
@@ -104,7 +104,7 @@ class OduRepositoryBandLockTest {
     }
 
     @Test
-    fun `set5gBandLock on MC7500 sends only nr5g_sa_band_lock and succeeds`() = runBlocking {
+    fun `set5gBandLock on MC7500 sends only nr5g_sa_band_lock and succeeds`() = runTest {
         val repo = buildMockRepository(
             netInfoResponder = {
                 """{"network_type":"ENDC","nr5g_nsa_band_lock":"","nr5g_sa_band_lock":"41,40"}"""
@@ -122,7 +122,7 @@ class OduRepositoryBandLockTest {
     }
 
     @Test
-    fun `set5gBandLock syncs best-effort NSA lock when firmware reports non-empty nr5g_nsa_band_lock`() = runBlocking {
+    fun `set5gBandLock syncs best-effort NSA lock when firmware reports non-empty nr5g_nsa_band_lock`() = runTest {
         val repo = buildMockRepository(
             netInfoResponder = {
                 """{"network_type":"ENDC","nr5g_nsa_band_lock":"41","nr5g_sa_band_lock":"41"}"""
@@ -147,7 +147,7 @@ class OduRepositoryBandLockTest {
     }
 
     @Test
-    fun `resetAllLocks unlocks 4g cell, 5g cell, 4g bands, and 5g bands using verified payloads`() = runBlocking {
+    fun `resetAllLocks calls verified nwinfo_reset_band_cell_setting once`() = runTest {
         val repo = buildMockRepository(
             netInfoResponder = {
                 """{"network_type":"ENDC","nr5g_nsa_band_lock":"","nr5g_sa_band_lock":"40","lte_band_lock":"5"}"""
@@ -155,28 +155,10 @@ class OduRepositoryBandLockTest {
             saBandlockResponder = { """[{"jsonrpc":"2.0","id":1,"result":[0,{}]}]""" }
         )
 
-        val result = repo.resetAllLocks(
-            effective4gBands = listOf(3, 5),
-            effective5gBands = listOf(40, 41)
-        )
+        val result = repo.resetAllLocks()
 
         assertTrue(result.isSuccess)
-        val writes = recordedCalls.filter {
-            it.method in setOf(
-                "nwinfo_lock_lte_cell",
-                "nwinfo_lock_nr_cell",
-                "nwinfo_set_lte_ext_band",
-                "nwinfo_set_sa_bandlock"
-            )
-        }
-        assertEquals(
-            listOf(
-                RecordedCall("nwinfo_lock_lte_cell", """{"lock_lte_pci":"0","lock_lte_earfcn":"0","source_module":"web"}"""),
-                RecordedCall("nwinfo_lock_nr_cell", """{"lock_nr_pci":"0","lock_nr_earfcn":"0","lock_nr_cell_band":"0","source_module":"web"}"""),
-                RecordedCall("nwinfo_set_lte_ext_band", """{"lte_band":"3,5"}"""),
-                RecordedCall("nwinfo_set_sa_bandlock", """{"nr5g_sa_band_lock":"40,41"}""")
-            ),
-            writes
-        )
+        val writes = recordedCalls.filter { it.method == "nwinfo_reset_band_cell_setting" }
+        assertEquals(listOf(RecordedCall("nwinfo_reset_band_cell_setting", "{}")), writes)
     }
 }

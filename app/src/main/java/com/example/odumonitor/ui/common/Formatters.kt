@@ -12,6 +12,7 @@ enum class ChartMetric(val label: String, val unit: String) {
 enum class DashboardNavTab(val label: String) {
     MONITOR("Monitor"),
     RADIO("Radio"),
+    ODU("ODU"),
     SETTINGS("Settings")
 }
 
