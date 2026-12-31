@@ -53,6 +53,10 @@ object WidgetUpdateManager {
         }
     }
 
+    fun cancelPeriodicUpdates(context: Context) {
+        WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
+    }
+
     fun triggerImmediateSync(context: Context) {
         val workManager = WorkManager.getInstance(context)
         val immediateRequest = OneTimeWorkRequestBuilder<OduSyncWorker>().build()

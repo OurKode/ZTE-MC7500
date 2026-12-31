@@ -19,6 +19,8 @@ class OduNotificationManager(private val context: Context) {
     private val notificationManager =
         context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
+    private val foregroundPendingIntent: PendingIntent by lazy { openAppIntent(0) }
+
     private fun lctx(): Context = LocaleHelper.wrap(context)
 
     companion object {
@@ -109,6 +111,19 @@ class OduNotificationManager(private val context: Context) {
         )
     }
 
+    /** Lightweight key matching all displayed fields of [buildForegroundNotification]. */
+    fun foregroundNotificationKey(state: OduSignalState): String {
+        if (!state.isConnected) return "offline"
+        val bandSummary = formatBandSummary(state).orEmpty()
+        val speedPart = if (state.trafficAvailable) {
+            "${formatSpeed(state.downloadSpeedBps)}|${formatSpeed(state.uploadSpeedBps)}"
+        } else {
+            ""
+        }
+        return "${state.provider}|${state.connectionType}|$bandSummary|$speedPart|" +
+            "${state.nrRsrp}|${state.nrSinr.toInt()}|${state.lteRsrp}|${state.lteSinr.toInt()}|${state.wanIp.orEmpty()}"
+    }
+
     fun buildForegroundNotification(state: OduSignalState): Notification {
         val resCtx = lctx()
         val bandSummary = if (state.isConnected) formatBandSummary(state) else null
@@ -144,7 +159,7 @@ class OduNotificationManager(private val context: Context) {
             .setContentText(collapsedText)
             .setSmallIcon(R.drawable.ic_stat_signal)
             .setColor(if (state.isConnected) COLOR_PRIMARY else COLOR_POOR)
-            .setContentIntent(openAppIntent(0))
+            .setContentIntent(foregroundPendingIntent)
             .setOngoing(true)
             .setSilent(true)
             .setOnlyAlertOnce(true)

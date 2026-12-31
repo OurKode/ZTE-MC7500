@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.glance.appwidget.updateAll
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
-import com.example.odumonitor.data.repository.OduRepository
 import com.example.odumonitor.data.repository.OduTelemetryHub
 import com.example.odumonitor.widget.OduCompactWidget
 import com.example.odumonitor.widget.OduDetailedWidget
@@ -16,9 +15,7 @@ class OduSyncWorker(
 
     override suspend fun doWork(): Result {
         return try {
-            val repository = OduRepository(appContext)
-            val fresh = repository.fetchCurrentSignalOnce()
-            OduTelemetryHub.publishSignal(fresh)
+            OduTelemetryHub.refreshNow(appContext, forceSlowRefresh = false)
             
             // Trigger Glance widget redraw
             OduCompactWidget().updateAll(appContext)

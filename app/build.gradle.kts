@@ -53,6 +53,7 @@ android {
         targetSdk = 34
         versionCode = autoVersionCode
         versionName = autoVersionName
+        manifestPlaceholders["appLabel"] = "ODU Signal Monitor"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "GIT_HASH", "\"${getGitShortCommitHash()}\"")
     }
@@ -71,6 +72,11 @@ android {
     }
 
     buildTypes {
+        getByName("debug") {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+            manifestPlaceholders["appLabel"] = "ODU Monitor (Debug)"
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -172,6 +178,8 @@ dependencies {
 
     // Testing
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.7.1")
+    testImplementation("app.cash.turbine:turbine:1.0.0")
     androidTestImplementation("androidx.test.ext:junit:1.1.5")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.5.1")
     androidTestImplementation(platform("androidx.compose:compose-bom:2024.02.00"))

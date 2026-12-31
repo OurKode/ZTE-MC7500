@@ -7,13 +7,15 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.ServiceCompat
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.updateAll
 import com.example.odumonitor.R
 import com.example.odumonitor.data.local.WidgetPreferences
 import com.example.odumonitor.data.model.OduSignalState
-import com.example.odumonitor.data.repository.OduRepository
 import com.example.odumonitor.data.repository.OduTelemetryHub
+import com.example.odumonitor.di.AppContainer
 import com.example.odumonitor.notification.OduNotificationManager
+import com.example.odumonitor.util.runCatchingCancellable
 import com.example.odumonitor.widget.OduCompactWidget
 import com.example.odumonitor.widget.OduDetailedWidget
 import kotlinx.coroutines.CoroutineScope
@@ -26,11 +28,11 @@ import kotlinx.coroutines.launch
 class OduMonitorService : Service() {
 
     private val serviceScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-    private lateinit var repository: OduRepository
     private lateinit var widgetPrefs: WidgetPreferences
     private lateinit var notificationManager: OduNotificationManager
 
     private var previousState: OduSignalState? = null
+    private var lastNotificationKey: String? = null
     private var lastWidgetUpdateMs: Long = 0L
     private var consecutiveOfflineCount: Int = 0
     private var offlineAlertSent: Boolean = false
@@ -62,11 +64,10 @@ class OduMonitorService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        repository = OduRepository(applicationContext)
-        widgetPrefs = WidgetPreferences(applicationContext)
+        widgetPrefs = AppContainer.get(applicationContext).widgetPreferences
         notificationManager = OduNotificationManager(applicationContext)
 
-        val cached = repository.getLastCachedSignal() ?: OduSignalState(
+        val cached = OduTelemetryHub.latestSignal.value ?: OduSignalState(
             isConnected = false,
             connectionType = getString(R.string.service_connecting),
             provider = "ZTE MC7500"
@@ -74,6 +75,7 @@ class OduMonitorService : Service() {
         previousState = cached
 
         val initialNotif = notificationManager.buildForegroundNotification(cached)
+        lastNotificationKey = notificationManager.foregroundNotificationKey(cached)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ServiceCompat.startForeground(
                 this,
@@ -146,23 +148,36 @@ class OduMonitorService : Service() {
 
         previousState = newState
 
-        // Update foreground persistent status
-        val updatedNotif = notificationManager.buildForegroundNotification(newState)
-        val notifManager = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
-        notifManager.notify(OduNotificationManager.NOTIFICATION_ID_FOREGROUND, updatedNotif)
+        // Update foreground persistent status only when rendered text actually changed.
+        val notifKey = notificationManager.foregroundNotificationKey(newState)
+        if (notifKey != lastNotificationKey) {
+            lastNotificationKey = notifKey
+            val updatedNotif = notificationManager.buildForegroundNotification(newState)
+            val notifManager = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+            notifManager.notify(OduNotificationManager.NOTIFICATION_ID_FOREGROUND, updatedNotif)
+        }
 
-        // Sync with Glance widgets on meaningful changes or every 30s to avoid waking AppWidgetManager every 3s
-        val now = System.currentTimeMillis()
-        val meaningfulChange = prev == null ||
-            prev.isConnected != newState.isConnected ||
-            prev.nrBand != newState.nrBand ||
-            prev.lteBand != newState.lteBand ||
-            prev.wanIp != newState.wanIp
-        if (meaningfulChange || now - lastWidgetUpdateMs >= WIDGET_UPDATE_MIN_INTERVAL_MS) {
-            lastWidgetUpdateMs = now
-            runCatching {
-                OduCompactWidget().updateAll(applicationContext)
-                OduDetailedWidget().updateAll(applicationContext)
+        // Sync with Glance widgets on meaningful changes or every 30s, skipping any
+        // widget type that is not actually placed on the homescreen.
+        val autoWidgetSyncEnabled = widgetPrefs.getWidgetConfig().updateIntervalMinutes > 0
+        if (autoWidgetSyncEnabled) {
+            val now = System.currentTimeMillis()
+            val meaningfulChange = prev == null ||
+                prev.isConnected != newState.isConnected ||
+                prev.nrBand != newState.nrBand ||
+                prev.lteBand != newState.lteBand ||
+                prev.wanIp != newState.wanIp
+            if (meaningfulChange || now - lastWidgetUpdateMs >= WIDGET_UPDATE_MIN_INTERVAL_MS) {
+                lastWidgetUpdateMs = now
+                runCatchingCancellable {
+                    val manager = GlanceAppWidgetManager(applicationContext)
+                    if (manager.getGlanceIds(OduCompactWidget::class.java).isNotEmpty()) {
+                        OduCompactWidget().updateAll(applicationContext)
+                    }
+                    if (manager.getGlanceIds(OduDetailedWidget::class.java).isNotEmpty()) {
+                        OduDetailedWidget().updateAll(applicationContext)
+                    }
+                }
             }
         }
     }
