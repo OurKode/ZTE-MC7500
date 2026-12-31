@@ -33,6 +33,28 @@ val CharcoalDisabledInk = Color(0xFF8395AB)
 val CharcoalAccent = Color(0xFF38BDF8)
 val CharcoalAccentContainer = Color(0xFF0C2D48)
 
+// OLED: pure black canvas with quiet dark plates and crisp hairlines.
+val OledShell = Color(0xFF000000)
+val OledPlate = Color(0xFF0A0D14)
+val OledInset = Color(0xFF05070B)
+val OledHairline = Color(0xFF1F2937)
+
+// Additional WCAG AA-checked accent palettes.
+val EmeraldAccentLight = Color(0xFF047857)
+val EmeraldAccentContainerLight = Color(0xFFD1FAE5)
+val EmeraldAccentDark = Color(0xFF34D399)
+val EmeraldAccentContainerDark = Color(0xFF064E3B)
+
+val AmberAccentLight = Color(0xFF92400E)
+val AmberAccentContainerLight = Color(0xFFFEF3C7)
+val AmberAccentDark = Color(0xFFFBBF24)
+val AmberAccentContainerDark = Color(0xFF451A03)
+
+val SlateAccentLight = Color(0xFF334155)
+val SlateAccentContainerLight = Color(0xFFE2E8F0)
+val SlateAccentDark = Color(0xFFCBD5E1)
+val SlateAccentContainerDark = Color(0xFF1E293B)
+
 /**
  * Signal semantics and RF quality thresholds.
  */

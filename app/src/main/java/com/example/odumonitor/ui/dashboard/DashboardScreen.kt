@@ -42,16 +42,23 @@ import androidx.compose.ui.zIndex
 import com.example.odumonitor.R
 import com.example.odumonitor.data.local.AppearanceConfig
 import com.example.odumonitor.data.local.ChartTimeRange
+import com.example.odumonitor.data.local.DisplayDensity
 import com.example.odumonitor.data.local.HistoryRetention
+import com.example.odumonitor.data.local.MonitorPreset
+import com.example.odumonitor.data.local.MonitorPresets
 import com.example.odumonitor.data.local.NotificationConfig
 import com.example.odumonitor.data.local.RetroSkin
 import com.example.odumonitor.data.local.RouterCredentials
+import com.example.odumonitor.data.local.SignalChartStyle
+import com.example.odumonitor.data.local.TrafficChartStyle
 import com.example.odumonitor.data.local.WidgetConfig
+import com.example.odumonitor.data.local.needsTimeSeriesHistory
 import com.example.odumonitor.data.update.AppUpdateState
 import com.example.odumonitor.ui.common.ChartMetric
 import com.example.odumonitor.ui.common.DashboardNavTab
 import com.example.odumonitor.ui.common.packetIntegrity
 import com.example.odumonitor.ui.dashboard.components.*
+import com.example.odumonitor.ui.odu.OduControlScreen
 import com.example.odumonitor.ui.radio.RadioControlScreen
 import com.example.odumonitor.ui.settings.SettingsScreen
 import com.example.odumonitor.ui.settings.SettingsSection
@@ -69,8 +76,16 @@ fun DashboardScreen(
     onSelect4gMetric: (String) -> Unit = {},
     onSelectTab: (Int) -> Unit = {},
     onToggleCardCollapsed: (String) -> Unit = {},
+    onToggleCardHidden: (String) -> Unit = {},
+    onToggleGatewayMetricHidden: (String) -> Unit = {},
+    onResetMonitorLayout: () -> Unit = {},
     onReorderCard: (String, String) -> Unit = { _, _ -> },
+    onSelectMonitorPreset: (MonitorPreset) -> Unit = {},
+    onSetNrChartStyle: (SignalChartStyle) -> Unit = {},
+    onSetLteChartStyle: (SignalChartStyle) -> Unit = {},
+    onSetTrafficChartStyle: (TrafficChartStyle) -> Unit = {},
     onUpdateHistoryRetention: (HistoryRetention) -> Unit = {},
+    onSaveHistoryToStorageChanged: (Boolean) -> Unit = {},
     onClearHistory: () -> Unit = {},
     onAppearanceConfigChanged: (AppearanceConfig) -> Unit = {},
     onWidgetConfigChanged: (WidgetConfig) -> Unit,
@@ -86,6 +101,14 @@ fun DashboardScreen(
     onLock5gCell: (Int, Int, Int) -> Unit = { _, _, _ -> },
     onUnlock5gCell: () -> Unit = {},
     onResetAllLocks: () -> Unit = {},
+    onSetAntennaMode: (String) -> Unit = {},
+    onSetWwanEnabled: (Boolean) -> Unit = {},
+    onReconnectDataSession: () -> Unit = {},
+    onRebootDevice: () -> Unit = {},
+    onPowerOffDevice: () -> Unit = {},
+    onSetWatchdog: (Boolean, String, Int, Int) -> Unit = { _, _, _, _ -> },
+    onSetRebootSchedule: (Boolean, String, String?, Int, Int) -> Unit = { _, _, _, _, _ -> },
+    onSetPowerOnOffSchedule: (Boolean, Int, Int, Int, Int) -> Unit = { _, _, _, _, _ -> },
     onClearRadioMessage: () -> Unit = {},
     onClearRadioSuccessDialog: () -> Unit = {},
     onCheckForAppUpdate: () -> Unit = {},
@@ -104,15 +127,31 @@ fun DashboardScreen(
     val motion = LocalMotionScale.current
     val monitorLabel = stringResource(R.string.nav_monitor)
     val radioLabel = stringResource(R.string.nav_radio)
+    val oduLabel = stringResource(R.string.nav_odu)
     val settingsLabel = stringResource(R.string.nav_settings)
 
-    var selectedSettingsSection by rememberSaveable { mutableStateOf(SettingsSection.ROUTER) }
+    var selectedSettingsSection by rememberSaveable { mutableStateOf(SettingsSection.HUB) }
+    var isEditingMonitor by rememberSaveable { mutableStateOf(false) }
+    var openOduSessionRequestId by rememberSaveable { mutableStateOf(0) }
+    LaunchedEffect(activeNavTab) {
+        if (activeNavTab != DashboardNavTab.MONITOR) {
+            isEditingMonitor = false
+        }
+    }
     val openRouterSettings: () -> Unit = {
         selectedSettingsSection = SettingsSection.ROUTER
         onSelectTab(DashboardNavTab.SETTINGS.ordinal)
     }
+    val openOduSession: () -> Unit = {
+        openOduSessionRequestId++
+        onSelectTab(DashboardNavTab.ODU.ordinal)
+    }
+    val openMonitorEdit: () -> Unit = {
+        onSelectTab(DashboardNavTab.MONITOR.ordinal)
+        isEditingMonitor = true
+    }
     val openSystemSettings: () -> Unit = {
-        selectedSettingsSection = SettingsSection.SYSTEM
+        selectedSettingsSection = SettingsSection.UPDATE
         onSelectTab(DashboardNavTab.SETTINGS.ordinal)
         onOpenUpdateDialog()
     }
@@ -135,6 +174,8 @@ fun DashboardScreen(
                 isRouterLoggedIn = isConnected && uiState.signalState.isRouterLoggedIn,
                 isConnected = isConnected,
                 isRefreshing = uiState.isRefreshing,
+                isEditingMonitor = isEditingMonitor,
+                onToggleEditMonitor = { isEditingMonitor = !isEditingMonitor },
                 onRefresh = onRefresh,
                 horizontalPad = horizontalPad
             )
@@ -182,8 +223,18 @@ fun DashboardScreen(
                                 onSelect5gMetric = onSelect5gMetric,
                                 onSelect4gMetric = onSelect4gMetric,
                                 onToggleCard = onToggleCardCollapsed,
+                                onToggleCardHidden = onToggleCardHidden,
+                                onToggleGatewayMetricHidden = onToggleGatewayMetricHidden,
+                                onResetMonitorLayout = onResetMonitorLayout,
+                                onSelectMonitorPreset = onSelectMonitorPreset,
+                                onSetNrChartStyle = onSetNrChartStyle,
+                                onSetLteChartStyle = onSetLteChartStyle,
+                                onSetTrafficChartStyle = onSetTrafficChartStyle,
+                                isEditing = isEditingMonitor,
+                                onExitEdit = { isEditingMonitor = false },
                                 onReorderCard = onReorderCard,
                                 onOpenSettings = openRouterSettings,
+                                onOpenOduSession = openOduSession,
                                 onOpenOtaSettings = openSystemSettings,
                                 onDismissUpdateBanner = onDismissUpdateBanner
                             )
@@ -212,6 +263,29 @@ fun DashboardScreen(
                             )
                         }
 
+                        DashboardNavTab.ODU -> {
+                            OduControlScreen(
+                                signalState = uiState.signalState,
+                                horizontalPad = horizontalPad,
+                                isExecutingCommand = uiState.isExecutingRadioCommand,
+                                commandMessage = uiState.radioCommandMessage,
+                                commandSucceeded = uiState.radioCommandSucceeded,
+                                successDialogMessage = uiState.radioSuccessDialogMessage,
+                                onSetAntennaMode = onSetAntennaMode,
+                                onSetWwanEnabled = onSetWwanEnabled,
+                                onReconnectDataSession = onReconnectDataSession,
+                                onRebootDevice = onRebootDevice,
+                                onPowerOffDevice = onPowerOffDevice,
+                                onSetWatchdog = onSetWatchdog,
+                                onSetRebootSchedule = onSetRebootSchedule,
+                                onSetPowerOnOffSchedule = onSetPowerOnOffSchedule,
+                                onClearMessage = onClearRadioMessage,
+                                onClearSuccessDialog = onClearRadioSuccessDialog,
+                                onGoToRouterLogin = openRouterSettings,
+                                openSessionRequestId = openOduSessionRequestId
+                            )
+                        }
+
                         DashboardNavTab.SETTINGS -> {
                             SettingsScreen(
                                 horizontalPad = horizontalPad,
@@ -220,6 +294,7 @@ fun DashboardScreen(
                                 routerCreds = uiState.routerCredentials,
                                 notifConfig = uiState.notificationConfig,
                                 historyRetention = uiState.historyRetention,
+                                saveHistoryToStorage = uiState.saveHistoryToStorage,
                                 storageStats = uiState.storageStats,
                                 signalState = uiState.signalState,
                                 supportedBands = uiState.supportedBands,
@@ -234,6 +309,7 @@ fun DashboardScreen(
                                 onForgetCertificatePin = onForgetCertificatePin,
                                 onNotificationConfigChanged = onNotificationConfigChanged,
                                 onHistoryRetentionChanged = onUpdateHistoryRetention,
+                                onSaveHistoryToStorageChanged = onSaveHistoryToStorageChanged,
                                 onClearHistory = onClearHistory,
                                 appUpdateState = uiState.appUpdateState,
                                 onCheckForAppUpdate = onCheckForAppUpdate,
@@ -243,6 +319,11 @@ fun DashboardScreen(
                                 showUpdateDialog = uiState.showUpdateDialog,
                                 onOpenUpdateDialog = onOpenUpdateDialog,
                                 onDismissUpdateDialog = onDismissUpdateDialog,
+                                onCustomizeMonitor = openMonitorEdit,
+                                activeMonitorPreset = uiState.activeMonitorPreset,
+                                canSelectCustomPreset = uiState.customMonitorSnapshot != null ||
+                                    uiState.activeMonitorPreset == MonitorPreset.CUSTOM,
+                                onSelectMonitorPreset = onSelectMonitorPreset,
                                 selectedSection = selectedSettingsSection,
                                 onSelectSection = { selectedSettingsSection = it }
                             )
@@ -258,6 +339,7 @@ fun DashboardScreen(
                     activeTab = activeNavTab,
                     monitorLabel = monitorLabel,
                     radioLabel = radioLabel,
+                    oduLabel = oduLabel,
                     settingsLabel = settingsLabel,
                     onSelectTab = onSelectTab
                 )
@@ -282,6 +364,7 @@ fun DashboardScreen(
                         activeTab = activeNavTab,
                         monitorLabel = monitorLabel,
                         radioLabel = radioLabel,
+                        oduLabel = oduLabel,
                         settingsLabel = settingsLabel,
                         onSelectTab = onSelectTab
                     )
@@ -309,8 +392,18 @@ private fun MonitorContent(
     onSelect5gMetric: (String) -> Unit,
     onSelect4gMetric: (String) -> Unit,
     onToggleCard: (String) -> Unit,
+    onToggleCardHidden: (String) -> Unit,
+    onToggleGatewayMetricHidden: (String) -> Unit,
+    onResetMonitorLayout: () -> Unit,
+    onSelectMonitorPreset: (MonitorPreset) -> Unit,
+    onSetNrChartStyle: (SignalChartStyle) -> Unit,
+    onSetLteChartStyle: (SignalChartStyle) -> Unit,
+    onSetTrafficChartStyle: (TrafficChartStyle) -> Unit,
+    isEditing: Boolean,
+    onExitEdit: () -> Unit,
     onReorderCard: (String, String) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenOduSession: () -> Unit,
     onOpenOtaSettings: () -> Unit,
     onDismissUpdateBanner: () -> Unit
 ) {
@@ -319,22 +412,36 @@ private fun MonitorContent(
     val collapsed = uiState.collapsedCards
 
     val isGuestMode = isConnected && !signal.isRouterLoggedIn
-    val showCa = uiState.appearanceConfig.showCarrierAggregationCard
-    val orderedCards = remember(uiState.cardOrder, showCa, isGuestMode) {
+    val hiddenCards = uiState.hiddenCards
+    val orderedCards = remember(uiState.cardOrder, hiddenCards, isGuestMode, isEditing) {
         val loginGated = setOf(MonitorCard.TRAFFIC, MonitorCard.PACKETS, MonitorCard.GATEWAY)
         uiState.cardOrder.filter { id ->
-            (id != MonitorCard.CA || showCa) && (!isGuestMode || id !in loginGated)
+            val allowedByAuth = !isGuestMode || id !in loginGated
+            val visibleByUser = isEditing || id !in hiddenCards
+            allowedByAuth && visibleByUser
         }
     }
-    val listState = rememberLazyListState()
-    val spacing = 14.dp
-    val spacingPx = with(LocalDensity.current) { spacing.toPx() }
-    val reorder = rememberCardReorderState(
-        listState = listState,
-        cardKeys = orderedCards,
-        spacingPx = spacingPx,
-        onMove = onReorderCard
+    val showTimeRangeBar = needsTimeSeriesHistory(
+        hiddenCards = hiddenCards,
+        collapsedCards = collapsed,
+        isGuestMode = isGuestMode,
+        nrChartStyle = uiState.nrChartStyle,
+        lteChartStyle = uiState.lteChartStyle,
+        trafficChartStyle = uiState.trafficChartStyle
     )
+
+    val listState = rememberLazyListState()
+    val displayDensity = LocalDisplayDensity.current
+    val spacing = when (displayDensity) {
+        DisplayDensity.COMPACT -> 8.dp
+        DisplayDensity.NORMAL -> 12.dp
+        DisplayDensity.LARGE -> 16.dp
+    }
+    var gatewayItemsExpanded by rememberSaveable { mutableStateOf(false) }
+    var previewCardId by rememberSaveable { mutableStateOf<String?>(null) }
+    val activePreviewCardId = previewCardId?.takeIf { it in orderedCards }
+        ?: orderedCards.firstOrNull { it !in hiddenCards }
+        ?: orderedCards.firstOrNull()
 
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -346,173 +453,386 @@ private fun MonitorContent(
                 .widthIn(max = 860.dp)
                 .fillMaxHeight()
                 .fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = horizontalPad, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            contentPadding = PaddingValues(horizontal = horizontalPad, vertical = spacing),
+            verticalArrangement = Arrangement.spacedBy(spacing)
         ) {
-            if (!isConnected) {
-                item(key = "connection", contentType = "connection") {
-                    ConnectionStatusBanner(
-                        signal = signal,
-                        routerHost = uiState.routerCredentials.host,
-                        pollingInterval = uiState.pollingIntervalMs,
-                        isRefreshing = uiState.isRefreshing,
-                        onPollingIntervalSelected = onPollingIntervalSelected,
-                        onRefresh = onRefresh,
-                        onOpenRouterSettings = onOpenSettings
+            if (isEditing) {
+                item(key = "edit-toolbar", contentType = "edit-toolbar") {
+                    MonitorEditToolbar(
+                        activePreset = uiState.activeMonitorPreset,
+                        canSelectCustom = uiState.customMonitorSnapshot != null ||
+                            uiState.activeMonitorPreset == MonitorPreset.CUSTOM,
+                        onSelectPreset = onSelectMonitorPreset,
+                        onReset = onResetMonitorLayout,
+                        onDone = {
+                            gatewayItemsExpanded = false
+                            onExitEdit()
+                        }
                     )
                 }
-            }
 
-            item(key = "time-range", contentType = "time-range") {
-                ChartTimeRangeBar(
-                    selectedRange = uiState.chartTimeRange,
-                    onRangeSelected = onChartTimeRangeSelected
-                )
-            }
-
-            if (isConnected && packets.hasTrouble) {
-                item(key = "alert", contentType = "alert") {
-                    PacketAlertStrip(signal = signal, isConnected = true)
-                }
-            }
-
-            val updateState = uiState.appUpdateState
-            if (updateState is AppUpdateState.Available && !uiState.isUpdateBannerDismissed) {
-                item(key = "ota-banner", contentType = "ota-banner") {
-                    val shape = RoundedCornerShape(8.dp)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(shape)
-                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f), shape)
-                            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), shape)
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.ota_banner_title, updateState.info.versionName),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.weight(1f)
-                        )
-                        TextButton(onClick = onOpenOtaSettings) {
-                            Text(stringResource(R.string.ota_banner_action))
+                item(key = "edit-compact-list", contentType = "edit-compact-list") {
+                    val visibleCount = orderedCards.count { it !in hiddenCards }
+                    InstrumentPlate(modifier = Modifier.fillMaxWidth()) {
+                        Column {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                PlateLabelText(stringResource(R.string.monitor_edit_order_header))
+                                Text(
+                                    text = stringResource(R.string.monitor_edit_visible_count, visibleCount, orderedCards.size),
+                                    style = MonoLabel,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            InstrumentDivider()
+                            orderedCards.forEachIndexed { index, cardId ->
+                                if (index > 0) {
+                                    InstrumentDivider(Modifier.padding(horizontal = 12.dp))
+                                }
+                                val isHidden = cardId in hiddenCards
+                                val cardLabel = when (cardId) {
+                                    MonitorCard.TRAFFIC -> stringResource(R.string.section_throughput)
+                                    MonitorCard.PACKETS -> stringResource(R.string.section_link_integrity)
+                                    MonitorCard.NR -> stringResource(R.string.tech_5g)
+                                    MonitorCard.LTE -> stringResource(R.string.tech_4g)
+                                    MonitorCard.CA -> stringResource(R.string.ca_title)
+                                    MonitorCard.GATEWAY -> stringResource(R.string.section_gateway)
+                                    else -> cardId
+                                }
+                                val styleControl: MonitorCardStyleControl? = when (cardId) {
+                                    MonitorCard.TRAFFIC -> MonitorCardStyleControl(
+                                        currentLabel = trafficChartStyleLabel(uiState.trafficChartStyle),
+                                        options = TrafficChartStyle.entries.map { style ->
+                                            MonitorStyleOption(
+                                                label = trafficChartStyleLabel(style),
+                                                selected = uiState.trafficChartStyle == style,
+                                                onSelect = {
+                                                    previewCardId = cardId
+                                                    onSetTrafficChartStyle(style)
+                                                }
+                                            )
+                                        }
+                                    )
+                                    MonitorCard.NR -> MonitorCardStyleControl(
+                                        currentLabel = signalChartStyleLabel(uiState.nrChartStyle),
+                                        options = SignalChartStyle.entries.map { style ->
+                                            MonitorStyleOption(
+                                                label = signalChartStyleLabel(style),
+                                                selected = uiState.nrChartStyle == style,
+                                                onSelect = {
+                                                    previewCardId = cardId
+                                                    onSetNrChartStyle(style)
+                                                }
+                                            )
+                                        }
+                                    )
+                                    MonitorCard.LTE -> MonitorCardStyleControl(
+                                        currentLabel = signalChartStyleLabel(uiState.lteChartStyle),
+                                        options = SignalChartStyle.entries.map { style ->
+                                            MonitorStyleOption(
+                                                label = signalChartStyleLabel(style),
+                                                selected = uiState.lteChartStyle == style,
+                                                onSelect = {
+                                                    previewCardId = cardId
+                                                    onSetLteChartStyle(style)
+                                                }
+                                            )
+                                        }
+                                    )
+                                    else -> null
+                                }
+                                CompactReorderRow(
+                                    rank = index + 1,
+                                    title = cardLabel,
+                                    isHidden = isHidden,
+                                    isPreviewSelected = activePreviewCardId == cardId,
+                                    onSelectPreview = { previewCardId = cardId },
+                                    canMoveUp = index > 0,
+                                    canMoveDown = index < orderedCards.lastIndex,
+                                    styleControl = styleControl,
+                                    gatewayItemsExpanded = if (cardId == MonitorCard.GATEWAY && !isHidden) {
+                                        gatewayItemsExpanded
+                                    } else {
+                                        null
+                                    },
+                                    onToggleGatewayItems = {
+                                        previewCardId = MonitorCard.GATEWAY
+                                        gatewayItemsExpanded = !gatewayItemsExpanded
+                                    },
+                                    hiddenGatewayMetrics = uiState.hiddenGatewayMetrics,
+                                    onToggleGatewayMetricHidden = { metricId ->
+                                        previewCardId = MonitorCard.GATEWAY
+                                        onToggleGatewayMetricHidden(metricId)
+                                    },
+                                    onToggleHidden = {
+                                        previewCardId = cardId
+                                        onToggleCardHidden(cardId)
+                                    },
+                                    onMoveUp = {
+                                        if (index > 0) {
+                                            previewCardId = cardId
+                                            onReorderCard(cardId, orderedCards[index - 1])
+                                        }
+                                    },
+                                    onMoveDown = {
+                                        if (index < orderedCards.lastIndex) {
+                                            previewCardId = cardId
+                                            onReorderCard(cardId, orderedCards[index + 1])
+                                        }
+                                    }
+                                )
+                            }
                         }
-                        IconButton(
-                            onClick = onDismissUpdateBanner,
-                            modifier = Modifier.size(36.dp)
+                    }
+                }
+
+                if (activePreviewCardId != null) {
+                    item(key = "edit-live-preview", contentType = "edit-live-preview") {
+                        val previewHidden = activePreviewCardId in hiddenCards
+                        val previewLabel = when (activePreviewCardId) {
+                            MonitorCard.TRAFFIC -> stringResource(R.string.section_throughput)
+                            MonitorCard.PACKETS -> stringResource(R.string.section_link_integrity)
+                            MonitorCard.NR -> stringResource(R.string.tech_5g)
+                            MonitorCard.LTE -> stringResource(R.string.tech_4g)
+                            MonitorCard.CA -> stringResource(R.string.ca_title)
+                            MonitorCard.GATEWAY -> stringResource(R.string.section_gateway)
+                            else -> activePreviewCardId
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                PlateLabelText(stringResource(R.string.monitor_edit_preview_label, previewLabel))
+                                InstrumentTag(
+                                    text = stringResource(
+                                        if (previewHidden) R.string.monitor_edit_hidden_tag
+                                        else R.string.monitor_edit_visible_tag
+                                    ),
+                                    accent = !previewHidden
+                                )
+                            }
+                            CompositionLocalProvider(LocalMonitorEditMode provides false) {
+                                Box(modifier = Modifier.graphicsLayer { alpha = if (previewHidden) 0.45f else 1f }) {
+                                    when (activePreviewCardId) {
+                                        MonitorCard.TRAFFIC -> RouterTrafficCard(
+                                            signal = signal,
+                                            history = uiState.signalHistory,
+                                            chartTimeRange = uiState.chartTimeRange,
+                                            onOpenSettings = onOpenSettings,
+                                            onOpenOduSession = onOpenOduSession,
+                                            chartStyle = uiState.trafficChartStyle,
+                                            isCollapsed = false,
+                                            onToggleCollapsed = {}
+                                        )
+                                        MonitorCard.PACKETS -> PacketIntegrityCard(
+                                            signal = signal,
+                                            isConnected = isConnected,
+                                            isExpandedWidth = isExpandedWidth,
+                                            isCollapsed = false,
+                                            onToggleCollapsed = {}
+                                        )
+                                        MonitorCard.NR -> RadioTechCard(
+                                            is5g = true,
+                                            uiState = uiState,
+                                            isConnected = isConnected,
+                                            selectedMetric = selected5gMetric,
+                                            onSelectMetric = onSelect5gMetric,
+                                            isCollapsed = false,
+                                            onToggleCollapsed = {}
+                                        )
+                                        MonitorCard.LTE -> RadioTechCard(
+                                            is5g = false,
+                                            uiState = uiState,
+                                            isConnected = isConnected,
+                                            selectedMetric = selected4gMetric,
+                                            onSelectMetric = onSelect4gMetric,
+                                            isCollapsed = false,
+                                            onToggleCollapsed = {}
+                                        )
+                                        MonitorCard.CA -> CarrierAggregationCard(
+                                            signal = signal,
+                                            isCollapsed = false,
+                                            onToggleCollapsed = {}
+                                        )
+                                        MonitorCard.GATEWAY -> GatewayDetailsCard(
+                                            signal = signal,
+                                            isConnected = isConnected,
+                                            isExpandedWidth = isExpandedWidth,
+                                            isCollapsed = false,
+                                            onToggleCollapsed = {},
+                                            isEditing = false,
+                                            hiddenMetrics = uiState.hiddenGatewayMetrics,
+                                            onToggleMetricHidden = onToggleGatewayMetricHidden
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                if (!isConnected) {
+                    item(key = "connection", contentType = "connection") {
+                        ConnectionStatusBanner(
+                            signal = signal,
+                            routerHost = uiState.routerCredentials.host,
+                            pollingInterval = uiState.pollingIntervalMs,
+                            isRefreshing = uiState.isRefreshing,
+                            onPollingIntervalSelected = onPollingIntervalSelected,
+                            onRefresh = onRefresh,
+                            onOpenRouterSettings = onOpenSettings
+                        )
+                    }
+                }
+
+                if (showTimeRangeBar) {
+                    item(key = "time-range", contentType = "time-range") {
+                        ChartTimeRangeBar(
+                            selectedRange = uiState.chartTimeRange,
+                            availableRanges = ChartTimeRange.availableRanges(uiState.saveHistoryToStorage),
+                            onRangeSelected = onChartTimeRangeSelected
+                        )
+                    }
+                }
+
+                if (isConnected && packets.hasTrouble) {
+                    item(key = "alert", contentType = "alert") {
+                        PacketAlertStrip(signal = signal, isConnected = true)
+                    }
+                }
+
+                val updateState = uiState.appUpdateState
+                if (updateState is AppUpdateState.Available && !uiState.isUpdateBannerDismissed) {
+                    item(key = "ota-banner", contentType = "ota-banner") {
+                        val shape = RoundedCornerShape(8.dp)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(shape)
+                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f), shape)
+                                .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), shape)
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = stringResource(R.string.ota_banner_dismiss),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
+                            Text(
+                                text = stringResource(R.string.ota_banner_title, updateState.info.versionName),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.weight(1f)
                             )
+                            TextButton(onClick = onOpenOtaSettings) {
+                                Text(stringResource(R.string.ota_banner_action))
+                            }
+                            IconButton(
+                                onClick = onDismissUpdateBanner,
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = stringResource(R.string.ota_banner_dismiss),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                items(items = orderedCards, key = { it }, contentType = { it }) { cardId ->
+                    CompositionLocalProvider(LocalMonitorEditMode provides false) {
+                        Box(modifier = Modifier.animateItemPlacement()) {
+                            when (cardId) {
+                                MonitorCard.TRAFFIC -> RouterTrafficCard(
+                                    signal = signal,
+                                    history = uiState.signalHistory,
+                                    chartTimeRange = uiState.chartTimeRange,
+                                    onOpenSettings = onOpenSettings,
+                                    onOpenOduSession = onOpenOduSession,
+                                    chartStyle = uiState.trafficChartStyle,
+                                    isCollapsed = MonitorCard.TRAFFIC in collapsed,
+                                    onToggleCollapsed = { onToggleCard(MonitorCard.TRAFFIC) }
+                                )
+
+                                MonitorCard.PACKETS -> PacketIntegrityCard(
+                                    signal = signal,
+                                    isConnected = isConnected,
+                                    isExpandedWidth = isExpandedWidth,
+                                    isCollapsed = MonitorCard.PACKETS in collapsed,
+                                    onToggleCollapsed = { onToggleCard(MonitorCard.PACKETS) }
+                                )
+
+                                MonitorCard.NR -> RadioTechCard(
+                                    is5g = true,
+                                    uiState = uiState,
+                                    isConnected = isConnected,
+                                    selectedMetric = selected5gMetric,
+                                    onSelectMetric = onSelect5gMetric,
+                                    isCollapsed = MonitorCard.NR in collapsed,
+                                    onToggleCollapsed = { onToggleCard(MonitorCard.NR) }
+                                )
+
+                                MonitorCard.LTE -> RadioTechCard(
+                                    is5g = false,
+                                    uiState = uiState,
+                                    isConnected = isConnected,
+                                    selectedMetric = selected4gMetric,
+                                    onSelectMetric = onSelect4gMetric,
+                                    isCollapsed = MonitorCard.LTE in collapsed,
+                                    onToggleCollapsed = { onToggleCard(MonitorCard.LTE) }
+                                )
+
+                                MonitorCard.CA -> CarrierAggregationCard(
+                                    signal = signal,
+                                    isCollapsed = MonitorCard.CA in collapsed,
+                                    onToggleCollapsed = { onToggleCard(MonitorCard.CA) }
+                                )
+
+                                MonitorCard.GATEWAY -> GatewayDetailsCard(
+                                    signal = signal,
+                                    isConnected = isConnected,
+                                    isExpandedWidth = isExpandedWidth,
+                                    isCollapsed = MonitorCard.GATEWAY in collapsed,
+                                    onToggleCollapsed = { onToggleCard(MonitorCard.GATEWAY) },
+                                    isEditing = false,
+                                    hiddenMetrics = uiState.hiddenGatewayMetrics,
+                                    onToggleMetricHidden = onToggleGatewayMetricHidden
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            items(items = orderedCards, key = { it }, contentType = { it }) { cardId ->
-                val dragging = reorder.draggingKey == cardId
-                val placement = if (dragging) Modifier else Modifier.animateItemPlacement()
-                Box(
-                    modifier = placement
-                        .graphicsLayer {
-                            translationY = if (dragging) reorder.dragDelta else 0f
+            if (!isEditing && orderedCards.isEmpty()) {
+                item(key = "all-hidden", contentType = "all-hidden") {
+                    InstrumentPlate(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.monitor_edit_all_hidden),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            InstrumentButton(
+                                text = stringResource(R.string.monitor_edit_reset),
+                                onClick = onResetMonitorLayout,
+                                filled = false,
+                                modifier = Modifier.fillMaxWidth()
+                            )
                         }
-                        .zIndex(if (dragging) 1f else 0f)
-                ) {
-                    when (cardId) {
-                        MonitorCard.TRAFFIC -> RouterTrafficCard(
-                            signal = signal,
-                            history = uiState.signalHistory,
-                            chartTimeRange = uiState.chartTimeRange,
-                            onOpenSettings = onOpenSettings,
-                            appearanceConfig = uiState.appearanceConfig,
-                            isCollapsed = MonitorCard.TRAFFIC in collapsed,
-                            onToggleCollapsed = { onToggleCard(MonitorCard.TRAFFIC) },
-                            dragHandleModifier = Modifier.cardReorderHandle(
-                                key = cardId,
-                                onStart = { reorder.startDrag(cardId) },
-                                onDrag = reorder::dragBy,
-                                onStop = reorder::stopDrag
-                            )
-                        )
-
-                        MonitorCard.PACKETS -> PacketIntegrityCard(
-                            signal = signal,
-                            isConnected = isConnected,
-                            isExpandedWidth = isExpandedWidth,
-                            isCollapsed = MonitorCard.PACKETS in collapsed,
-                            onToggleCollapsed = { onToggleCard(MonitorCard.PACKETS) },
-                            dragHandleModifier = Modifier.cardReorderHandle(
-                                key = cardId,
-                                onStart = { reorder.startDrag(cardId) },
-                                onDrag = reorder::dragBy,
-                                onStop = reorder::stopDrag
-                            )
-                        )
-
-                        MonitorCard.NR -> RadioTechCard(
-                            is5g = true,
-                            uiState = uiState,
-                            isConnected = isConnected,
-                            selectedMetric = selected5gMetric,
-                            onSelectMetric = onSelect5gMetric,
-                            isCollapsed = MonitorCard.NR in collapsed,
-                            onToggleCollapsed = { onToggleCard(MonitorCard.NR) },
-                            dragHandleModifier = Modifier.cardReorderHandle(
-                                key = cardId,
-                                onStart = { reorder.startDrag(cardId) },
-                                onDrag = reorder::dragBy,
-                                onStop = reorder::stopDrag
-                            )
-                        )
-
-                        MonitorCard.LTE -> RadioTechCard(
-                            is5g = false,
-                            uiState = uiState,
-                            isConnected = isConnected,
-                            selectedMetric = selected4gMetric,
-                            onSelectMetric = onSelect4gMetric,
-                            isCollapsed = MonitorCard.LTE in collapsed,
-                            onToggleCollapsed = { onToggleCard(MonitorCard.LTE) },
-                            dragHandleModifier = Modifier.cardReorderHandle(
-                                key = cardId,
-                                onStart = { reorder.startDrag(cardId) },
-                                onDrag = reorder::dragBy,
-                                onStop = reorder::stopDrag
-                            )
-                        )
-
-                        MonitorCard.CA -> CarrierAggregationCard(
-                            signal = signal,
-                            isCollapsed = MonitorCard.CA in collapsed,
-                            onToggleCollapsed = { onToggleCard(MonitorCard.CA) },
-                            dragHandleModifier = Modifier.cardReorderHandle(
-                                key = cardId,
-                                onStart = { reorder.startDrag(cardId) },
-                                onDrag = reorder::dragBy,
-                                onStop = reorder::stopDrag
-                            )
-                        )
-
-                        MonitorCard.GATEWAY -> GatewayDetailsCard(
-                            signal = signal,
-                            isConnected = isConnected,
-                            isExpandedWidth = isExpandedWidth,
-                            isCollapsed = MonitorCard.GATEWAY in collapsed,
-                            onToggleCollapsed = { onToggleCard(MonitorCard.GATEWAY) },
-                            dragHandleModifier = Modifier.cardReorderHandle(
-                                key = cardId,
-                                onStart = { reorder.startDrag(cardId) },
-                                onDrag = reorder::dragBy,
-                                onStop = reorder::stopDrag
-                            )
-                        )
                     }
                 }
             }
@@ -529,6 +849,356 @@ private fun MonitorContent(
         }
     }
 }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MonitorEditToolbar(
+    activePreset: MonitorPreset,
+    canSelectCustom: Boolean,
+    onSelectPreset: (MonitorPreset) -> Unit,
+    onReset: () -> Unit,
+    onDone: () -> Unit
+) {
+    val presetOptions = remember(canSelectCustom) {
+        if (canSelectCustom) MonitorPresets.builtInOrder + MonitorPreset.CUSTOM else MonitorPresets.builtInOrder
+    }
+    InstrumentPlate(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+        borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.monitor_edit_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                presetOptions.forEach { preset ->
+                    InstrumentChip(
+                        selected = activePreset == preset,
+                        onClick = { onSelectPreset(preset) },
+                        label = monitorPresetLabel(preset)
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                InstrumentButton(
+                    text = stringResource(R.string.monitor_edit_reset),
+                    onClick = onReset,
+                    filled = false,
+                    modifier = Modifier.weight(1f)
+                )
+                InstrumentButton(
+                    text = stringResource(R.string.monitor_edit_done),
+                    onClick = onDone,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+private data class MonitorStyleOption(
+    val label: String,
+    val selected: Boolean,
+    val onSelect: () -> Unit
+)
+
+private data class MonitorCardStyleControl(
+    val currentLabel: String,
+    val options: List<MonitorStyleOption>
+)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CompactReorderRow(
+    rank: Int,
+    title: String,
+    isHidden: Boolean,
+    isPreviewSelected: Boolean,
+    onSelectPreview: () -> Unit,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    styleControl: MonitorCardStyleControl?,
+    gatewayItemsExpanded: Boolean?,
+    onToggleGatewayItems: () -> Unit,
+    hiddenGatewayMetrics: Set<String>,
+    onToggleGatewayMetricHidden: (String) -> Unit,
+    onToggleHidden: () -> Unit,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit
+) {
+    val contentAlpha = if (isHidden) 0.55f else 1f
+    val rowBg = if (isPreviewSelected) {
+        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
+    } else {
+        Color.Transparent
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(rowBg)
+            .graphicsLayer { alpha = contentAlpha }
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .clickable(onClick = onSelectPreview)
+                .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = if (isHidden) "$rank. $title · ${stringResource(R.string.monitor_edit_hidden_tag)}" else "$rank. $title",
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontWeight = if (isPreviewSelected) FontWeight.SemiBold else FontWeight.Medium
+                ),
+                color = when {
+                    isHidden -> MaterialTheme.colorScheme.onSurfaceVariant
+                    isPreviewSelected -> MaterialTheme.colorScheme.primary
+                    else -> MaterialTheme.colorScheme.onSurface
+                },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            if (styleControl != null && !isHidden) {
+                var menuExpanded by remember { mutableStateOf(false) }
+                val chipShape = RoundedCornerShape(6.dp)
+                Box(contentAlignment = Alignment.Center) {
+                    Box(
+                        modifier = Modifier
+                            .heightIn(min = 44.dp)
+                            .clip(chipShape)
+                            .clickable { menuExpanded = true }
+                            .padding(horizontal = 2.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .clip(chipShape)
+                                .background(MaterialTheme.colorScheme.surfaceVariant, chipShape)
+                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, chipShape)
+                                .padding(horizontal = 7.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = styleControl.currentLabel,
+                                style = MonoLabel.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1
+                            )
+                            Icon(
+                                imageVector = Icons.Default.ArrowDropDown,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false }
+                    ) {
+                        styleControl.options.forEach { option ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = option.label,
+                                        fontWeight = if (option.selected) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (option.selected) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        }
+                                    )
+                                },
+                                leadingIcon = if (option.selected) {
+                                    {
+                                        Icon(
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    option.onSelect()
+                                }
+                            )
+                        }
+                    }
+                }
+            } else if (gatewayItemsExpanded != null) {
+                val chipShape = RoundedCornerShape(6.dp)
+                Box(
+                    modifier = Modifier
+                        .heightIn(min = 44.dp)
+                        .clip(chipShape)
+                        .clickable(onClick = onToggleGatewayItems)
+                        .padding(horizontal = 2.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .clip(chipShape)
+                            .background(
+                                if (gatewayItemsExpanded) MaterialTheme.colorScheme.primaryContainer
+                                else MaterialTheme.colorScheme.surfaceVariant,
+                                chipShape
+                            )
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, chipShape)
+                            .padding(horizontal = 7.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "${stringResource(R.string.monitor_gateway_items)} ${GatewayMetricId.all.size - hiddenGatewayMetrics.size}/${GatewayMetricId.all.size}",
+                            style = MonoLabel.copy(fontWeight = FontWeight.SemiBold),
+                            color = if (gatewayItemsExpanded) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                            maxLines = 1
+                        )
+                        Icon(
+                            imageVector = if (gatewayItemsExpanded) {
+                                Icons.Default.KeyboardArrowUp
+                            } else {
+                                Icons.Default.KeyboardArrowDown
+                            },
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+
+            IconButton(onClick = onToggleHidden, modifier = Modifier.size(40.dp)) {
+                Icon(
+                    imageVector = if (isHidden) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                    contentDescription = stringResource(
+                        if (isHidden) R.string.monitor_edit_show else R.string.monitor_edit_hide
+                    ),
+                    tint = if (isHidden) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            IconButton(
+                onClick = onMoveUp,
+                enabled = canMoveUp,
+                modifier = Modifier.size(40.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.ArrowUpward,
+                    contentDescription = stringResource(R.string.monitor_move_up),
+                    tint = if (canMoveUp) {
+                        MaterialTheme.colorScheme.onSurface
+                    } else {
+                        MaterialTheme.colorScheme.outlineVariant
+                    },
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            IconButton(
+                onClick = onMoveDown,
+                enabled = canMoveDown,
+                modifier = Modifier.size(40.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.ArrowDownward,
+                    contentDescription = stringResource(R.string.monitor_move_down),
+                    tint = if (canMoveDown) {
+                        MaterialTheme.colorScheme.onSurface
+                    } else {
+                        MaterialTheme.colorScheme.outlineVariant
+                    },
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+
+        if (gatewayItemsExpanded == true) {
+            val metrics = listOf(
+                GatewayMetricId.WAN_IP to stringResource(R.string.metric_wan_ip),
+                GatewayMetricId.SIM_NO to stringResource(R.string.metric_sim_no),
+                GatewayMetricId.DEVICES to stringResource(R.string.metric_devices),
+                GatewayMetricId.TODAY to stringResource(R.string.metric_today),
+                GatewayMetricId.MONTH to stringResource(R.string.metric_month),
+                GatewayMetricId.CPU_TEMP to stringResource(R.string.metric_cpu_temp),
+                GatewayMetricId.UPTIME to stringResource(R.string.metric_uptime),
+                GatewayMetricId.SESSION to stringResource(R.string.metric_session),
+                GatewayMetricId.RAM to stringResource(R.string.metric_ram),
+                GatewayMetricId.OVERLAY to stringResource(R.string.metric_overlay)
+            )
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                metrics.forEach { (id, label) ->
+                    InstrumentChip(
+                        selected = id !in hiddenGatewayMetrics,
+                        onClick = { onToggleGatewayMetricHidden(id) },
+                        label = label
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun monitorPresetLabel(preset: MonitorPreset): String = stringResource(
+    when (preset) {
+        MonitorPreset.COMPACT -> R.string.monitor_preset_compact
+        MonitorPreset.DAILY -> R.string.monitor_preset_daily
+        MonitorPreset.ANTENNA_ALIGN -> R.string.monitor_preset_antenna
+        MonitorPreset.DIAGNOSTIC -> R.string.monitor_preset_diagnostic
+        MonitorPreset.CUSTOM -> R.string.monitor_preset_custom
+    }
+)
+
+@Composable
+private fun signalChartStyleLabel(style: SignalChartStyle): String = stringResource(
+    when (style) {
+        SignalChartStyle.LINE -> R.string.chart_style_line
+        SignalChartStyle.BAR -> R.string.chart_style_bar
+        SignalChartStyle.GAUGE -> R.string.chart_style_gauge
+        SignalChartStyle.NUMERIC_ONLY -> R.string.chart_style_numeric
+    }
+)
+
+@Composable
+private fun trafficChartStyleLabel(style: TrafficChartStyle): String = stringResource(
+    when (style) {
+        TrafficChartStyle.LINE -> R.string.chart_style_line
+        TrafficChartStyle.BAR -> R.string.chart_style_bar
+        TrafficChartStyle.GAUGE -> R.string.chart_style_gauge
+        TrafficChartStyle.NUMERIC_ONLY -> R.string.chart_style_numeric
+    }
+)
 
 @Composable
 private fun GuestSignInStrip(onOpenSettings: () -> Unit) {
@@ -573,16 +1243,16 @@ private fun GuestSignInStrip(onOpenSettings: () -> Unit) {
 @Composable
 private fun ChartTimeRangeBar(
     selectedRange: ChartTimeRange,
+    availableRanges: List<ChartTimeRange>,
     onRangeSelected: (ChartTimeRange) -> Unit
 ) {
-    val night = LocalRetroSkin.current == RetroSkin.CHARCOAL
-    val selectedTextColor = if (night) MaterialTheme.colorScheme.primary else PaleBlueInk
+    val selectedTextColor = MaterialTheme.colorScheme.primary
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            ChartTimeRange.entries.forEach { rangeOption ->
+            availableRanges.forEach { rangeOption ->
                 val selected = selectedRange == rangeOption
                 Column(
                     modifier = Modifier
@@ -660,7 +1330,7 @@ private fun RadioTechCard(
         onMetricSelected = { onSelectMetric(it.name) },
         is5g = is5g,
         modifier = modifier,
-        appearanceConfig = uiState.appearanceConfig,
+        chartStyle = if (is5g) uiState.nrChartStyle else uiState.lteChartStyle,
         isCollapsed = isCollapsed,
         onToggleCollapsed = onToggleCollapsed,
         dragHandleModifier = dragHandleModifier
@@ -678,6 +1348,8 @@ private fun DashboardTopBar(
     isRouterLoggedIn: Boolean,
     isConnected: Boolean,
     isRefreshing: Boolean,
+    isEditingMonitor: Boolean = false,
+    onToggleEditMonitor: () -> Unit = {},
     onRefresh: () -> Unit,
     horizontalPad: Dp
 ) {
@@ -757,6 +1429,33 @@ private fun DashboardTopBar(
                     }
                 }
 
+                DashboardNavTab.ODU -> {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.odu_title),
+                            style = EditorialTitle,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (isConnected) {
+                            val sub = when {
+                                !isRouterLoggedIn -> guestTag
+                                signal.deviceUptimeSeconds != null ->
+                                    "${stringResource(R.string.metric_uptime)} ${FrequencyConverter.formatUptime(signal.deviceUptimeSeconds)}"
+                                else -> stringResource(R.string.settings_badge_admin)
+                            }
+                            Text(
+                                text = sub,
+                                style = MonoLabel,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
                 DashboardNavTab.SETTINGS -> {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -787,7 +1486,23 @@ private fun DashboardTopBar(
                 }
             }
 
-            if (activeTab == DashboardNavTab.MONITOR && isConnected) {
+            if (activeTab == DashboardNavTab.MONITOR) {
+                IconButton(
+                    onClick = onToggleEditMonitor,
+                    modifier = Modifier.size(44.dp)
+                ) {
+                    Icon(
+                        imageVector = if (isEditingMonitor) Icons.Default.Check else Icons.Default.Tune,
+                        contentDescription = stringResource(
+                            if (isEditingMonitor) R.string.monitor_edit_done else R.string.monitor_edit_action
+                        ),
+                        tint = if (isEditingMonitor) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            if (activeTab == DashboardNavTab.MONITOR && isConnected && !isEditingMonitor) {
                 val intervalShape = RoundedCornerShape(8.dp)
                 Row(
                     modifier = Modifier
@@ -846,11 +1561,11 @@ private fun BottomNavigationBar(
     activeTab: DashboardNavTab,
     monitorLabel: String,
     radioLabel: String,
+    oduLabel: String,
     settingsLabel: String,
     onSelectTab: (Int) -> Unit
 ) {
-    val night = LocalRetroSkin.current == RetroSkin.CHARCOAL
-    val selectedText = if (night) MaterialTheme.colorScheme.primary else PaleBlueInk
+    val selectedText = MaterialTheme.colorScheme.primary
     val navColors = NavigationBarItemDefaults.colors(
         selectedIconColor = MaterialTheme.colorScheme.primary,
         selectedTextColor = selectedText,
@@ -861,6 +1576,7 @@ private fun BottomNavigationBar(
     val items = listOf(
         Triple(DashboardNavTab.MONITOR, Icons.Default.SignalCellularAlt, monitorLabel),
         Triple(DashboardNavTab.RADIO, Icons.Default.SettingsInputAntenna, radioLabel),
+        Triple(DashboardNavTab.ODU, Icons.Default.Router, oduLabel),
         Triple(DashboardNavTab.SETTINGS, Icons.Default.Tune, settingsLabel)
     )
 
@@ -898,11 +1614,11 @@ private fun SideNavigationRail(
     activeTab: DashboardNavTab,
     monitorLabel: String,
     radioLabel: String,
+    oduLabel: String,
     settingsLabel: String,
     onSelectTab: (Int) -> Unit
 ) {
-    val night = LocalRetroSkin.current == RetroSkin.CHARCOAL
-    val selectedText = if (night) MaterialTheme.colorScheme.primary else PaleBlueInk
+    val selectedText = MaterialTheme.colorScheme.primary
     val railColors = NavigationRailItemDefaults.colors(
         selectedIconColor = MaterialTheme.colorScheme.primary,
         selectedTextColor = selectedText,
@@ -913,6 +1629,7 @@ private fun SideNavigationRail(
     val items = listOf(
         Triple(DashboardNavTab.MONITOR, Icons.Default.SignalCellularAlt, monitorLabel),
         Triple(DashboardNavTab.RADIO, Icons.Default.SettingsInputAntenna, radioLabel),
+        Triple(DashboardNavTab.ODU, Icons.Default.Router, oduLabel),
         Triple(DashboardNavTab.SETTINGS, Icons.Default.Tune, settingsLabel)
     )
 

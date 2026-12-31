@@ -46,6 +46,9 @@
     <string name="settings_chart_4g">4G LTE signal chart</string>
     <string name="settings_modules_title">Additional modules</string>
     <string name="settings_ca_card">Carrier aggregation (CA) card</string>
+    <string name="settings_customize_monitor_title">Monitor screen layout</string>
+    <string name="settings_customize_monitor_desc">Reorder cards, toggle charts, and hide Gateway items directly on Monitor</string>
+    <string name="settings_customize_monitor_btn">Customize Monitor</string>
 
     <!-- Widget sub-tab -->
     <string name="settings_widget_title">Home screen widget</string>
@@ -78,8 +81,12 @@
     <string name="settings_notif_offline">ODU offline alerts</string>
     <string name="settings_storage_title">Telemetry storage</string>
     <string name="settings_storage_desc">Local SQLite history retention and cleanup</string>
+    <string name="settings_save_history_title">Save history to storage</string>
+    <string name="settings_save_history_on_desc">Writes telemetry samples to local SQLite storage</string>
+    <string name="settings_save_history_off_desc">Stops storage writes. Charts keep up to 15 minutes in RAM only until the app closes</string>
     <string name="settings_retention_title">Chart history retention (SQLite)</string>
     <string name="settings_retention_desc">How long chart samples are kept, from 1m up to 24h</string>
+    <string name="settings_retention_paused_desc">Existing saved data stays untouched until you clear it manually</string>
     <string name="settings_retention_1h">1 hour</string>
     <string name="settings_retention_6h">6 hours</string>
     <string name="settings_retention_24h">24 hours</string>
@@ -124,4 +131,36 @@
 
     <!-- Footer -->
     <string name="settings_footer_version">ZTE ODU Monitor v%1$s (build %2$s)</string>
+
+    <!-- ODU power & automation -->
+    <string name="settings_odu_controls_title">ODU power &amp; automation</string>
+    <string name="settings_odu_controls_desc">Reboot, schedules, and network watchdog on the ZTE MC7500</string>
+    <string name="settings_odu_reboot">Reboot ODU</string>
+    <string name="settings_odu_poweroff">Power off</string>
+    <string name="settings_odu_confirm_title">Confirm ODU action</string>
+    <string name="settings_odu_confirm_reboot">Reboot the ZTE MC7500 now? The link will drop for a few minutes.</string>
+    <string name="settings_odu_confirm_poweroff">Power off the ZTE MC7500? You must physically power-cycle it to turn it back on.</string>
+    <string name="settings_odu_confirm_apply">Apply</string>
+    <string name="settings_odu_reboot_schedule">Auto-reboot schedule</string>
+    <string name="settings_odu_hour">Hour (0-23)</string>
+    <string name="settings_odu_min">Minute (0-59)</string>
+    <string name="settings_odu_apply_schedule">Save reboot schedule</string>
+    <string name="settings_odu_confirm_reboot_schedule">Update the ODU auto-reboot schedule?</string>
+    <string name="settings_odu_power_schedule">Power on/off schedule</string>
+    <string name="settings_widget_preview_title">PREVIEW</string>
+    <string name="settings_widget_preview_compact">Compact (2×2)</string>
+    <string name="settings_widget_preview_detailed">Detailed (4×4)</string>
+    <string name="settings_widget_preview_live">LIVE DATA</string>
+    <string name="settings_widget_preview_guest">GUEST</string>
+    <string name="settings_widget_preview_offline">OFFLINE</string>
+    <string name="settings_widget_scope_detailed">Detailed</string>
+    <string name="settings_odu_off_time">Off hour (0-23)</string>
+    <string name="settings_odu_on_time">On hour (0-23)</string>
+    <string name="settings_odu_apply_power_schedule">Save power schedule</string>
+    <string name="settings_odu_confirm_power_schedule">Update the ODU power on/off schedule?</string>
+    <string name="settings_odu_watchdog">Network watchdog</string>
+    <string name="settings_odu_watchdog_hint">Reboots automatically if ping fails repeatedly (IPv4 only).</string>
+    <string name="settings_odu_watchdog_url">Ping host or IP</string>
+    <string name="settings_odu_apply_watchdog">Save watchdog</string>
+    <string name="settings_odu_confirm_watchdog">Update the ODU network watchdog setting?</string>
 </resources>

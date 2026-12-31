@@ -21,3 +21,21 @@ object MonitorCard {
 
     val all: Set<String> = defaultOrder.toSet() + CONNECTION
 }
+
+/** Stable ids for individual metrics inside GatewayDetailsCard. */
+object GatewayMetricId {
+    const val WAN_IP = "wan_ip"
+    const val SIM_NO = "sim_no"
+    const val DEVICES = "devices"
+    const val TODAY = "today"
+    const val MONTH = "month"
+    const val CPU_TEMP = "cpu_temp"
+    const val UPTIME = "uptime"
+    const val SESSION = "session"
+    const val RAM = "ram"
+    const val OVERLAY = "overlay"
+
+    val all: Set<String> = setOf(
+        WAN_IP, SIM_NO, DEVICES, TODAY, MONTH, CPU_TEMP, UPTIME, SESSION, RAM, OVERLAY
+    )
+}

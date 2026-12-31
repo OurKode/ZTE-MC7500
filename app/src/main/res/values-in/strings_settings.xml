@@ -46,6 +46,9 @@
     <string name="settings_chart_4g">Grafik sinyal 4G LTE</string>
     <string name="settings_modules_title">Modul tambahan</string>
     <string name="settings_ca_card">Kartu carrier aggregation (CA)</string>
+    <string name="settings_customize_monitor_title">Tata letak layar Monitor</string>
+    <string name="settings_customize_monitor_desc">Atur urutan kartu, grafik, dan item Gateway langsung di tab Monitor</string>
+    <string name="settings_customize_monitor_btn">Sesuaikan layar Monitor</string>
 
     <!-- Widget sub-tab -->
     <string name="settings_widget_title">Widget layar utama</string>
@@ -78,8 +81,12 @@
     <string name="settings_notif_offline">Notifikasi ODU offline</string>
     <string name="settings_storage_title">Penyimpanan riwayat</string>
     <string name="settings_storage_desc">Atur lama simpan dan bersihkan riwayat SQLite</string>
+    <string name="settings_save_history_title">Simpan riwayat ke penyimpanan</string>
+    <string name="settings_save_history_on_desc">Menyimpan sampel telemetri ke database SQLite lokal</string>
+    <string name="settings_save_history_off_desc">Berhenti menulis ke penyimpanan. Grafik menyimpan maks 15 menit di RAM selama aplikasi aktif</string>
     <string name="settings_retention_title">Lama simpan riwayat grafik</string>
     <string name="settings_retention_desc">Berapa lama data grafik disimpan, dari 1 menit sampai 24 jam</string>
+    <string name="settings_retention_paused_desc">Data tersimpan yang lama tetap aman sampai Anda hapus manual</string>
     <string name="settings_retention_1h">1 jam</string>
     <string name="settings_retention_6h">6 jam</string>
     <string name="settings_retention_24h">24 jam</string>
@@ -124,4 +131,36 @@
 
     <!-- Footer -->
     <string name="settings_footer_version">ZTE ODU Monitor v%1$s (build %2$s)</string>
+
+    <!-- ODU power & automation -->
+    <string name="settings_odu_controls_title">Daya &amp; otomasi ODU</string>
+    <string name="settings_odu_controls_desc">Reboot, jadwal otomatis, dan watchdog jaringan di ZTE MC7500</string>
+    <string name="settings_odu_reboot">Reboot ODU</string>
+    <string name="settings_odu_poweroff">Matikan</string>
+    <string name="settings_odu_confirm_title">Konfirmasi aksi ODU</string>
+    <string name="settings_odu_confirm_reboot">Reboot ZTE MC7500 sekarang? Koneksi akan terputus beberapa menit.</string>
+    <string name="settings_odu_confirm_poweroff">Matikan ZTE MC7500? Perangkat harus dinyalakan ulang secara fisik.</string>
+    <string name="settings_odu_confirm_apply">Terapkan</string>
+    <string name="settings_odu_reboot_schedule">Jadwal auto-reboot</string>
+    <string name="settings_odu_hour">Jam (0-23)</string>
+    <string name="settings_odu_min">Menit (0-59)</string>
+    <string name="settings_odu_apply_schedule">Simpan jadwal reboot</string>
+    <string name="settings_odu_confirm_reboot_schedule">Perbarui jadwal auto-reboot ODU?</string>
+    <string name="settings_odu_power_schedule">Jadwal nyala/mati</string>
+    <string name="settings_widget_preview_title">PRATINJAU</string>
+    <string name="settings_widget_preview_compact">Ringkas (2×2)</string>
+    <string name="settings_widget_preview_detailed">Detail (4×4)</string>
+    <string name="settings_widget_preview_live">DATA LIVE</string>
+    <string name="settings_widget_preview_guest">TAMU</string>
+    <string name="settings_widget_preview_offline">OFFLINE</string>
+    <string name="settings_widget_scope_detailed">Detail</string>
+    <string name="settings_odu_off_time">Jam mati (0-23)</string>
+    <string name="settings_odu_on_time">Jam nyala (0-23)</string>
+    <string name="settings_odu_apply_power_schedule">Simpan jadwal daya</string>
+    <string name="settings_odu_confirm_power_schedule">Perbarui jadwal nyala/mati ODU?</string>
+    <string name="settings_odu_watchdog">Watchdog jaringan</string>
+    <string name="settings_odu_watchdog_hint">Reboot otomatis jika ping gagal berulang (khusus IPv4).</string>
+    <string name="settings_odu_watchdog_url">Host atau IP ping</string>
+    <string name="settings_odu_apply_watchdog">Simpan watchdog</string>
+    <string name="settings_odu_confirm_watchdog">Perbarui pengaturan watchdog jaringan ODU?</string>
 </resources>

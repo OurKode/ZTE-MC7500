@@ -115,7 +115,9 @@
     <!-- Navigation -->
     <string name="nav_monitor">Monitor</string>
     <string name="nav_radio">Radio</string>
+    <string name="nav_odu">ODU</string>
     <string name="nav_settings">Settings</string>
+    <string name="action_back">Back</string>
 
     <!-- ViewModel status messages -->
     <string name="vm_login_success">Signed in. Session %1$s</string>
@@ -205,5 +207,84 @@
     <string name="notif_back_online_body">Back online</string>
     <string name="service_connecting">Connecting\u2026</string>
     <string name="service_connection_lost">Connection to the ODU was lost</string>
+
+    <!-- v1.9.1 telemetry & action labels -->
+    <string name="ca_5g_label">5G CA</string>
+    <string name="ca_nr_neighbor_cells">5G NR Neighbor Cells</string>
+    <string name="metric_ram">RAM FREE</string>
+    <string name="metric_overlay">OVERLAY</string>
+    <string name="metric_of_total">of %1$s</string>
+    <string name="metric_devices_count">%1$d active</string>
+    <string name="gateway_group_connection">CONNECTION</string>
+    <string name="gateway_group_quota">DATA USAGE</string>
+    <string name="gateway_group_device">DEVICE</string>
+    <string name="radio_group_tuning">RADIO TUNING</string>
+    <string name="radio_group_recovery">RECOVERY</string>
+    <string name="settings_group_access">CONNECTION</string>
+    <string name="settings_group_experience">EXPERIENCE</string>
+    <string name="settings_group_data">DATA &amp; APP</string>
+    <string name="settings_menu_notifications">Service &amp; notifications</string>
+    <string name="settings_menu_storage">History storage</string>
+    <string name="settings_menu_diagnostics">Diagnostics &amp; firmware</string>
+    <string name="settings_menu_update">App updates</string>
+    <string name="settings_state_on">ON</string>
+    <string name="settings_state_off">OFF</string>
+    <string name="vm_action_antenna_mode">Antenna mode %1$s</string>
+    <string name="vm_action_wwan_connect">Turn internet on</string>
+    <string name="vm_action_wwan_disconnect">Turn internet off</string>
+    <string name="vm_action_wwan_reconnect">Restart internet connection</string>
+    <string name="vm_action_reboot">Reboot ODU</string>
+    <string name="vm_action_poweroff">Power off ODU</string>
+    <string name="vm_action_watchdog">Network watchdog</string>
+    <string name="vm_action_reboot_schedule">Auto-reboot schedule</string>
+    <string name="vm_action_power_schedule">Power on/off schedule</string>
+    <string name="monitor_edit_action">Customize Monitor</string>
+    <string name="monitor_edit_done">Done</string>
+    <string name="monitor_edit_hint">Move cards with arrows, pick chart style, or hide cards &amp; Gateway items</string>
+    <string name="monitor_edit_reset">Reset default</string>
+    <string name="monitor_edit_chart">Chart</string>
+    <string name="monitor_edit_show">Show</string>
+    <string name="monitor_edit_hide">Hide</string>
+    <string name="monitor_edit_hidden_tag">HIDDEN</string>
+    <string name="monitor_edit_all_hidden">All cards are hidden. Show them here or tap Reset default.</string>
+    <string name="monitor_move_up">Move up</string>
+    <string name="monitor_move_down">Move down</string>
+    <string name="monitor_gateway_items">Items</string>
+    <string name="monitor_edit_order_header">CARD ORDER</string>
+    <string name="monitor_edit_visible_count">%1$d/%2$d visible</string>
+    <string name="monitor_edit_visible_tag">VISIBLE</string>
+    <string name="monitor_edit_preview_label">LIVE PREVIEW · %1$s</string>
+    <string name="monitor_preset_title">Monitor mode</string>
+    <string name="monitor_preset_desc">Switch layout and chart style quickly. Your manual layout stays saved as Custom.</string>
+    <string name="monitor_preset_compact">Compact</string>
+    <string name="monitor_preset_daily">Daily</string>
+    <string name="monitor_preset_antenna">Pointing</string>
+    <string name="monitor_preset_diagnostic">Diagnostic</string>
+    <string name="monitor_preset_custom">Custom</string>
+    <string name="chart_style_line">Line</string>
+    <string name="chart_style_bar">Bars</string>
+    <string name="chart_style_gauge">Gauge</string>
+    <string name="chart_style_numeric">Numbers</string>
+    <string name="chart_waiting_samples">Waiting for samples</string>
+    <string name="gauge_quality_excellent">Excellent</string>
+    <string name="gauge_quality_fair">Fair</string>
+    <string name="gauge_quality_poor">Poor</string>
+    <string name="gauge_state_inactive">Offline</string>
+    <string name="cd_signal_bar_chart">%1$s bar chart for %2$s, latest %3$s</string>
+    <string name="cd_signal_gauge">%1$s gauge: %2$s (%3$s)</string>
+    <string name="cd_traffic_bar_chart">Stacked download and upload bar chart for %1$s, scale %2$s</string>
+    <string name="cd_traffic_gauge">Download gauge %1$s, upload %2$s, scale %3$s</string>
+    <string name="settings_skin_oled">OLED Black</string>
+    <string name="settings_accent_label">Accent palette</string>
+    <string name="settings_accent_ocean">Ocean</string>
+    <string name="settings_accent_emerald">Emerald</string>
+    <string name="settings_accent_amber">Amber</string>
+    <string name="settings_accent_slate">Slate</string>
+    <string name="settings_accent_dynamic">Dynamic</string>
+    <string name="settings_accent_dynamic_hint">Follows your wallpaper colors on Android 12+.</string>
+    <string name="settings_density_label">Density &amp; text size</string>
+    <string name="settings_density_compact">Compact</string>
+    <string name="settings_density_normal">Normal</string>
+    <string name="settings_density_large">Large</string>
 
 </resources>

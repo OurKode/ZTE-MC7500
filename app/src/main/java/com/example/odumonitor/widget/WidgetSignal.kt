@@ -3,8 +3,8 @@ package com.example.odumonitor.widget
 import android.content.Context
 import com.example.odumonitor.R
 import com.example.odumonitor.data.model.OduSignalState
-import com.example.odumonitor.data.repository.OduRepository
 import com.example.odumonitor.data.repository.OduTelemetryHub
+import com.example.odumonitor.util.runCatchingCancellable
 
 /**
  * One telemetry read for a widget, contained.
@@ -23,17 +23,14 @@ private const val WIDGET_CACHE_FRESH_MS = 10_000L
 internal suspend fun loadWidgetSignal(
     context: Context,
     forceNetwork: Boolean = false
-): OduSignalState = runCatching {
+): OduSignalState = runCatchingCancellable {
     if (!forceNetwork) {
         val cached = OduTelemetryHub.latestSignal.value
         if (cached != null && System.currentTimeMillis() - cached.lastUpdated <= WIDGET_CACHE_FRESH_MS) {
-            return@runCatching cached
+            return@runCatchingCancellable cached
         }
     }
-    val repository = OduRepository(context.applicationContext)
-    val fresh = repository.fetchCurrentSignalOnce()
-    OduTelemetryHub.publishSignal(fresh)
-    fresh
+    OduTelemetryHub.refreshNow(context.applicationContext, forceSlowRefresh = false)
 }.getOrElse { error ->
     OduSignalState(
         isConnected = false,

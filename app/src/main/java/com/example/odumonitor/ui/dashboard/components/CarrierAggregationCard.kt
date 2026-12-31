@@ -30,13 +30,23 @@ fun CarrierAggregationCard(
     val isActive = isConnected && signal.isCaActive
     val rawNeighbors = if (isConnected) signal.neighborCells.trim() else ""
     val parsedNeighbors = parseNeighborCells(rawNeighbors)
-    val neighborCount = if (parsedNeighbors.isNotEmpty()) {
+    val rawNrNeighbors = if (isConnected) signal.nrNeighborCells.trim() else ""
+    val parsedNrNeighbors = parseNeighborCells(rawNrNeighbors)
+    val lteNeighborCount = if (parsedNeighbors.isNotEmpty()) {
         parsedNeighbors.size
     } else if (isConnected && rawNeighbors.isNotEmpty() && rawNeighbors != "-") {
         rawNeighbors.split(";").count { it.isNotBlank() }
     } else {
         0
     }
+    val nrNeighborCount = if (parsedNrNeighbors.isNotEmpty()) {
+        parsedNrNeighbors.size
+    } else if (isConnected && rawNrNeighbors.isNotEmpty() && rawNrNeighbors != "-") {
+        rawNrNeighbors.split(";").count { it.isNotBlank() }
+    } else {
+        0
+    }
+    val neighborCount = lteNeighborCount + nrNeighborCount
 
     InstrumentPlate(modifier = modifier.fillMaxWidth()) {
         Column(
@@ -101,6 +111,38 @@ fun CarrierAggregationCard(
                         MaterialTheme.colorScheme.onSurfaceVariant
                     }
                 )
+
+                if (isConnected && signal.nrCaDetails.isNotBlank() && signal.nrCaDetails != "-") {
+                    Spacer(Modifier.height(6.dp))
+                    PlateLabelText(stringResource(R.string.ca_5g_label))
+                    Text(
+                        text = signal.nrCaDetails.trimEnd(';'),
+                        style = MonoLabel,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                if (isConnected && rawNrNeighbors.isNotEmpty() && rawNrNeighbors != "-") {
+                    Spacer(Modifier.height(10.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        PlateLabelText(stringResource(R.string.ca_nr_neighbor_cells).uppercase())
+                        if (parsedNrNeighbors.isNotEmpty()) {
+                            parsedNrNeighbors.forEach { (pci, arfcn) ->
+                                Text(
+                                    text = "PCI $pci \u00B7 ARFCN $arfcn",
+                                    style = MonoLabel,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = rawNrNeighbors.trimEnd(';'),
+                                style = MonoLabel,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
 
                 if (isConnected && rawNeighbors.isNotEmpty() && rawNeighbors != "-") {
                     Spacer(Modifier.height(10.dp))

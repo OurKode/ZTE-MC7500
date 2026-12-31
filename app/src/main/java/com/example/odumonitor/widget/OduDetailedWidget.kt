@@ -37,9 +37,9 @@ import androidx.glance.text.TextStyle
 import com.example.odumonitor.MainActivity
 import com.example.odumonitor.data.local.AppearanceConfig
 import com.example.odumonitor.data.local.WidgetConfig
-import com.example.odumonitor.data.local.WidgetPreferences
 import com.example.odumonitor.data.model.OduSignalState
 import com.example.odumonitor.data.repository.OduTelemetryHub
+import com.example.odumonitor.di.AppContainer
 import com.example.odumonitor.worker.WidgetUpdateManager
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -50,7 +50,10 @@ class OduDetailedWidgetReceiver : GlanceAppWidgetReceiver() {
 
     override fun onEnabled(context: Context) {
         super.onEnabled(context)
-        val config = runCatching { WidgetPreferences(context).getWidgetConfig() }
+        val prefs = AppContainer.get(context).widgetPreferences
+        val notif = runCatching { prefs.getNotificationConfig() }.getOrNull()
+        if (notif?.isServiceEnabled == true) return
+        val config = runCatching { prefs.getWidgetConfig() }
             .getOrDefault(WidgetConfig())
         WidgetUpdateManager.scheduleWidgetUpdates(context, config.updateIntervalMinutes)
     }
@@ -58,10 +61,10 @@ class OduDetailedWidgetReceiver : GlanceAppWidgetReceiver() {
 
 class OduDetailedWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val prefs = WidgetPreferences(context)
+        val prefs = AppContainer.get(context).widgetPreferences
         val config = runCatching { prefs.getWidgetConfig() }.getOrDefault(WidgetConfig())
         val appearance = runCatching { prefs.getAppearanceConfig() }.getOrDefault(AppearanceConfig())
-        val colors = widgetColors(appearance.skin)
+        val colors = widgetColors(appearance.skin, appearance.accentPalette)
         val initialSignal = loadWidgetSignal(context)
         val launchIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP

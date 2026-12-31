@@ -1,6 +1,7 @@
 package com.example.odumonitor.ui.settings
 
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -25,13 +26,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -50,11 +56,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,9 +71,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.odumonitor.BuildConfig
 import com.example.odumonitor.R
+import com.example.odumonitor.data.local.AccentPalette
 import com.example.odumonitor.data.local.AppLanguage
 import com.example.odumonitor.data.local.AppearanceConfig
+import com.example.odumonitor.data.local.DisplayDensity
 import com.example.odumonitor.data.local.HistoryRetention
+import com.example.odumonitor.data.local.MonitorPreset
 import com.example.odumonitor.data.local.NotificationConfig
 import com.example.odumonitor.data.local.RetroSkin
 import com.example.odumonitor.data.local.RouterCredentials
@@ -79,12 +90,22 @@ import com.example.odumonitor.ui.common.DiagnosticsFormatter
 import com.example.odumonitor.ui.common.formatBytes
 import com.example.odumonitor.ui.common.formatCount
 import com.example.odumonitor.ui.theme.EditorialDisplay
+import com.example.odumonitor.ui.theme.AmberAccentDark
+import com.example.odumonitor.ui.theme.AmberAccentLight
+import com.example.odumonitor.ui.theme.CharcoalAccent
+import com.example.odumonitor.ui.theme.CreamAccent
 import com.example.odumonitor.ui.theme.EditorialTitle
+import com.example.odumonitor.ui.theme.EmeraldAccentDark
+import com.example.odumonitor.ui.theme.EmeraldAccentLight
 import com.example.odumonitor.ui.theme.InstrumentButton
 import com.example.odumonitor.ui.theme.InstrumentChip
 import com.example.odumonitor.ui.theme.InstrumentDivider
+import com.example.odumonitor.ui.theme.InstrumentGroupHeader
+import com.example.odumonitor.ui.theme.InstrumentMenuRow
 import com.example.odumonitor.ui.theme.InstrumentPlate
-import com.example.odumonitor.ui.theme.InstrumentTabStrip
+import com.example.odumonitor.ui.theme.SlateAccentDark
+import com.example.odumonitor.ui.theme.SlateAccentLight
+import com.example.odumonitor.ui.theme.InstrumentSubPageHeader
 import com.example.odumonitor.ui.theme.InstrumentTag
 import com.example.odumonitor.ui.theme.InstrumentTextField
 import com.example.odumonitor.ui.theme.InstrumentToggle
@@ -98,10 +119,14 @@ import com.example.odumonitor.ui.theme.signalContainer
 import java.util.Locale
 
 enum class SettingsSection {
+    HUB,
     ROUTER,
     DISPLAY,
     WIDGET,
-    SYSTEM
+    NOTIFICATIONS,
+    STORAGE,
+    DIAGNOSTICS,
+    UPDATE
 }
 
 @Composable
@@ -112,6 +137,7 @@ fun SettingsScreen(
     routerCreds: RouterCredentials,
     notifConfig: NotificationConfig,
     historyRetention: HistoryRetention = HistoryRetention.TWENTY_FOUR_HOURS,
+    saveHistoryToStorage: Boolean = true,
     storageStats: StorageStats = StorageStats(),
     signalState: OduSignalState = OduSignalState(),
     supportedBands: RouterBandCapabilities = RouterBandCapabilities(),
@@ -126,6 +152,7 @@ fun SettingsScreen(
     onForgetCertificatePin: () -> Unit = {},
     onNotificationConfigChanged: (NotificationConfig) -> Unit,
     onHistoryRetentionChanged: (HistoryRetention) -> Unit = {},
+    onSaveHistoryToStorageChanged: (Boolean) -> Unit = {},
     onClearHistory: () -> Unit = {},
     appUpdateState: AppUpdateState = AppUpdateState.Idle,
     onCheckForAppUpdate: () -> Unit = {},
@@ -135,17 +162,25 @@ fun SettingsScreen(
     showUpdateDialog: Boolean = false,
     onOpenUpdateDialog: () -> Unit = {},
     onDismissUpdateDialog: () -> Unit = {},
+    onCustomizeMonitor: () -> Unit = {},
+    activeMonitorPreset: MonitorPreset = MonitorPreset.DAILY,
+    canSelectCustomPreset: Boolean = false,
+    onSelectMonitorPreset: (MonitorPreset) -> Unit = {},
     selectedSection: SettingsSection? = null,
     onSelectSection: ((SettingsSection) -> Unit)? = null
 ) {
     val isDark = LocalRetroSkin.current == RetroSkin.CHARCOAL
     val motion = LocalMotionScale.current
 
-    var localSection by rememberSaveable { mutableStateOf(SettingsSection.ROUTER) }
+    var localSection by rememberSaveable { mutableStateOf(SettingsSection.HUB) }
     val activeSection = selectedSection ?: localSection
     val setSection: (SettingsSection) -> Unit = { next ->
         localSection = next
         onSelectSection?.invoke(next)
+    }
+
+    BackHandler(enabled = activeSection != SettingsSection.HUB) {
+        setSection(SettingsSection.HUB)
     }
 
     var confirmClearHistory by remember { mutableStateOf(false) }
@@ -242,13 +277,6 @@ fun SettingsScreen(
         )
     }
 
-    val tabItems = listOf(
-        stringResource(R.string.settings_tab_router),
-        stringResource(R.string.settings_tab_display),
-        stringResource(R.string.settings_tab_widget),
-        stringResource(R.string.settings_tab_system)
-    )
-
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
@@ -258,22 +286,6 @@ fun SettingsScreen(
                 .widthIn(max = 860.dp)
                 .fillMaxSize()
         ) {
-            // Pinned section tabs directly under the compact top bar
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = horizontalPad, end = horizontalPad, top = 2.dp)
-            ) {
-                InstrumentTabStrip(
-                    items = tabItems,
-                    selectedIndex = activeSection.ordinal,
-                    onSelected = { idx ->
-                        SettingsSection.entries.getOrNull(idx)?.let(setSection)
-                    }
-                )
-            }
-
-            // Scrollable content for the selected section
             AnimatedContent(
                 targetState = activeSection,
                 transitionSpec = {
@@ -282,67 +294,231 @@ fun SettingsScreen(
                 label = "settings-section",
                 modifier = Modifier.weight(1f)
             ) { section ->
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .imePadding()
-                        .padding(horizontal = horizontalPad, vertical = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    when (section) {
-                        SettingsSection.ROUTER -> {
-                            RouterAccessSection(
-                                isDark = isDark,
-                                routerCreds = routerCreds,
-                                isTestingLogin = isTestingLogin,
-                                loginStatusMessage = loginStatusMessage,
-                                loginStatusSuccess = loginStatusSuccess,
-                                isRouterLoggedIn = isRouterLoggedIn,
-                                onRouterCredentialsChanged = onRouterCredentialsChanged,
-                                onTestLogin = onTestLogin,
-                                onForgetCertificatePin = onForgetCertificatePin
-                            )
+                Column(modifier = Modifier.fillMaxSize()) {
+                    if (section != SettingsSection.HUB) {
+                        val titleRes = when (section) {
+                            SettingsSection.ROUTER -> R.string.settings_tab_router
+                            SettingsSection.DISPLAY -> R.string.settings_tab_display
+                            SettingsSection.WIDGET -> R.string.settings_tab_widget
+                            SettingsSection.NOTIFICATIONS -> R.string.settings_menu_notifications
+                            SettingsSection.STORAGE -> R.string.settings_menu_storage
+                            SettingsSection.DIAGNOSTICS -> R.string.settings_menu_diagnostics
+                            SettingsSection.UPDATE -> R.string.settings_menu_update
+                            SettingsSection.HUB -> R.string.settings_title
                         }
+                        InstrumentSubPageHeader(
+                            title = stringResource(titleRes),
+                            onBack = { setSection(SettingsSection.HUB) }
+                        )
+                    }
 
-                        SettingsSection.DISPLAY -> {
-                            DisplaySection(
-                                appearanceConfig = appearanceConfig,
-                                onAppearanceConfigChanged = onAppearanceConfigChanged
-                            )
-                        }
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .imePadding()
+                            .padding(horizontal = horizontalPad, vertical = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        when (section) {
+                            SettingsSection.HUB -> {
+                                SettingsHubContent(
+                                    isDark = isDark,
+                                    isRouterLoggedIn = isRouterLoggedIn,
+                                    notifConfig = notifConfig,
+                                    widgetConfig = config,
+                                    storageStats = storageStats,
+                                    appUpdateState = appUpdateState,
+                                    onOpenSection = setSection
+                                )
+                            }
 
-                        SettingsSection.WIDGET -> {
-                            WidgetSection(
-                                config = config,
-                                onConfigChanged = onConfigChanged
-                            )
-                        }
+                            SettingsSection.ROUTER -> {
+                                RouterAccessSection(
+                                    isDark = isDark,
+                                    routerCreds = routerCreds,
+                                    isTestingLogin = isTestingLogin,
+                                    loginStatusMessage = loginStatusMessage,
+                                    loginStatusSuccess = loginStatusSuccess,
+                                    isRouterLoggedIn = isRouterLoggedIn,
+                                    onRouterCredentialsChanged = onRouterCredentialsChanged,
+                                    onTestLogin = onTestLogin,
+                                    onForgetCertificatePin = onForgetCertificatePin
+                                )
+                            }
 
-                        SettingsSection.SYSTEM -> {
-                            SystemSection(
-                                isDark = isDark,
-                                notifConfig = notifConfig,
-                                historyRetention = historyRetention,
-                                storageStats = storageStats,
-                                signalState = signalState,
-                                supportedBands = supportedBands,
-                                appUpdateState = appUpdateState,
-                                onNotificationConfigChanged = onNotificationConfigChanged,
-                                onHistoryRetentionChanged = onHistoryRetentionChanged,
-                                onRequestClearHistory = { confirmClearHistory = true },
-                                onCheckForAppUpdate = onCheckForAppUpdate,
-                                onDownloadAppUpdate = onDownloadAppUpdate,
-                                onCancelAppUpdate = onCancelAppUpdate,
-                                onInstallAppUpdate = onInstallAppUpdate,
-                                onOpenUpdateDialog = onOpenUpdateDialog
-                            )
+                            SettingsSection.DISPLAY -> {
+                                DisplaySection(
+                                    appearanceConfig = appearanceConfig,
+                                    onAppearanceConfigChanged = onAppearanceConfigChanged,
+                                    activeMonitorPreset = activeMonitorPreset,
+                                    canSelectCustomPreset = canSelectCustomPreset,
+                                    onSelectMonitorPreset = onSelectMonitorPreset,
+                                    onCustomizeMonitor = onCustomizeMonitor
+                                )
+                            }
+
+                            SettingsSection.WIDGET -> {
+                                WidgetSection(
+                                    config = config,
+                                    signalState = signalState,
+                                    onConfigChanged = onConfigChanged
+                                )
+                            }
+
+                            SettingsSection.NOTIFICATIONS -> {
+                                NotificationsSection(
+                                    notifConfig = notifConfig,
+                                    onNotificationConfigChanged = onNotificationConfigChanged
+                                )
+                            }
+
+                            SettingsSection.STORAGE -> {
+                                StorageSection(
+                                    isDark = isDark,
+                                    historyRetention = historyRetention,
+                                    saveHistoryToStorage = saveHistoryToStorage,
+                                    storageStats = storageStats,
+                                    onHistoryRetentionChanged = onHistoryRetentionChanged,
+                                    onSaveHistoryToStorageChanged = onSaveHistoryToStorageChanged,
+                                    onRequestClearHistory = { confirmClearHistory = true }
+                                )
+                            }
+
+                            SettingsSection.DIAGNOSTICS -> {
+                                DiagnosticsSection(
+                                    signalState = signalState,
+                                    supportedBands = supportedBands,
+                                    storageStats = storageStats
+                                )
+                            }
+
+                            SettingsSection.UPDATE -> {
+                                AppUpdateCard(
+                                    isDark = isDark,
+                                    updateState = appUpdateState,
+                                    onCheck = onCheckForAppUpdate,
+                                    onOpenDetails = onOpenUpdateDialog,
+                                    onDownload = onDownloadAppUpdate,
+                                    onCancel = onCancelAppUpdate,
+                                    onInstall = onInstallAppUpdate
+                                )
+                            }
                         }
+                        Spacer(Modifier.height(12.dp))
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun SettingsHubContent(
+    isDark: Boolean,
+    isRouterLoggedIn: Boolean,
+    notifConfig: NotificationConfig,
+    widgetConfig: WidgetConfig,
+    storageStats: StorageStats,
+    appUpdateState: AppUpdateState,
+    onOpenSection: (SettingsSection) -> Unit
+) {
+    val authText = if (isRouterLoggedIn) {
+        stringResource(R.string.settings_badge_admin)
+    } else {
+        stringResource(R.string.traffic_state_guest)
+    }
+    val hasUpdate = appUpdateState is AppUpdateState.Available || appUpdateState is AppUpdateState.ReadyToInstall
+    val updateValue = if (hasUpdate) {
+        stringResource(R.string.settings_badge_update)
+    } else {
+        "v${BuildConfig.VERSION_NAME}"
+    }
+    val onText = stringResource(R.string.settings_state_on)
+    val offText = stringResource(R.string.settings_state_off)
+
+    InstrumentGroupHeader(stringResource(R.string.settings_group_access))
+    InstrumentPlate(modifier = Modifier.fillMaxWidth()) {
+        InstrumentMenuRow(
+            title = stringResource(R.string.settings_tab_router),
+            subtitle = stringResource(R.string.settings_router_credentials_title),
+            value = authText,
+            statusLevel = if (isRouterLoggedIn) 0 else null,
+            valueColor = if (isRouterLoggedIn) signalColor(0, isDark) else MaterialTheme.colorScheme.onSurfaceVariant,
+            onClick = { onOpenSection(SettingsSection.ROUTER) }
+        )
+    }
+
+    Spacer(Modifier.height(4.dp))
+    InstrumentGroupHeader(stringResource(R.string.settings_group_experience))
+    InstrumentPlate(modifier = Modifier.fillMaxWidth()) {
+        Column {
+            InstrumentMenuRow(
+                title = stringResource(R.string.settings_tab_display),
+                onClick = { onOpenSection(SettingsSection.DISPLAY) }
+            )
+            InstrumentDivider(Modifier.padding(horizontal = 16.dp))
+            val intervalLabel = when (widgetConfig.updateIntervalMinutes) {
+                15 -> stringResource(R.string.settings_interval_15)
+                30 -> stringResource(R.string.settings_interval_30)
+                60 -> stringResource(R.string.settings_interval_60)
+                180 -> stringResource(R.string.settings_interval_180)
+                360 -> stringResource(R.string.settings_interval_360)
+                else -> stringResource(R.string.settings_interval_manual)
+            }
+            InstrumentMenuRow(
+                title = stringResource(R.string.settings_tab_widget),
+                value = intervalLabel,
+                onClick = { onOpenSection(SettingsSection.WIDGET) }
+            )
+            InstrumentDivider(Modifier.padding(horizontal = 16.dp))
+            InstrumentMenuRow(
+                title = stringResource(R.string.settings_menu_notifications),
+                value = if (notifConfig.isServiceEnabled) onText else offText,
+                statusLevel = if (notifConfig.isServiceEnabled) 0 else null,
+                onClick = { onOpenSection(SettingsSection.NOTIFICATIONS) }
+            )
+        }
+    }
+
+    Spacer(Modifier.height(4.dp))
+    InstrumentGroupHeader(stringResource(R.string.settings_group_data))
+    InstrumentPlate(modifier = Modifier.fillMaxWidth()) {
+        Column {
+            InstrumentMenuRow(
+                title = stringResource(R.string.settings_menu_storage),
+                value = formatBytes(storageStats.sizeBytes),
+                onClick = { onOpenSection(SettingsSection.STORAGE) }
+            )
+            InstrumentDivider(Modifier.padding(horizontal = 16.dp))
+            InstrumentMenuRow(
+                title = stringResource(R.string.settings_menu_diagnostics),
+                onClick = { onOpenSection(SettingsSection.DIAGNOSTICS) }
+            )
+            InstrumentDivider(Modifier.padding(horizontal = 16.dp))
+            InstrumentMenuRow(
+                title = stringResource(R.string.settings_menu_update),
+                value = updateValue,
+                valueColor = if (hasUpdate) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                onClick = { onOpenSection(SettingsSection.UPDATE) }
+            )
+        }
+    }
+
+    Text(
+        text = stringResource(
+            R.string.settings_footer_version,
+            BuildConfig.VERSION_NAME,
+            BuildConfig.VERSION_CODE
+        ),
+        style = MonoLabel,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp, bottom = 8.dp),
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+    )
 }
 
 @Composable
@@ -515,107 +691,263 @@ private fun RouterAccessSection(
 @Composable
 private fun DisplaySection(
     appearanceConfig: AppearanceConfig,
-    onAppearanceConfigChanged: (AppearanceConfig) -> Unit
+    onAppearanceConfigChanged: (AppearanceConfig) -> Unit,
+    activeMonitorPreset: MonitorPreset,
+    canSelectCustomPreset: Boolean,
+    onSelectMonitorPreset: (MonitorPreset) -> Unit,
+    onCustomizeMonitor: () -> Unit
 ) {
+    val isDark = LocalRetroSkin.current == RetroSkin.CHARCOAL
+
+    // Group 1: Theme & Accent (calm spacing, swatch dots instead of stacked chip rows)
+    InstrumentGroupHeader(stringResource(R.string.settings_appearance_title))
     InstrumentPlate(modifier = Modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            SectionPlateHeader(
-                title = stringResource(R.string.settings_appearance_title),
-                description = stringResource(R.string.settings_appearance_desc)
-            )
-
-            PlateLabelText(stringResource(R.string.settings_skin_label).uppercase())
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                PlateLabelText(stringResource(R.string.settings_skin_label).uppercase())
                 val skins = listOf(
                     RetroSkin.SYSTEM to stringResource(R.string.settings_skin_system),
                     RetroSkin.CREAM to stringResource(R.string.settings_skin_cream),
-                    RetroSkin.CHARCOAL to stringResource(R.string.settings_skin_charcoal)
+                    RetroSkin.CHARCOAL to stringResource(R.string.settings_skin_charcoal),
+                    RetroSkin.OLED to stringResource(R.string.settings_skin_oled)
                 )
-                skins.forEach { (skin, label) ->
-                    InstrumentChip(
-                        selected = appearanceConfig.skin == skin,
-                        onClick = { onAppearanceConfigChanged(appearanceConfig.copy(skin = skin)) },
-                        label = label,
-                        modifier = Modifier.weight(1f)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    skins.chunked(2).forEach { rowSkins ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            rowSkins.forEach { (skin, label) ->
+                                InstrumentChip(
+                                    selected = appearanceConfig.skin == skin,
+                                    onClick = { onAppearanceConfigChanged(appearanceConfig.copy(skin = skin)) },
+                                    label = label,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                }
+                if (appearanceConfig.skin == RetroSkin.SYSTEM) {
+                    Text(
+                        text = stringResource(R.string.settings_skin_system_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-            }
-            if (appearanceConfig.skin == RetroSkin.SYSTEM) {
-                Text(
-                    text = stringResource(R.string.settings_skin_system_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
 
             InstrumentDivider()
 
-            PlateLabelText(stringResource(R.string.settings_language_label).uppercase())
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                val languages = listOf(
-                    AppLanguage.SYSTEM to stringResource(R.string.settings_language_system),
-                    AppLanguage.INDONESIAN to stringResource(R.string.settings_language_id),
-                    AppLanguage.ENGLISH to stringResource(R.string.settings_language_en)
-                )
-                languages.forEach { (language, label) ->
-                    InstrumentChip(
-                        selected = appearanceConfig.language == language,
-                        onClick = { onAppearanceConfigChanged(appearanceConfig.copy(language = language)) },
-                        label = label,
-                        modifier = Modifier.weight(1f)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                PlateLabelText(stringResource(R.string.settings_accent_label).uppercase())
+                val accents = buildList {
+                    add(Triple(AccentPalette.OCEAN, stringResource(R.string.settings_accent_ocean), if (isDark) CharcoalAccent else CreamAccent))
+                    add(Triple(AccentPalette.EMERALD, stringResource(R.string.settings_accent_emerald), if (isDark) EmeraldAccentDark else EmeraldAccentLight))
+                    add(Triple(AccentPalette.AMBER, stringResource(R.string.settings_accent_amber), if (isDark) AmberAccentDark else AmberAccentLight))
+                    add(Triple(AccentPalette.SLATE, stringResource(R.string.settings_accent_slate), if (isDark) SlateAccentDark else SlateAccentLight))
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        add(Triple(AccentPalette.DYNAMIC, stringResource(R.string.settings_accent_dynamic), MaterialTheme.colorScheme.tertiary))
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    accents.forEach { (palette, label, swatchColor) ->
+                        val selected = appearanceConfig.accentPalette == palette
+                        val isDynamic = palette == AccentPalette.DYNAMIC
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    onAppearanceConfigChanged(appearanceConfig.copy(accentPalette = palette))
+                                }
+                                .padding(vertical = 4.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .border(
+                                        width = if (selected) 2.dp else 1.dp,
+                                        color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outlineVariant,
+                                        shape = CircleShape
+                                    )
+                                    .padding(3.dp)
+                                    .background(
+                                        color = if (isDynamic) MaterialTheme.colorScheme.surfaceContainerHigh else swatchColor,
+                                        shape = CircleShape
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                when {
+                                    selected -> Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = null,
+                                        tint = if (isDynamic) MaterialTheme.colorScheme.onSurface else if (isDark) androidx.compose.ui.graphics.Color(0xFF0B1120) else androidx.compose.ui.graphics.Color.White,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    isDynamic -> Icon(
+                                        imageVector = Icons.Default.Palette,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+                if (appearanceConfig.accentPalette == AccentPalette.DYNAMIC && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    Text(
+                        text = stringResource(R.string.settings_accent_dynamic_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
         }
     }
 
+    // Group 2: Layout & Language (two balanced single-line 3-item selectors)
+    InstrumentGroupHeader(stringResource(R.string.settings_density_label))
     InstrumentPlate(modifier = Modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                PlateLabelText(stringResource(R.string.settings_chart_elements_title).uppercase())
-                Spacer(Modifier.height(2.dp))
-                SettingsToggleRow(
-                    label = stringResource(R.string.settings_chart_traffic),
-                    checked = appearanceConfig.showTrafficChart,
-                    onCheckedChange = { onAppearanceConfigChanged(appearanceConfig.copy(showTrafficChart = it)) }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val densities = listOf(
+                    DisplayDensity.COMPACT to stringResource(R.string.settings_density_compact),
+                    DisplayDensity.NORMAL to stringResource(R.string.settings_density_normal),
+                    DisplayDensity.LARGE to stringResource(R.string.settings_density_large)
                 )
-                SettingsToggleRow(
-                    label = stringResource(R.string.settings_chart_5g),
-                    checked = appearanceConfig.show5gChart,
-                    onCheckedChange = { onAppearanceConfigChanged(appearanceConfig.copy(show5gChart = it)) }
-                )
-                SettingsToggleRow(
-                    label = stringResource(R.string.settings_chart_4g),
-                    checked = appearanceConfig.show4gChart,
-                    onCheckedChange = { onAppearanceConfigChanged(appearanceConfig.copy(show4gChart = it)) }
-                )
+                densities.forEach { (density, label) ->
+                    InstrumentChip(
+                        selected = appearanceConfig.displayDensity == density,
+                        onClick = { onAppearanceConfigChanged(appearanceConfig.copy(displayDensity = density)) },
+                        label = label,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
 
             InstrumentDivider()
 
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                PlateLabelText(stringResource(R.string.settings_modules_title).uppercase())
-                Spacer(Modifier.height(2.dp))
-                SettingsToggleRow(
-                    label = stringResource(R.string.settings_ca_card),
-                    checked = appearanceConfig.showCarrierAggregationCard,
-                    onCheckedChange = {
-                        onAppearanceConfigChanged(appearanceConfig.copy(showCarrierAggregationCard = it))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                PlateLabelText(stringResource(R.string.settings_language_label).uppercase())
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val languages = listOf(
+                        AppLanguage.SYSTEM to stringResource(R.string.settings_language_system),
+                        AppLanguage.INDONESIAN to stringResource(R.string.settings_language_id),
+                        AppLanguage.ENGLISH to stringResource(R.string.settings_language_en)
+                    )
+                    languages.forEach { (language, label) ->
+                        InstrumentChip(
+                            selected = appearanceConfig.language == language,
+                            onClick = { onAppearanceConfigChanged(appearanceConfig.copy(language = language)) },
+                            label = label,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
-                )
+                }
             }
+        }
+    }
+
+    // Group 3: Monitor Mode & Layout (compact rows matching Settings hub)
+    InstrumentGroupHeader(stringResource(R.string.monitor_preset_title))
+    InstrumentPlate(modifier = Modifier.fillMaxWidth()) {
+        var presetMenuExpanded by remember { mutableStateOf(false) }
+        val activePresetLabel = stringResource(
+            when (activeMonitorPreset) {
+                MonitorPreset.COMPACT -> R.string.monitor_preset_compact
+                MonitorPreset.DAILY -> R.string.monitor_preset_daily
+                MonitorPreset.ANTENNA_ALIGN -> R.string.monitor_preset_antenna
+                MonitorPreset.DIAGNOSTIC -> R.string.monitor_preset_diagnostic
+                MonitorPreset.CUSTOM -> R.string.monitor_preset_custom
+            }
+        )
+        val presets = buildList {
+            add(MonitorPreset.COMPACT to stringResource(R.string.monitor_preset_compact))
+            add(MonitorPreset.DAILY to stringResource(R.string.monitor_preset_daily))
+            add(MonitorPreset.ANTENNA_ALIGN to stringResource(R.string.monitor_preset_antenna))
+            add(MonitorPreset.DIAGNOSTIC to stringResource(R.string.monitor_preset_diagnostic))
+            if (canSelectCustomPreset) {
+                add(MonitorPreset.CUSTOM to stringResource(R.string.monitor_preset_custom))
+            }
+        }
+        Column {
+            Box {
+                InstrumentMenuRow(
+                    title = stringResource(R.string.monitor_preset_title),
+                    value = activePresetLabel,
+                    onClick = { presetMenuExpanded = true }
+                )
+                DropdownMenu(
+                    expanded = presetMenuExpanded,
+                    onDismissRequest = { presetMenuExpanded = false }
+                ) {
+                    presets.forEach { (preset, label) ->
+                        val selected = activeMonitorPreset == preset
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = label,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    }
+                                )
+                            },
+                            leadingIcon = if (selected) {
+                                {
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                            onClick = {
+                                presetMenuExpanded = false
+                                onSelectMonitorPreset(preset)
+                            }
+                        )
+                    }
+                }
+            }
+            InstrumentDivider(Modifier.padding(horizontal = 16.dp))
+            InstrumentMenuRow(
+                title = stringResource(R.string.settings_customize_monitor_btn),
+                onClick = onCustomizeMonitor
+            )
         }
     }
 }
@@ -624,9 +956,20 @@ private fun DisplaySection(
 @Composable
 private fun WidgetSection(
     config: WidgetConfig,
+    signalState: OduSignalState,
     onConfigChanged: (WidgetConfig) -> Unit
 ) {
-    // Sync cadence first: highest-impact control on this tab
+    var previewDetailed by rememberSaveable { mutableStateOf(true) }
+    val detailedBadge = stringResource(R.string.settings_widget_scope_detailed)
+
+    WidgetPreviewCard(
+        config = config,
+        signalState = signalState,
+        showDetailed = previewDetailed,
+        onSelectDetailed = { previewDetailed = it }
+    )
+
+    // Sync cadence first: highest-impact setting below live preview
     InstrumentPlate(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(18.dp),
@@ -689,6 +1032,7 @@ private fun WidgetSection(
                 )
                 SettingsToggleRow(
                     label = stringResource(R.string.settings_widget_show_provider),
+                    scopeTag = detailedBadge,
                     checked = config.showProviderStatus,
                     onCheckedChange = { onConfigChanged(config.copy(showProviderStatus = it)) }
                 )
@@ -716,16 +1060,19 @@ private fun WidgetSection(
                 Spacer(Modifier.height(2.dp))
                 SettingsToggleRow(
                     label = stringResource(R.string.settings_widget_show_traffic),
+                    scopeTag = detailedBadge,
                     checked = config.showTrafficGateway,
                     onCheckedChange = { onConfigChanged(config.copy(showTrafficGateway = it)) }
                 )
                 SettingsToggleRow(
                     label = stringResource(R.string.settings_widget_show_packets),
+                    scopeTag = detailedBadge,
                     checked = config.showPacketIntegrity,
                     onCheckedChange = { onConfigChanged(config.copy(showPacketIntegrity = it)) }
                 )
                 SettingsToggleRow(
                     label = stringResource(R.string.settings_widget_show_timestamp),
+                    scopeTag = detailedBadge,
                     checked = config.showTimestamp,
                     onCheckedChange = { onConfigChanged(config.copy(showTimestamp = it)) }
                 )
@@ -734,35 +1081,11 @@ private fun WidgetSection(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SystemSection(
-    isDark: Boolean,
+private fun NotificationsSection(
     notifConfig: NotificationConfig,
-    historyRetention: HistoryRetention,
-    storageStats: StorageStats,
-    signalState: OduSignalState,
-    supportedBands: RouterBandCapabilities,
-    appUpdateState: AppUpdateState,
-    onNotificationConfigChanged: (NotificationConfig) -> Unit,
-    onHistoryRetentionChanged: (HistoryRetention) -> Unit,
-    onRequestClearHistory: () -> Unit,
-    onCheckForAppUpdate: () -> Unit,
-    onDownloadAppUpdate: () -> Unit,
-    onCancelAppUpdate: () -> Unit,
-    onInstallAppUpdate: (String) -> Unit,
-    onOpenUpdateDialog: () -> Unit
+    onNotificationConfigChanged: (NotificationConfig) -> Unit
 ) {
-    AppUpdateCard(
-        isDark = isDark,
-        updateState = appUpdateState,
-        onCheck = onCheckForAppUpdate,
-        onOpenDetails = onOpenUpdateDialog,
-        onDownload = onDownloadAppUpdate,
-        onCancel = onCancelAppUpdate,
-        onInstall = onInstallAppUpdate
-    )
-
     InstrumentPlate(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(18.dp),
@@ -799,7 +1122,18 @@ private fun SystemSection(
             }
         }
     }
+}
 
+@Composable
+private fun StorageSection(
+    isDark: Boolean,
+    historyRetention: HistoryRetention,
+    saveHistoryToStorage: Boolean,
+    storageStats: StorageStats,
+    onHistoryRetentionChanged: (HistoryRetention) -> Unit,
+    onSaveHistoryToStorageChanged: (Boolean) -> Unit,
+    onRequestClearHistory: () -> Unit
+) {
     InstrumentPlate(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(18.dp),
@@ -810,10 +1144,52 @@ private fun SystemSection(
                 description = stringResource(R.string.settings_storage_desc)
             )
 
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clickable(role = Role.Switch) {
+                        onSaveHistoryToStorageChanged(!saveHistoryToStorage)
+                    },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.settings_save_history_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = stringResource(
+                            if (saveHistoryToStorage) {
+                                R.string.settings_save_history_on_desc
+                            } else {
+                                R.string.settings_save_history_off_desc
+                            }
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                InstrumentToggle(
+                    checked = saveHistoryToStorage,
+                    onCheckedChange = onSaveHistoryToStorageChanged
+                )
+            }
+
+            InstrumentDivider()
+
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 PlateLabelText(stringResource(R.string.settings_retention_title).uppercase())
                 Text(
-                    text = stringResource(R.string.settings_retention_desc),
+                    text = stringResource(
+                        if (saveHistoryToStorage) {
+                            R.string.settings_retention_desc
+                        } else {
+                            R.string.settings_retention_paused_desc
+                        }
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -829,6 +1205,7 @@ private fun SystemSection(
                     retentionOptions.forEach { (retentionOption, label) ->
                         InstrumentChip(
                             selected = historyRetention == retentionOption,
+                            enabled = saveHistoryToStorage,
                             onClick = { onHistoryRetentionChanged(retentionOption) },
                             label = label,
                             modifier = Modifier.weight(1f)
@@ -878,7 +1255,14 @@ private fun SystemSection(
             }
         }
     }
+}
 
+@Composable
+private fun DiagnosticsSection(
+    signalState: OduSignalState,
+    supportedBands: RouterBandCapabilities,
+    storageStats: StorageStats
+) {
     val clipboardManager = LocalClipboardManager.current
     var diagnosticsCopied by remember { mutableStateOf(false) }
     val fwVersion = signalState.softwareVersion?.takeIf { it.isNotBlank() }
@@ -935,20 +1319,6 @@ private fun SystemSection(
             )
         }
     }
-
-    Text(
-        text = stringResource(
-            R.string.settings_footer_version,
-            BuildConfig.VERSION_NAME,
-            BuildConfig.VERSION_CODE
-        ),
-        style = MonoLabel,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 4.dp, bottom = 12.dp),
-        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-    )
 }
 
 @Composable
@@ -975,6 +1345,7 @@ private fun SettingsToggleRow(
     label: String,
     checked: Boolean,
     enabled: Boolean = true,
+    scopeTag: String? = null,
     onCheckedChange: (Boolean) -> Unit
 ) {
     Row(
@@ -986,16 +1357,24 @@ private fun SettingsToggleRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (enabled) {
-                MaterialTheme.colorScheme.onSurface
-            } else {
-                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
-            },
-            modifier = Modifier.weight(1f)
-        )
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (enabled) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
+                }
+            )
+            if (!scopeTag.isNullOrBlank()) {
+                Text(
+                    text = scopeTag.uppercase(),
+                    style = MonoLabel,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
         Spacer(Modifier.width(12.dp))
         InstrumentToggle(
             checked = checked,

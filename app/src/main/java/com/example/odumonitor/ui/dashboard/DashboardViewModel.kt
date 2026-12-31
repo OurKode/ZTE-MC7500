@@ -9,12 +9,22 @@ import com.example.odumonitor.R
 import com.example.odumonitor.data.local.AppearanceConfig
 import com.example.odumonitor.data.local.ChartTimeRange
 import com.example.odumonitor.data.local.HistoryRetention
+import com.example.odumonitor.data.local.MonitorLayoutSnapshot
+import com.example.odumonitor.data.local.MonitorPreset
+import com.example.odumonitor.data.local.MonitorPresets
 import com.example.odumonitor.data.local.NotificationConfig
 import com.example.odumonitor.data.local.RouterCredentials
+import com.example.odumonitor.data.local.SignalChartStyle
 import com.example.odumonitor.data.local.StorageStats
+import com.example.odumonitor.data.local.TrafficChartStyle
 import com.example.odumonitor.data.local.UiPreferences
 import com.example.odumonitor.data.local.WidgetConfig
 import com.example.odumonitor.data.local.WidgetPreferences
+import com.example.odumonitor.data.local.applyMonitorPreset
+import com.example.odumonitor.data.local.commitStructuralMonitorEdit
+import com.example.odumonitor.data.local.needsTimeSeriesHistory
+import com.example.odumonitor.data.local.normalizeMonitorCardOrder
+import com.example.odumonitor.di.AppContainer
 import com.example.odumonitor.data.model.OduSignalState
 import com.example.odumonitor.data.repository.OduRepository
 import com.example.odumonitor.data.repository.OduTelemetryHub
@@ -29,6 +39,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -48,7 +60,15 @@ data class DashboardUiState(
     val selectedTab: Int = 0,
     val collapsedCards: Set<String> = emptySet(),
     val cardOrder: List<String> = MonitorCard.defaultOrder,
+    val hiddenCards: Set<String> = emptySet(),
+    val hiddenGatewayMetrics: Set<String> = emptySet(),
+    val activeMonitorPreset: MonitorPreset = MonitorPreset.DAILY,
+    val customMonitorSnapshot: MonitorLayoutSnapshot? = null,
+    val nrChartStyle: SignalChartStyle = SignalChartStyle.LINE,
+    val lteChartStyle: SignalChartStyle = SignalChartStyle.LINE,
+    val trafficChartStyle: TrafficChartStyle = TrafficChartStyle.LINE,
     val historyRetention: HistoryRetention = HistoryRetention.TWENTY_FOUR_HOURS,
+    val saveHistoryToStorage: Boolean = true,
     val storageStats: StorageStats = StorageStats(),
     val isRefreshing: Boolean = true,
     val appearanceConfig: AppearanceConfig = AppearanceConfig(),
@@ -70,23 +90,35 @@ data class DashboardUiState(
 
 class DashboardViewModel(
     private val context: Context,
-    private val repository: OduRepository = OduRepository(context)
+    private val repository: OduRepository = AppContainer.get(context).repository,
+    private val widgetPrefs: WidgetPreferences = AppContainer.get(context).widgetPreferences
 ) : ViewModel() {
 
-    private val widgetPrefs = WidgetPreferences(context)
     private val initialUiPrefs = widgetPrefs.getUiPreferences()
+    private val initialSaveHistoryToStorage = repository.isHistoryStorageEnabled()
     private val updateService = AppUpdateService()
 
     private val _uiState = MutableStateFlow(
         DashboardUiState(
             pollingIntervalMs = initialUiPrefs.pollingIntervalMs,
-            chartTimeRange = initialUiPrefs.chartTimeRange,
+            chartTimeRange = ChartTimeRange.clampForStorageMode(
+                initialUiPrefs.chartTimeRange,
+                initialSaveHistoryToStorage
+            ),
             selected5gMetric = initialUiPrefs.selected5gMetric,
             selected4gMetric = initialUiPrefs.selected4gMetric,
             selectedTab = initialUiPrefs.lastSelectedTab,
             collapsedCards = initialUiPrefs.collapsedCards,
-            cardOrder = normalizeCardOrder(initialUiPrefs.cardOrder),
+            cardOrder = normalizeMonitorCardOrder(initialUiPrefs.cardOrder),
+            hiddenCards = initialUiPrefs.hiddenCards,
+            hiddenGatewayMetrics = initialUiPrefs.hiddenGatewayMetrics,
+            activeMonitorPreset = initialUiPrefs.activeMonitorPreset,
+            customMonitorSnapshot = initialUiPrefs.customSnapshot,
+            nrChartStyle = initialUiPrefs.nrChartStyle,
+            lteChartStyle = initialUiPrefs.lteChartStyle,
+            trafficChartStyle = initialUiPrefs.trafficChartStyle,
             historyRetention = repository.getHistoryRetention(),
+            saveHistoryToStorage = initialSaveHistoryToStorage,
             appearanceConfig = widgetPrefs.getAppearanceConfig(),
             widgetConfig = widgetPrefs.getWidgetConfig(),
             routerCredentials = widgetPrefs.getRouterCredentials(),
@@ -100,10 +132,41 @@ class DashboardViewModel(
     private var refreshJob: Job? = null
     private var updateCheckJob: Job? = null
     private var updateDownloadJob: Job? = null
+    private var isUiStarted: Boolean = false
+    private var lastRadioActionFinishedAtMs: Long = 0L
 
     private companion object {
         const val OTA_AUTO_CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L
         const val BAND_CAPS_RETRY_COOLDOWN_MS = 5L * 60L * 1000L
+        const val RADIO_ACTION_COOLDOWN_MS = 2_000L
+    }
+
+    /**
+     * Attaches the UI poller while the app is visible. Background ODU logging continues
+     * independently via [OduMonitorService] keeping `OduTelemetryHub.serviceActive = true`.
+     */
+    fun onUiStarted() {
+        if (isUiStarted) return
+        isUiStarted = true
+        OduTelemetryHub.acquireUi(context, _uiState.value.pollingIntervalMs)
+        startPolling()
+    }
+
+    /**
+     * Releases the UI poller and chart history list when backgrounded so the hub can
+     * enter screen-off cadence / offline backoff and stop waking the UI collector.
+     */
+    fun onUiStopped() {
+        if (!isUiStarted) return
+        isUiStarted = false
+        pollingJob?.cancel()
+        pollingJob = null
+        rangeLoadJob?.cancel()
+        rangeLoadJob = null
+        OduTelemetryHub.releaseUi()
+        _uiState.update { state ->
+            if (state.signalHistory.isNotEmpty()) state.copy(signalHistory = emptyList()) else state
+        }
     }
 
     fun startPolling() {
@@ -114,27 +177,33 @@ class DashboardViewModel(
                 if (newState.isConnected && !_uiState.value.supportedBands.isPopulated) {
                     ensureSupportedBandsLoaded()
                 }
-                val activeRange = _uiState.value.chartTimeRange
-                val updatedHistory = loadHistoryForActiveRange(activeRange, newState)
-                _uiState.value = if (_uiState.value.chartTimeRange == activeRange) {
-                    _uiState.value.copy(
-                        signalState = newState,
-                        signalHistory = updatedHistory,
-                        isRefreshing = false
-                    )
+                val currentState = _uiState.value
+                val activeRange = currentState.chartTimeRange
+                val requiresHistory = currentState.needsHistoryForSignal(newState)
+                val updatedHistory = if (requiresHistory) {
+                    loadHistoryForActiveRange(activeRange, newState)
                 } else {
-                    _uiState.value.copy(
-                        signalState = newState,
-                        isRefreshing = false
-                    )
+                    emptyList()
+                }
+                _uiState.update { state ->
+                    if (state.chartTimeRange == activeRange) {
+                        state.copy(
+                            signalState = newState,
+                            signalHistory = if (state.needsHistoryForSignal(newState)) updatedHistory else emptyList(),
+                            isRefreshing = false
+                        )
+                    } else {
+                        state.copy(
+                            signalState = newState,
+                            isRefreshing = false
+                        )
+                    }
                 }
             }
         }
     }
 
     init {
-        OduTelemetryHub.acquireUi(context, _uiState.value.pollingIntervalMs)
-        startPolling()
         refreshStorageStats()
         val elapsedSinceLastCheck = System.currentTimeMillis() - widgetPrefs.getLastOtaCheckMs()
         if (elapsedSinceLastCheck >= OTA_AUTO_CHECK_INTERVAL_MS) {
@@ -143,14 +212,14 @@ class DashboardViewModel(
     }
 
     override fun onCleared() {
-        OduTelemetryHub.releaseUi()
+        onUiStopped()
         super.onCleared()
     }
 
     private fun refreshStorageStats() {
         viewModelScope.launch(Dispatchers.IO) {
             val stats = repository.getStorageStats()
-            _uiState.value = _uiState.value.copy(storageStats = stats)
+            _uiState.update { it.copy(storageStats = stats) }
         }
     }
 
@@ -165,9 +234,82 @@ class DashboardViewModel(
                 selected4gMetric = state.selected4gMetric,
                 lastSelectedTab = state.selectedTab,
                 collapsedCards = state.collapsedCards,
-                cardOrder = state.cardOrder
+                cardOrder = state.cardOrder,
+                hiddenCards = state.hiddenCards,
+                hiddenGatewayMetrics = state.hiddenGatewayMetrics,
+                activeMonitorPreset = state.activeMonitorPreset,
+                customSnapshot = state.customMonitorSnapshot,
+                nrChartStyle = state.nrChartStyle,
+                lteChartStyle = state.lteChartStyle,
+                trafficChartStyle = state.trafficChartStyle
             )
         )
+    }
+
+    private fun DashboardUiState.toLayoutSnapshot(): MonitorLayoutSnapshot = MonitorLayoutSnapshot(
+        cardOrder = cardOrder,
+        hiddenCards = hiddenCards,
+        collapsedCards = collapsedCards,
+        hiddenGatewayMetrics = hiddenGatewayMetrics,
+        nrChartStyle = nrChartStyle,
+        lteChartStyle = lteChartStyle,
+        trafficChartStyle = trafficChartStyle
+    )
+
+    private fun DashboardUiState.needsHistoryForSignal(signal: OduSignalState = signalState): Boolean =
+        selectedTab == com.example.odumonitor.ui.common.DashboardNavTab.MONITOR.ordinal &&
+            needsTimeSeriesHistory(
+                hiddenCards = hiddenCards,
+                collapsedCards = collapsedCards,
+                isGuestMode = signal.isConnected && !signal.isRouterLoggedIn,
+                nrChartStyle = nrChartStyle,
+                lteChartStyle = lteChartStyle,
+                trafficChartStyle = trafficChartStyle
+            )
+
+    private fun DashboardUiState.withLayout(
+        layout: MonitorLayoutSnapshot,
+        preset: MonitorPreset = activeMonitorPreset,
+        snapshot: MonitorLayoutSnapshot? = customMonitorSnapshot
+    ): DashboardUiState = copy(
+        cardOrder = layout.cardOrder,
+        hiddenCards = layout.hiddenCards,
+        collapsedCards = layout.collapsedCards,
+        hiddenGatewayMetrics = layout.hiddenGatewayMetrics,
+        activeMonitorPreset = preset,
+        customMonitorSnapshot = snapshot,
+        nrChartStyle = layout.nrChartStyle,
+        lteChartStyle = layout.lteChartStyle,
+        trafficChartStyle = layout.trafficChartStyle
+    )
+
+    private fun syncHistoryForStateChange(previousNeedsHistory: Boolean, nextState: DashboardUiState) {
+        val nextNeedsHistory = nextState.needsHistoryForSignal()
+        if (!nextNeedsHistory) {
+            rangeLoadJob?.cancel()
+            _uiState.update { state ->
+                if (!state.needsHistoryForSignal() && state.signalHistory.isNotEmpty()) {
+                    state.copy(signalHistory = emptyList())
+                } else {
+                    state
+                }
+            }
+            return
+        }
+        if (!previousNeedsHistory && nextState.signalState.isConnected) {
+            rangeLoadJob?.cancel()
+            val targetRange = nextState.chartTimeRange
+            rangeLoadJob = viewModelScope.launch {
+                val updatedHistory = loadHistoryForActiveRange(targetRange, nextState.signalState)
+                _uiState.update { state ->
+                    if (state.chartTimeRange == targetRange && state.needsHistoryForSignal()) {
+                        state.copy(signalHistory = updatedHistory)
+                    } else {
+                        state
+                    }
+                }
+            }
+        }
     }
 
     private suspend fun loadHistoryForActiveRange(
@@ -210,7 +352,7 @@ class DashboardViewModel(
                 bandCapsCheckedHost = currentHost
                 bandCapsRetryAfterMs = 0L
                 if (caps.isPopulated) {
-                    _uiState.value = _uiState.value.copy(supportedBands = caps)
+                    _uiState.update { it.copy(supportedBands = caps) }
                 }
             } else {
                 bandCapsRetryAfterMs = System.currentTimeMillis() + BAND_CAPS_RETRY_COOLDOWN_MS
@@ -219,81 +361,226 @@ class DashboardViewModel(
     }
 
     fun setPollingInterval(intervalMs: Long) {
-        val nextState = _uiState.value.copy(pollingIntervalMs = intervalMs)
-        _uiState.value = nextState
+        val nextState = _uiState.updateAndGet { it.copy(pollingIntervalMs = intervalMs) }
         persistCurrentUiPreferences(nextState)
         OduTelemetryHub.setUiInterval(intervalMs)
     }
 
     fun setChartTimeRange(range: ChartTimeRange) {
         rangeLoadJob?.cancel()
-        val nextState = _uiState.value.copy(chartTimeRange = range)
-        _uiState.value = nextState
+        val effectiveRange = ChartTimeRange.clampForStorageMode(range, _uiState.value.saveHistoryToStorage)
+        val nextState = _uiState.updateAndGet { it.copy(chartTimeRange = effectiveRange) }
         persistCurrentUiPreferences(nextState)
         rangeLoadJob = viewModelScope.launch {
-            val currentSignal = _uiState.value.signalState
-            val updatedHistory = loadHistoryForActiveRange(range, currentSignal)
-            if (_uiState.value.chartTimeRange == range) {
-                _uiState.value = _uiState.value.copy(signalHistory = updatedHistory)
+            val currentState = _uiState.value
+            if (!currentState.needsHistoryForSignal()) {
+                _uiState.update { state ->
+                    if (state.chartTimeRange == effectiveRange) state.copy(signalHistory = emptyList()) else state
+                }
+                return@launch
+            }
+            val updatedHistory = loadHistoryForActiveRange(effectiveRange, currentState.signalState)
+            _uiState.update { state ->
+                if (state.chartTimeRange == effectiveRange && state.needsHistoryForSignal()) {
+                    state.copy(signalHistory = updatedHistory)
+                } else {
+                    state
+                }
             }
         }
     }
 
     fun setSelected5gMetric(metric: String) {
-        val nextState = _uiState.value.copy(selected5gMetric = metric)
-        _uiState.value = nextState
+        val nextState = _uiState.updateAndGet { it.copy(selected5gMetric = metric) }
         persistCurrentUiPreferences(nextState)
     }
 
     fun setSelected4gMetric(metric: String) {
-        val nextState = _uiState.value.copy(selected4gMetric = metric)
-        _uiState.value = nextState
+        val nextState = _uiState.updateAndGet { it.copy(selected4gMetric = metric) }
         persistCurrentUiPreferences(nextState)
     }
 
     fun setSelectedTab(tabIndex: Int) {
-        val clamped = tabIndex.coerceIn(0, 2)
-        val nextState = _uiState.value.copy(selectedTab = clamped)
-        _uiState.value = nextState
+        val clamped = tabIndex.coerceIn(0, com.example.odumonitor.ui.common.DashboardNavTab.entries.lastIndex)
+        val prevNeeds = _uiState.value.needsHistoryForSignal()
+        val nextState = _uiState.updateAndGet { it.copy(selectedTab = clamped) }
         persistCurrentUiPreferences(nextState)
-        if (clamped == 2) {
+        syncHistoryForStateChange(prevNeeds, nextState)
+        if (clamped == com.example.odumonitor.ui.common.DashboardNavTab.SETTINGS.ordinal) {
             refreshStorageStats()
         }
     }
 
     fun toggleCardCollapsed(cardId: String) {
         if (cardId !in MonitorCard.all) return
-        val current = _uiState.value.collapsedCards
-        val updated = if (cardId in current) current - cardId else current + cardId
-        val nextState = _uiState.value.copy(collapsedCards = updated)
-        _uiState.value = nextState
+        val prevNeeds = _uiState.value.needsHistoryForSignal()
+        val nextState = _uiState.updateAndGet { state ->
+            val updated = if (cardId in state.collapsedCards) {
+                state.collapsedCards - cardId
+            } else {
+                state.collapsedCards + cardId
+            }
+            // Collapsing/expanding is temporary peeking, so it does not demote a preset to CUSTOM.
+            state.copy(collapsedCards = updated)
+        }
         persistCurrentUiPreferences(nextState)
+        syncHistoryForStateChange(prevNeeds, nextState)
+    }
+
+    fun toggleCardHidden(cardId: String) {
+        if (cardId !in MonitorCard.defaultOrder) return
+        val prevNeeds = _uiState.value.needsHistoryForSignal()
+        val nextState = _uiState.updateAndGet { state ->
+            val updatedHidden = if (cardId in state.hiddenCards) {
+                state.hiddenCards - cardId
+            } else {
+                state.hiddenCards + cardId
+            }
+            val result = commitStructuralMonitorEdit(
+                state.toLayoutSnapshot().copy(hiddenCards = updatedHidden)
+            )
+            state.withLayout(result.layout, result.activePreset, result.customSnapshot)
+        }
+        persistCurrentUiPreferences(nextState)
+        syncHistoryForStateChange(prevNeeds, nextState)
+    }
+
+    fun toggleGatewayMetricHidden(metricId: String) {
+        if (metricId !in com.example.odumonitor.ui.dashboard.GatewayMetricId.all) return
+        val nextState = _uiState.updateAndGet { state ->
+            val updatedMetrics = if (metricId in state.hiddenGatewayMetrics) {
+                state.hiddenGatewayMetrics - metricId
+            } else {
+                state.hiddenGatewayMetrics + metricId
+            }
+            val result = commitStructuralMonitorEdit(
+                state.toLayoutSnapshot().copy(hiddenGatewayMetrics = updatedMetrics)
+            )
+            state.withLayout(result.layout, result.activePreset, result.customSnapshot)
+        }
+        persistCurrentUiPreferences(nextState)
+    }
+
+    fun applyPreset(preset: MonitorPreset) {
+        val prevNeeds = _uiState.value.needsHistoryForSignal()
+        var changed = false
+        val nextState = _uiState.updateAndGet { state ->
+            val result = applyMonitorPreset(
+                currentPreset = state.activeMonitorPreset,
+                currentLayout = state.toLayoutSnapshot(),
+                currentCustomSnapshot = state.customMonitorSnapshot,
+                targetPreset = preset
+            )
+            val next = state.withLayout(result.layout, result.activePreset, result.customSnapshot)
+            changed = next != state
+            next
+        }
+        if (changed) {
+            persistCurrentUiPreferences(nextState)
+            syncHistoryForStateChange(prevNeeds, nextState)
+        }
+    }
+
+    fun setNrChartStyle(style: SignalChartStyle) {
+        val prevNeeds = _uiState.value.needsHistoryForSignal()
+        val nextState = _uiState.updateAndGet { state ->
+            val result = commitStructuralMonitorEdit(
+                state.toLayoutSnapshot().copy(nrChartStyle = style)
+            )
+            state.withLayout(result.layout, result.activePreset, result.customSnapshot)
+        }
+        persistCurrentUiPreferences(nextState)
+        syncHistoryForStateChange(prevNeeds, nextState)
+    }
+
+    fun setLteChartStyle(style: SignalChartStyle) {
+        val prevNeeds = _uiState.value.needsHistoryForSignal()
+        val nextState = _uiState.updateAndGet { state ->
+            val result = commitStructuralMonitorEdit(
+                state.toLayoutSnapshot().copy(lteChartStyle = style)
+            )
+            state.withLayout(result.layout, result.activePreset, result.customSnapshot)
+        }
+        persistCurrentUiPreferences(nextState)
+        syncHistoryForStateChange(prevNeeds, nextState)
+    }
+
+    fun setTrafficChartStyle(style: TrafficChartStyle) {
+        val prevNeeds = _uiState.value.needsHistoryForSignal()
+        val nextState = _uiState.updateAndGet { state ->
+            val result = commitStructuralMonitorEdit(
+                state.toLayoutSnapshot().copy(trafficChartStyle = style)
+            )
+            state.withLayout(result.layout, result.activePreset, result.customSnapshot)
+        }
+        persistCurrentUiPreferences(nextState)
+        syncHistoryForStateChange(prevNeeds, nextState)
+    }
+
+    fun resetMonitorLayout() {
+        val prevNeeds = _uiState.value.needsHistoryForSignal()
+        val nextState = _uiState.updateAndGet { state ->
+            state.withLayout(
+                layout = MonitorPresets.DAILY,
+                preset = MonitorPreset.DAILY,
+                snapshot = null
+            )
+        }
+        persistCurrentUiPreferences(nextState)
+        syncHistoryForStateChange(prevNeeds, nextState)
     }
 
     fun reorderCard(fromId: String, toId: String) {
-        val current = _uiState.value.cardOrder.toMutableList()
-        val from = current.indexOf(fromId)
-        val to = current.indexOf(toId)
-        if (from < 0 || to < 0 || from == to) return
-        val moved = current.removeAt(from)
-        current.add(to, moved)
-        val nextState = _uiState.value.copy(cardOrder = current)
-        _uiState.value = nextState
-        persistCurrentUiPreferences(nextState)
-    }
-
-    private fun normalizeCardOrder(raw: List<String>): List<String> {
-        val known = MonitorCard.defaultOrder
-        val filtered = raw.filter { it in known }.distinct()
-        return filtered + known.filter { it !in filtered }
+        var changed = false
+        val nextState = _uiState.updateAndGet { state ->
+            changed = false
+            val current = state.cardOrder.toMutableList()
+            val from = current.indexOf(fromId)
+            val to = current.indexOf(toId)
+            if (from < 0 || to < 0 || from == to) return@updateAndGet state
+            val moved = current.removeAt(from)
+            current.add(to, moved)
+            changed = true
+            val result = commitStructuralMonitorEdit(
+                state.toLayoutSnapshot().copy(cardOrder = current)
+            )
+            state.withLayout(result.layout, result.activePreset, result.customSnapshot)
+        }
+        if (changed) {
+            persistCurrentUiPreferences(nextState)
+        }
     }
 
     fun updateHistoryRetention(retention: HistoryRetention) {
-        _uiState.value = _uiState.value.copy(historyRetention = retention)
+        _uiState.update { it.copy(historyRetention = retention) }
         viewModelScope.launch(Dispatchers.IO) {
             repository.saveHistoryRetention(retention)
             val stats = repository.getStorageStats()
-            _uiState.value = _uiState.value.copy(storageStats = stats)
+            _uiState.update { it.copy(storageStats = stats) }
+        }
+    }
+
+    fun setSaveHistoryToStorage(enabled: Boolean) {
+        val nextState = _uiState.updateAndGet { state ->
+            state.copy(
+                saveHistoryToStorage = enabled,
+                chartTimeRange = ChartTimeRange.clampForStorageMode(state.chartTimeRange, enabled)
+            )
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.saveHistoryStorageEnabled(enabled)
+            val updatedHistory = if (nextState.needsHistoryForSignal()) {
+                loadHistoryForActiveRange(nextState.chartTimeRange, nextState.signalState)
+            } else {
+                emptyList()
+            }
+            val stats = repository.getStorageStats()
+            _uiState.update { state ->
+                state.copy(
+                    storageStats = stats,
+                    signalHistory = if (state.needsHistoryForSignal()) updatedHistory else emptyList()
+                )
+            }
         }
     }
 
@@ -301,72 +588,92 @@ class DashboardViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             repository.clearAllHistory()
             val stats = repository.getStorageStats()
-            _uiState.value = _uiState.value.copy(
-                signalHistory = emptyList(),
-                storageStats = stats
-            )
+            _uiState.update {
+                it.copy(
+                    signalHistory = emptyList(),
+                    storageStats = stats
+                )
+            }
         }
     }
 
     fun refreshImmediately() {
         refreshJob?.cancel()
         refreshJob = viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isRefreshing = true)
-            val newState = OduTelemetryHub.refreshNow(context, forceSlowRefresh = true)
-            val activeRange = _uiState.value.chartTimeRange
-            val updatedHistory = loadHistoryForActiveRange(activeRange, newState)
-            _uiState.value = if (_uiState.value.chartTimeRange == activeRange) {
-                _uiState.value.copy(
-                    signalState = newState,
-                    signalHistory = updatedHistory,
-                    isRefreshing = false
-                )
-            } else {
-                _uiState.value.copy(
-                    signalState = newState,
-                    isRefreshing = false
-                )
+            _uiState.update { it.copy(isRefreshing = true) }
+            try {
+                // OduTelemetryHub.refreshNow publishes into latestSignal, which the single
+                // collector in startPolling() consumes to load history and update uiState once.
+                OduTelemetryHub.refreshNow(context, forceSlowRefresh = true)
+            } finally {
+                _uiState.update { it.copy(isRefreshing = false) }
             }
         }
     }
 
     fun updateWidgetConfig(config: WidgetConfig) {
         widgetPrefs.saveWidgetConfig(config)
-        _uiState.value = _uiState.value.copy(widgetConfig = config)
-        WidgetUpdateManager.scheduleWidgetUpdates(context, config.updateIntervalMinutes)
-        if (config.updateIntervalMinutes <= 0) {
-            WidgetUpdateManager.triggerImmediateSync(context)
+        _uiState.update { it.copy(widgetConfig = config) }
+        val serviceEnabled = _uiState.value.notificationConfig.isServiceEnabled
+        if (serviceEnabled) {
+            WidgetUpdateManager.cancelPeriodicUpdates(context)
+            if (config.updateIntervalMinutes <= 0) {
+                WidgetUpdateManager.triggerImmediateSync(context)
+            }
+        } else {
+            WidgetUpdateManager.scheduleWidgetUpdates(context, config.updateIntervalMinutes)
+            if (config.updateIntervalMinutes <= 0) {
+                WidgetUpdateManager.triggerImmediateSync(context)
+            }
         }
     }
 
     fun updateAppearanceConfig(config: AppearanceConfig) {
+        val prev = _uiState.value.appearanceConfig
+        val widgetThemeChanged = config.skin != prev.skin || config.accentPalette != prev.accentPalette
         widgetPrefs.saveAppearanceConfig(config)
-        _uiState.value = _uiState.value.copy(appearanceConfig = config)
-        WidgetUpdateManager.triggerImmediateSync(context)
+        _uiState.update { it.copy(appearanceConfig = config) }
+        // Glance widgets only read appearance.skin and appearance.accentPalette.
+        if (widgetThemeChanged) {
+            WidgetUpdateManager.triggerImmediateSync(context)
+        }
     }
 
     fun updateRouterCredentials(creds: RouterCredentials) {
         widgetPrefs.saveRouterCredentials(creds)
-        repository.resetAuthSession()
-        _uiState.value = _uiState.value.copy(
-            routerCredentials = creds,
-            supportedBands = com.example.odumonitor.data.remote.RouterBandCapabilities()
-        )
-        ensureSupportedBandsLoaded(forceRefresh = true)
-        refreshImmediately()
+        _uiState.update {
+            it.copy(
+                routerCredentials = creds,
+                supportedBands = com.example.odumonitor.data.remote.RouterBandCapabilities()
+            )
+        }
+        viewModelScope.launch {
+            repository.resetAuthSession()
+            ensureSupportedBandsLoaded(forceRefresh = true)
+            refreshImmediately()
+        }
     }
 
     fun testRouterLogin(creds: RouterCredentials) {
-        if (_uiState.value.isTestingLogin) return
         val effectiveCreds = creds.copy(isLoginEnabled = true)
+        var alreadyTesting = false
+        _uiState.update { state ->
+            if (state.isTestingLogin) {
+                alreadyTesting = true
+                state
+            } else {
+                alreadyTesting = false
+                state.copy(
+                    routerCredentials = effectiveCreds,
+                    isTestingLogin = true,
+                    loginStatusMessage = null
+                )
+            }
+        }
+        if (alreadyTesting) return
         widgetPrefs.saveRouterCredentials(effectiveCreds)
-        repository.resetAuthSession()
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(
-                routerCredentials = effectiveCreds,
-                isTestingLogin = true,
-                loginStatusMessage = null
-            )
+            repository.resetAuthSession()
             val res = repository.testLogin(effectiveCreds)
             val lctx = localizedContext()
             val msg = if (res.isSuccess) {
@@ -380,65 +687,89 @@ class DashboardViewModel(
             }
             if (res.isSuccess) {
                 val newState = repository.fetchCurrentSignalOnce()
-                val activeRange = _uiState.value.chartTimeRange
-                val updatedHistory = loadHistoryForActiveRange(activeRange, newState)
-                _uiState.value = if (_uiState.value.chartTimeRange == activeRange) {
-                    _uiState.value.copy(
-                        signalState = newState,
-                        signalHistory = updatedHistory,
-                        isRefreshing = false,
-                        isTestingLogin = false,
-                        loginStatusMessage = msg,
-                        loginStatusSuccess = true
-                    )
+                val currentState = _uiState.value
+                val activeRange = currentState.chartTimeRange
+                val updatedHistory = if (currentState.needsHistoryForSignal(newState)) {
+                    loadHistoryForActiveRange(activeRange, newState)
                 } else {
-                    _uiState.value.copy(
-                        signalState = newState,
-                        isRefreshing = false,
-                        isTestingLogin = false,
-                        loginStatusMessage = msg,
-                        loginStatusSuccess = true
-                    )
+                    emptyList()
+                }
+                _uiState.update { state ->
+                    if (state.chartTimeRange == activeRange) {
+                        state.copy(
+                            signalState = newState,
+                            signalHistory = if (state.needsHistoryForSignal(newState)) updatedHistory else emptyList(),
+                            isRefreshing = false,
+                            isTestingLogin = false,
+                            loginStatusMessage = msg,
+                            loginStatusSuccess = true
+                        )
+                    } else {
+                        state.copy(
+                            signalState = newState,
+                            isRefreshing = false,
+                            isTestingLogin = false,
+                            loginStatusMessage = msg,
+                            loginStatusSuccess = true
+                        )
+                    }
                 }
             } else {
-                _uiState.value = _uiState.value.copy(
-                    isTestingLogin = false,
-                    loginStatusMessage = msg,
-                    loginStatusSuccess = false
-                )
+                _uiState.update {
+                    it.copy(
+                        isTestingLogin = false,
+                        loginStatusMessage = msg,
+                        loginStatusSuccess = false
+                    )
+                }
             }
         }
     }
 
     fun forgetPinnedCertificate() {
         repository.forgetPinnedCertificates()
-        _uiState.value = _uiState.value.copy(
-            loginStatusMessage = localizedContext().getString(R.string.vm_certificate_pin_forgotten),
-            loginStatusSuccess = true
-        )
+        _uiState.update {
+            it.copy(
+                loginStatusMessage = localizedContext().getString(R.string.vm_certificate_pin_forgotten),
+                loginStatusSuccess = true
+            )
+        }
         refreshImmediately()
     }
 
     fun updateNotificationConfig(config: NotificationConfig) {
         widgetPrefs.saveNotificationConfig(config)
-        _uiState.value = _uiState.value.copy(notificationConfig = config)
+        _uiState.update { it.copy(notificationConfig = config) }
         if (config.isServiceEnabled) {
+            WidgetUpdateManager.cancelPeriodicUpdates(context)
             OduMonitorService.startService(context)
         } else {
             OduMonitorService.stopService(context)
+            WidgetUpdateManager.scheduleWidgetUpdates(
+                context,
+                _uiState.value.widgetConfig.updateIntervalMinutes,
+                triggerImmediate = false
+            )
         }
     }
 
     private fun executeRadioAction(actionName: String, block: suspend () -> Result<Boolean>) {
         if (_uiState.value.isExecutingRadioCommand) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (lastRadioActionFinishedAtMs > 0L && now - lastRadioActionFinishedAtMs < RADIO_ACTION_COOLDOWN_MS) {
+            return
+        }
         viewModelScope.launch {
             val lctx = localizedContext()
-            _uiState.value = _uiState.value.copy(
-                isExecutingRadioCommand = true,
-                radioCommandMessage = lctx.getString(R.string.vm_applying, actionName),
-                radioCommandSucceeded = null
-            )
+            _uiState.update {
+                it.copy(
+                    isExecutingRadioCommand = true,
+                    radioCommandMessage = lctx.getString(R.string.vm_applying, actionName),
+                    radioCommandSucceeded = null
+                )
+            }
             val res = block()
+            lastRadioActionFinishedAtMs = android.os.SystemClock.elapsedRealtime()
             val msg = if (res.isSuccess) {
                 lctx.getString(R.string.vm_applied, actionName)
             } else {
@@ -448,12 +779,14 @@ class DashboardViewModel(
                 )
                 lctx.getString(R.string.vm_apply_failed, actionName, friendlyErr)
             }
-            _uiState.value = _uiState.value.copy(
-                isExecutingRadioCommand = false,
-                radioCommandMessage = msg,
-                radioCommandSucceeded = res.isSuccess,
-                radioSuccessDialogMessage = if (res.isSuccess) msg else _uiState.value.radioSuccessDialogMessage
-            )
+            _uiState.update {
+                it.copy(
+                    isExecutingRadioCommand = false,
+                    radioCommandMessage = msg,
+                    radioCommandSucceeded = res.isSuccess,
+                    radioSuccessDialogMessage = if (res.isSuccess) msg else it.radioSuccessDialogMessage
+                )
+            }
             if (res.isSuccess) {
                 kotlinx.coroutines.delay(1200)
                 refreshImmediately()
@@ -507,57 +840,115 @@ class DashboardViewModel(
     }
 
     fun resetAllLocks() {
-        val caps = _uiState.value.supportedBands
-        val effective4g = caps.lte4gBands.ifEmpty { com.example.odumonitor.util.FrequencyConverter.SUPPORTED_4G_BANDS }
-        val effective5g = caps.effective5gBands.ifEmpty {
-            com.example.odumonitor.util.FrequencyConverter.FULL_5G_BANDS.mapNotNull { it.toIntOrNull() }
-        }
         executeRadioAction(localizedContext().getString(R.string.vm_action_reset_all_locks)) {
-            repository.resetAllLocks(effective4g, effective5g)
+            repository.resetAllLocks()
+        }
+    }
+
+    fun setAntennaMode(mode: String) {
+        executeRadioAction(localizedContext().getString(R.string.vm_action_antenna_mode, mode)) {
+            repository.setAntennaMode(mode)
+        }
+    }
+
+    fun setWwanEnabled(enabled: Boolean) {
+        val labelRes = if (enabled) R.string.vm_action_wwan_connect else R.string.vm_action_wwan_disconnect
+        executeRadioAction(localizedContext().getString(labelRes)) {
+            repository.setWwanEnabled(enabled)
+        }
+    }
+
+    fun reconnectDataSession() {
+        executeRadioAction(localizedContext().getString(R.string.vm_action_wwan_reconnect)) {
+            repository.reconnectDataSession()
+        }
+    }
+
+    fun rebootDevice() {
+        executeRadioAction(localizedContext().getString(R.string.vm_action_reboot)) {
+            repository.rebootDevice()
+        }
+    }
+
+    fun powerOffDevice() {
+        executeRadioAction(localizedContext().getString(R.string.vm_action_poweroff)) {
+            repository.powerOffDevice()
+        }
+    }
+
+    fun setWatchdog(enabled: Boolean, url: String, pingTimes: Int, timeGapSec: Int) {
+        executeRadioAction(localizedContext().getString(R.string.vm_action_watchdog)) {
+            repository.setWatchdog(enabled, url, pingTimes, timeGapSec)
+        }
+    }
+
+    fun setRebootSchedule(enabled: Boolean, mode: String, dow: String?, hour: Int, minute: Int) {
+        executeRadioAction(localizedContext().getString(R.string.vm_action_reboot_schedule)) {
+            repository.setRebootSchedule(enabled, mode, dow, hour, minute)
+        }
+    }
+
+    fun setPowerOnOffSchedule(
+        enabled: Boolean,
+        powerOnHour: Int,
+        powerOnMin: Int,
+        powerOffHour: Int,
+        powerOffMin: Int
+    ) {
+        executeRadioAction(localizedContext().getString(R.string.vm_action_power_schedule)) {
+            repository.setPowerOnOffSchedule(enabled, powerOnHour, powerOnMin, powerOffHour, powerOffMin)
         }
     }
 
     fun clearRadioCommandMessage() {
-        _uiState.value = _uiState.value.copy(
-            radioCommandMessage = null,
-            radioCommandSucceeded = null
-        )
+        _uiState.update {
+            it.copy(
+                radioCommandMessage = null,
+                radioCommandSucceeded = null
+            )
+        }
     }
 
     fun clearRadioSuccessDialog() {
-        _uiState.value = _uiState.value.copy(radioSuccessDialogMessage = null)
+        _uiState.update { it.copy(radioSuccessDialogMessage = null) }
     }
 
     fun checkForAppUpdate(silent: Boolean = false) {
         if (updateCheckJob?.isActive == true || updateDownloadJob?.isActive == true) return
         if (!silent) {
-            _uiState.value = _uiState.value.copy(
-                appUpdateState = AppUpdateState.Checking,
-                isUpdateBannerDismissed = false
-            )
+            _uiState.update {
+                it.copy(
+                    appUpdateState = AppUpdateState.Checking,
+                    isUpdateBannerDismissed = false
+                )
+            }
         }
         updateCheckJob = viewModelScope.launch {
             val result = updateService.checkForUpdate(BuildConfig.VERSION_NAME)
             result.onSuccess { info ->
                 widgetPrefs.saveLastOtaCheckMs(System.currentTimeMillis())
-                _uiState.value = _uiState.value.copy(
-                    appUpdateState = if (info != null) {
-                        AppUpdateState.Available(info)
-                    } else if (!silent) {
-                        AppUpdateState.UpToDate(BuildConfig.VERSION_NAME)
-                    } else {
-                        AppUpdateState.Idle
-                    },
-                    isUpdateBannerDismissed = if (info != null) false else _uiState.value.isUpdateBannerDismissed,
-                    showUpdateDialog = info != null && !silent
-                )
+                _uiState.update { state ->
+                    state.copy(
+                        appUpdateState = if (info != null) {
+                            AppUpdateState.Available(info)
+                        } else if (!silent) {
+                            AppUpdateState.UpToDate(BuildConfig.VERSION_NAME)
+                        } else {
+                            AppUpdateState.Idle
+                        },
+                        isUpdateBannerDismissed = if (info != null) false else state.isUpdateBannerDismissed,
+                        showUpdateDialog = info != null && !silent
+                    )
+                }
             }.onFailure { err ->
                 if (!silent) {
-                    _uiState.value = _uiState.value.copy(
-                        appUpdateState = AppUpdateState.Error(
-                            err.message ?: context.getString(R.string.ota_error_generic)
+                    _uiState.update {
+                        it.copy(
+                            appUpdateState = AppUpdateState.Error(
+                                err.message ?: context.getString(R.string.ota_error_generic)
+                            )
                         )
-                    )
+                    }
                 }
             }
         }
@@ -572,15 +963,17 @@ class DashboardViewModel(
         } ?: return
         if (updateDownloadJob?.isActive == true) return
 
-        _uiState.value = _uiState.value.copy(
-            showUpdateDialog = false,
-            appUpdateState = AppUpdateState.Downloading(
-                info = info,
-                progressPercent = 0,
-                downloadedBytes = 0L,
-                totalBytes = info.assetSizeBytes
+        _uiState.update {
+            it.copy(
+                showUpdateDialog = false,
+                appUpdateState = AppUpdateState.Downloading(
+                    info = info,
+                    progressPercent = 0,
+                    downloadedBytes = 0L,
+                    totalBytes = info.assetSizeBytes
+                )
             )
-        )
+        }
         val updatesDir = File(context.cacheDir, "updates")
         updateDownloadJob = viewModelScope.launch {
             try {
@@ -588,31 +981,37 @@ class DashboardViewModel(
                     info = info,
                     targetDir = updatesDir
                 ) { downloaded, total, percent ->
-                    _uiState.value = _uiState.value.copy(
-                        appUpdateState = AppUpdateState.Downloading(
-                            info = info,
-                            progressPercent = percent,
-                            downloadedBytes = downloaded,
-                            totalBytes = total
+                    _uiState.update {
+                        it.copy(
+                            appUpdateState = AppUpdateState.Downloading(
+                                info = info,
+                                progressPercent = percent,
+                                downloadedBytes = downloaded,
+                                totalBytes = total
+                            )
                         )
-                    )
+                    }
                 }
                 result.onSuccess { apkFile ->
-                    _uiState.value = _uiState.value.copy(
-                        appUpdateState = AppUpdateState.ReadyToInstall(info, apkFile.absolutePath)
-                    )
-                }.onFailure { err ->
-                    _uiState.value = _uiState.value.copy(
-                        appUpdateState = AppUpdateState.Error(
-                            message = err.message ?: context.getString(R.string.ota_download_failed),
-                            info = info
+                    _uiState.update {
+                        it.copy(
+                            appUpdateState = AppUpdateState.ReadyToInstall(info, apkFile.absolutePath)
                         )
-                    )
+                    }
+                }.onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            appUpdateState = AppUpdateState.Error(
+                                message = err.message ?: context.getString(R.string.ota_download_failed),
+                                info = info
+                            )
+                        )
+                    }
                 }
             } catch (_: CancellationException) {
-                _uiState.value = _uiState.value.copy(
-                    appUpdateState = AppUpdateState.Available(info)
-                )
+                _uiState.update {
+                    it.copy(appUpdateState = AppUpdateState.Available(info))
+                }
             }
         }
     }
@@ -623,29 +1022,33 @@ class DashboardViewModel(
     }
 
     fun dismissUpdateBanner() {
-        _uiState.value = _uiState.value.copy(isUpdateBannerDismissed = true)
+        _uiState.update { it.copy(isUpdateBannerDismissed = true) }
     }
 
     fun openUpdateDialog() {
-        if (_uiState.value.appUpdateState is AppUpdateState.Available) {
-            _uiState.value = _uiState.value.copy(showUpdateDialog = true)
+        _uiState.update { state ->
+            if (state.appUpdateState is AppUpdateState.Available) {
+                state.copy(showUpdateDialog = true)
+            } else {
+                state
+            }
         }
     }
 
     fun dismissUpdateDialog() {
-        _uiState.value = _uiState.value.copy(showUpdateDialog = false)
+        _uiState.update { it.copy(showUpdateDialog = false) }
     }
 
     fun reportUpdateError(message: String) {
-        val info = when (val state = _uiState.value.appUpdateState) {
-            is AppUpdateState.ReadyToInstall -> state.info
-            is AppUpdateState.Available -> state.info
-            is AppUpdateState.Error -> state.info
-            else -> null
+        _uiState.update { state ->
+            val info = when (val update = state.appUpdateState) {
+                is AppUpdateState.ReadyToInstall -> update.info
+                is AppUpdateState.Available -> update.info
+                is AppUpdateState.Error -> update.info
+                else -> null
+            }
+            state.copy(appUpdateState = AppUpdateState.Error(message, info))
         }
-        _uiState.value = _uiState.value.copy(
-            appUpdateState = AppUpdateState.Error(message, info)
-        )
     }
 
     class Factory(private val context: Context) : ViewModelProvider.Factory {

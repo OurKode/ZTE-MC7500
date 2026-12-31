@@ -115,7 +115,9 @@
     <!-- Navigation -->
     <string name="nav_monitor">Monitor</string>
     <string name="nav_radio">Radio</string>
+    <string name="nav_odu">ODU</string>
     <string name="nav_settings">Pengaturan</string>
+    <string name="action_back">Kembali</string>
 
     <!-- ViewModel status messages -->
     <string name="vm_login_success">Berhasil login. Sesi %1$s</string>
@@ -205,5 +207,84 @@
     <string name="notif_back_online_body">Kembali online</string>
     <string name="service_connecting">Menghubungkan\u2026</string>
     <string name="service_connection_lost">Koneksi ke ODU terputus</string>
+
+    <!-- v1.9.1 telemetry & action labels -->
+    <string name="ca_5g_label">5G CA</string>
+    <string name="ca_nr_neighbor_cells">Cell Tetangga 5G NR</string>
+    <string name="metric_ram">RAM BEBAS</string>
+    <string name="metric_overlay">OVERLAY</string>
+    <string name="metric_of_total">dari %1$s</string>
+    <string name="metric_devices_count">%1$d aktif</string>
+    <string name="gateway_group_connection">KONEKSI</string>
+    <string name="gateway_group_quota">PEMAKAIAN KUOTA</string>
+    <string name="gateway_group_device">PERANGKAT ODU</string>
+    <string name="radio_group_tuning">PENGATURAN RADIO</string>
+    <string name="radio_group_recovery">PEMULIHAN</string>
+    <string name="settings_group_access">KONEKSI</string>
+    <string name="settings_group_experience">TAMPILAN &amp; ALERT</string>
+    <string name="settings_group_data">DATA &amp; APLIKASI</string>
+    <string name="settings_menu_notifications">Layanan &amp; notifikasi</string>
+    <string name="settings_menu_storage">Penyimpanan riwayat</string>
+    <string name="settings_menu_diagnostics">Diagnostik &amp; firmware</string>
+    <string name="settings_menu_update">Pembaruan aplikasi</string>
+    <string name="settings_state_on">AKTIF</string>
+    <string name="settings_state_off">MATI</string>
+    <string name="vm_action_antenna_mode">Mode antena %1$s</string>
+    <string name="vm_action_wwan_connect">Nyalakan internet</string>
+    <string name="vm_action_wwan_disconnect">Matikan internet</string>
+    <string name="vm_action_wwan_reconnect">Restart koneksi internet</string>
+    <string name="vm_action_reboot">Reboot ODU</string>
+    <string name="vm_action_poweroff">Matikan ODU</string>
+    <string name="vm_action_watchdog">Watchdog jaringan</string>
+    <string name="vm_action_reboot_schedule">Jadwal auto-reboot</string>
+    <string name="vm_action_power_schedule">Jadwal nyala/mati</string>
+    <string name="monitor_edit_action">Atur layar Monitor</string>
+    <string name="monitor_edit_done">Selesai</string>
+    <string name="monitor_edit_hint">Atur urutan pakai panah, pilih gaya grafik, atau sembunyikan kartu &amp; item Gateway</string>
+    <string name="monitor_edit_reset">Reset default</string>
+    <string name="monitor_edit_chart">Grafik</string>
+    <string name="monitor_edit_show">Tampilkan</string>
+    <string name="monitor_edit_hide">Sembunyikan</string>
+    <string name="monitor_edit_hidden_tag">DISEMBUNYIKAN</string>
+    <string name="monitor_edit_all_hidden">Semua kartu disembunyikan. Aktifkan lagi dari sini atau tekan Reset default.</string>
+    <string name="monitor_move_up">Geser ke atas</string>
+    <string name="monitor_move_down">Geser ke bawah</string>
+    <string name="monitor_gateway_items">Item</string>
+    <string name="monitor_edit_order_header">URUTAN KARTU</string>
+    <string name="monitor_edit_visible_count">%1$d/%2$d tampil</string>
+    <string name="monitor_edit_visible_tag">TAMPIL</string>
+    <string name="monitor_edit_preview_label">PRATINJAU · %1$s</string>
+    <string name="monitor_preset_title">Mode Monitor</string>
+    <string name="monitor_preset_desc">Ganti susunan kartu dan gaya visual cepat. Susunan manual tetap tersimpan sebagai Kustom.</string>
+    <string name="monitor_preset_compact">Ringkas</string>
+    <string name="monitor_preset_daily">Harian</string>
+    <string name="monitor_preset_antenna">Pointing</string>
+    <string name="monitor_preset_diagnostic">Diagnostik</string>
+    <string name="monitor_preset_custom">Kustom</string>
+    <string name="chart_style_line">Garis</string>
+    <string name="chart_style_bar">Batang</string>
+    <string name="chart_style_gauge">Meter</string>
+    <string name="chart_style_numeric">Angka</string>
+    <string name="chart_waiting_samples">Menunggu sampel</string>
+    <string name="gauge_quality_excellent">Sangat baik</string>
+    <string name="gauge_quality_fair">Cukup</string>
+    <string name="gauge_quality_poor">Lemah</string>
+    <string name="gauge_state_inactive">Offline</string>
+    <string name="cd_signal_bar_chart">Grafik batang %1$s untuk %2$s, terbaru %3$s</string>
+    <string name="cd_signal_gauge">Meter %1$s: %2$s (%3$s)</string>
+    <string name="cd_traffic_bar_chart">Grafik batang unduh dan unggah untuk %1$s, skala %2$s</string>
+    <string name="cd_traffic_gauge">Meter unduh %1$s, unggah %2$s, skala %3$s</string>
+    <string name="settings_skin_oled">OLED Hitam</string>
+    <string name="settings_accent_label">Palet aksen</string>
+    <string name="settings_accent_ocean">Ocean</string>
+    <string name="settings_accent_emerald">Emerald</string>
+    <string name="settings_accent_amber">Amber</string>
+    <string name="settings_accent_slate">Slate</string>
+    <string name="settings_accent_dynamic">Dinamis</string>
+    <string name="settings_accent_dynamic_hint">Mengikuti warna wallpaper pada Android 12+.</string>
+    <string name="settings_density_label">Kepadatan &amp; ukuran teks</string>
+    <string name="settings_density_compact">Rapat</string>
+    <string name="settings_density_normal">Normal</string>
+    <string name="settings_density_large">Besar</string>
 
 </resources>

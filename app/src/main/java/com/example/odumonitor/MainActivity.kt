@@ -65,6 +65,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        viewModel.onUiStarted()
+    }
+
+    override fun onStop() {
+        viewModel.onUiStopped()
+        super.onStop()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -96,8 +106,16 @@ class MainActivity : ComponentActivity() {
                     onSelect4gMetric = viewModel::setSelected4gMetric,
                     onSelectTab = viewModel::setSelectedTab,
                     onToggleCardCollapsed = viewModel::toggleCardCollapsed,
+                    onToggleCardHidden = viewModel::toggleCardHidden,
+                    onToggleGatewayMetricHidden = viewModel::toggleGatewayMetricHidden,
+                    onResetMonitorLayout = viewModel::resetMonitorLayout,
                     onReorderCard = viewModel::reorderCard,
+                    onSelectMonitorPreset = viewModel::applyPreset,
+                    onSetNrChartStyle = viewModel::setNrChartStyle,
+                    onSetLteChartStyle = viewModel::setLteChartStyle,
+                    onSetTrafficChartStyle = viewModel::setTrafficChartStyle,
                     onUpdateHistoryRetention = viewModel::updateHistoryRetention,
+                    onSaveHistoryToStorageChanged = viewModel::setSaveHistoryToStorage,
                     onClearHistory = viewModel::clearSignalHistory,
                     onAppearanceConfigChanged = { config ->
                         val languageChanged = config.language != appliedLanguage
@@ -119,6 +137,14 @@ class MainActivity : ComponentActivity() {
                     onLock5gCell = viewModel::lock5gCell,
                     onUnlock5gCell = viewModel::unlock5gCell,
                     onResetAllLocks = viewModel::resetAllLocks,
+                    onSetAntennaMode = viewModel::setAntennaMode,
+                    onSetWwanEnabled = viewModel::setWwanEnabled,
+                    onReconnectDataSession = viewModel::reconnectDataSession,
+                    onRebootDevice = viewModel::rebootDevice,
+                    onPowerOffDevice = viewModel::powerOffDevice,
+                    onSetWatchdog = viewModel::setWatchdog,
+                    onSetRebootSchedule = viewModel::setRebootSchedule,
+                    onSetPowerOnOffSchedule = viewModel::setPowerOnOffSchedule,
                     onClearRadioMessage = viewModel::clearRadioCommandMessage,
                     onClearRadioSuccessDialog = viewModel::clearRadioSuccessDialog,
                     onCheckForAppUpdate = { viewModel.checkForAppUpdate(silent = false) },

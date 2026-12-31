@@ -17,7 +17,12 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
+import com.example.odumonitor.data.local.AccentPalette
 import com.example.odumonitor.data.local.RetroSkin
+import com.example.odumonitor.ui.theme.AmberAccentContainerDark
+import com.example.odumonitor.ui.theme.AmberAccentContainerLight
+import com.example.odumonitor.ui.theme.AmberAccentDark
+import com.example.odumonitor.ui.theme.AmberAccentLight
 import com.example.odumonitor.ui.theme.CharcoalAccent
 import com.example.odumonitor.ui.theme.CharcoalAccentContainer
 import com.example.odumonitor.ui.theme.CharcoalHairline
@@ -34,6 +39,14 @@ import com.example.odumonitor.ui.theme.CreamInk2
 import com.example.odumonitor.ui.theme.CreamInset
 import com.example.odumonitor.ui.theme.CreamPlate
 import com.example.odumonitor.ui.theme.CreamShell
+import com.example.odumonitor.ui.theme.EmeraldAccentContainerDark
+import com.example.odumonitor.ui.theme.EmeraldAccentContainerLight
+import com.example.odumonitor.ui.theme.EmeraldAccentDark
+import com.example.odumonitor.ui.theme.EmeraldAccentLight
+import com.example.odumonitor.ui.theme.OledHairline
+import com.example.odumonitor.ui.theme.OledInset
+import com.example.odumonitor.ui.theme.OledPlate
+import com.example.odumonitor.ui.theme.OledShell
 import com.example.odumonitor.ui.theme.PaleBlue
 import com.example.odumonitor.ui.theme.PaleBlueInk
 import com.example.odumonitor.ui.theme.PaleBlueNight
@@ -49,6 +62,10 @@ import com.example.odumonitor.ui.theme.SignalFair
 import com.example.odumonitor.ui.theme.SignalFairLight
 import com.example.odumonitor.ui.theme.SignalPoor
 import com.example.odumonitor.ui.theme.SignalPoorLight
+import com.example.odumonitor.ui.theme.SlateAccentContainerDark
+import com.example.odumonitor.ui.theme.SlateAccentContainerLight
+import com.example.odumonitor.ui.theme.SlateAccentDark
+import com.example.odumonitor.ui.theme.SlateAccentLight
 
 /**
  * Minimalist widget palette synchronized with the app's RetroSkin setting.
@@ -85,30 +102,51 @@ data class WidgetColors(
     }
 }
 
-private fun pair(skin: RetroSkin, day: Color, night: Color): ColorProvider = when (skin) {
+private fun pair(skin: RetroSkin, day: Color, night: Color, oled: Color = night): ColorProvider = when (skin) {
     RetroSkin.SYSTEM -> ColorProvider(day = day, night = night)
     RetroSkin.CREAM -> ColorProvider(day = day, night = day)
     RetroSkin.CHARCOAL -> ColorProvider(day = night, night = night)
+    RetroSkin.OLED -> ColorProvider(day = oled, night = oled)
 }
 
-fun widgetColors(skin: RetroSkin): WidgetColors = WidgetColors(
-    shell = pair(skin, CreamShell, CharcoalShell),
-    plate = pair(skin, CreamPlate, CharcoalPlate),
-    inset = pair(skin, CreamInset, CharcoalInset),
-    ink = pair(skin, CreamInk, CharcoalInk),
-    ink2 = pair(skin, CreamInk2, CharcoalInk2),
-    hairline = pair(skin, CreamHairline, CharcoalHairline),
-    good = pair(skin, SignalExcellentLight, SignalExcellent),
-    goodContainer = pair(skin, PaleGreen, PaleGreenNight),
-    fair = pair(skin, SignalFairLight, SignalFair),
-    fairContainer = pair(skin, PaleYellow, PaleYellowNight),
-    bad = pair(skin, SignalPoorLight, SignalPoor),
-    badContainer = pair(skin, PaleRed, PaleRedNight),
-    info = pair(skin, PaleBlueInk, PaleBlue),
-    infoContainer = pair(skin, PaleBlue, PaleBlueNight),
-    accent = pair(skin, CreamAccent, CharcoalAccent),
-    accentContainer = pair(skin, CreamAccentContainer, CharcoalAccentContainer)
-)
+fun widgetColors(skin: RetroSkin, accentPalette: AccentPalette = AccentPalette.OCEAN): WidgetColors {
+    val (accentLight, accentDark, containerLight, containerDark) = when (accentPalette) {
+        AccentPalette.EMERALD -> listOf(
+            EmeraldAccentLight, EmeraldAccentDark,
+            EmeraldAccentContainerLight, EmeraldAccentContainerDark
+        )
+        AccentPalette.AMBER -> listOf(
+            AmberAccentLight, AmberAccentDark,
+            AmberAccentContainerLight, AmberAccentContainerDark
+        )
+        AccentPalette.SLATE -> listOf(
+            SlateAccentLight, SlateAccentDark,
+            SlateAccentContainerLight, SlateAccentContainerDark
+        )
+        AccentPalette.OCEAN, AccentPalette.DYNAMIC -> listOf(
+            CreamAccent, CharcoalAccent,
+            CreamAccentContainer, CharcoalAccentContainer
+        )
+    }
+    return WidgetColors(
+        shell = pair(skin, CreamShell, CharcoalShell, OledShell),
+        plate = pair(skin, CreamPlate, CharcoalPlate, OledPlate),
+        inset = pair(skin, CreamInset, CharcoalInset, OledInset),
+        ink = pair(skin, CreamInk, CharcoalInk),
+        ink2 = pair(skin, CreamInk2, CharcoalInk2),
+        hairline = pair(skin, CreamHairline, CharcoalHairline, OledHairline),
+        good = pair(skin, SignalExcellentLight, SignalExcellent),
+        goodContainer = pair(skin, PaleGreen, PaleGreenNight),
+        fair = pair(skin, SignalFairLight, SignalFair),
+        fairContainer = pair(skin, PaleYellow, PaleYellowNight),
+        bad = pair(skin, SignalPoorLight, SignalPoor),
+        badContainer = pair(skin, PaleRed, PaleRedNight),
+        info = pair(skin, PaleBlueInk, PaleBlue),
+        infoContainer = pair(skin, PaleBlue, PaleBlueNight),
+        accent = pair(skin, accentLight, accentDark),
+        accentContainer = pair(skin, containerLight, containerDark)
+    )
+}
 
 fun rsrpLevel(rsrp: Int): Int = when {
     rsrp >= -80 -> 0

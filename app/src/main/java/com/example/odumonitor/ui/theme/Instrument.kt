@@ -22,8 +22,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -227,17 +230,24 @@ fun InstrumentCollapseToggle(
  * The grip that starts a reorder. Placed on the trailing edge beside the
  * accordion toggle so card titles always stay flush with the left content edge.
  */
+/** Controls whether Monitor cards show drag handles (enabled only inside live Edit Mode). */
+val LocalMonitorEditMode = androidx.compose.runtime.compositionLocalOf { false }
+
+/**
+ * Six-dot grip for reordering a Monitor card. Hidden outside Edit Mode so daily reading stays clean.
+ */
 @Composable
 fun InstrumentDragHandle(modifier: Modifier = Modifier) {
+    if (!LocalMonitorEditMode.current) return
     Box(
-        modifier = modifier.size(width = 28.dp, height = 36.dp),
+        modifier = modifier.size(width = 32.dp, height = 36.dp),
         contentAlignment = Alignment.Center
     ) {
         Icon(
             imageVector = Icons.Default.DragIndicator,
             contentDescription = stringResource(R.string.card_reorder),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-            modifier = Modifier.size(16.dp)
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp)
         )
     }
 }
@@ -294,8 +304,7 @@ fun InstrumentTabStrip(
     onSelected: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val night = LocalRetroSkin.current == RetroSkin.CHARCOAL
-    val selectedTextColor = if (night) MaterialTheme.colorScheme.primary else PaleBlueInk
+    val selectedTextColor = MaterialTheme.colorScheme.primary
     Column(modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
@@ -367,17 +376,17 @@ fun InstrumentChip(
     val night = LocalRetroSkin.current == RetroSkin.CHARCOAL
     val shape = RoundedCornerShape(8.dp)
     val fill = when {
-        !enabled -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
         selected -> MaterialTheme.colorScheme.primary
+        !enabled -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
         else -> MaterialTheme.colorScheme.surfaceVariant
     }
     val contentColor = when {
-        !enabled -> if (night) CharcoalDisabledInk else CreamDisabledInk
         selected -> MaterialTheme.colorScheme.onPrimary
+        !enabled -> if (night) CharcoalDisabledInk else CreamDisabledInk
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     val borderColor = when {
-        selected && enabled -> MaterialTheme.colorScheme.primary
+        selected -> MaterialTheme.colorScheme.primary
         !enabled -> MaterialTheme.colorScheme.outline
         else -> if (night) CharcoalControlBorder else CreamControlBorder
     }
@@ -386,14 +395,16 @@ fun InstrumentChip(
             .height(48.dp)
             .clip(shape)
             .background(fill, shape)
-            .border(1.dp, borderColor, shape)
+            .border(if (selected) 2.dp else 1.dp, borderColor, shape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+            ),
             color = contentColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -414,20 +425,21 @@ fun InstrumentButton(
     val night = LocalRetroSkin.current == RetroSkin.CHARCOAL
     val shape = RoundedCornerShape(8.dp)
     val fill = when {
+        selected && !filled -> MaterialTheme.colorScheme.primaryContainer
         !enabled -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
         filled -> MaterialTheme.colorScheme.primary
-        selected -> MaterialTheme.colorScheme.primaryContainer
         else -> Color.Transparent
     }
     val contentColor = when {
+        selected && !filled -> MaterialTheme.colorScheme.onPrimaryContainer
         !enabled -> if (night) CharcoalDisabledInk else CreamDisabledInk
         filled -> MaterialTheme.colorScheme.onPrimary
-        selected -> MaterialTheme.colorScheme.onPrimaryContainer
         else -> MaterialTheme.colorScheme.onSurface
     }
     val borderColor = when {
+        selected && !filled -> MaterialTheme.colorScheme.primary
         !enabled -> MaterialTheme.colorScheme.outline
-        filled || selected -> MaterialTheme.colorScheme.primary
+        filled -> MaterialTheme.colorScheme.primary
         else -> if (night) CharcoalControlBorder else CreamControlBorder
     }
     Box(
@@ -435,7 +447,7 @@ fun InstrumentButton(
             .heightIn(min = 48.dp)
             .clip(shape)
             .background(fill, shape)
-            .border(if (selected && enabled) 1.5.dp else 1.dp, borderColor, shape)
+            .border(if (selected && !filled) 1.5.dp else 1.dp, borderColor, shape)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center
@@ -541,5 +553,144 @@ fun InstrumentTextField(
                 }
             )
         }
+    }
+}
+
+/**
+ * Quiet section heading placed above a grouped hairline menu plate.
+ * Uses whitespace above (generous) and tight gap below so grouping comes
+ * from proximity rather than nested boxes.
+ */
+@Composable
+fun InstrumentGroupHeader(
+    title: String,
+    modifier: Modifier = Modifier
+) {
+    Text(
+        text = title,
+        style = PlateLabel,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier.padding(start = 2.dp, top = 6.dp, bottom = 2.dp)
+    )
+}
+
+/**
+ * Single clickable drill-down row inside a hub screen (`>= 56dp` target).
+ * One row represents one focused sub-page; the trailing readout shows the
+ * live router/app state so users can scan without opening every page.
+ */
+@Composable
+fun InstrumentMenuRow(
+    title: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    value: String? = null,
+    valueColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    titleColor: Color = MaterialTheme.colorScheme.onSurface,
+    statusLevel: Int? = null,
+    enabled: Boolean = true,
+    showChevron: Boolean = true
+) {
+    val contentAlpha = if (enabled) 1f else 0.48f
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = titleColor.copy(alpha = contentAlpha),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = contentAlpha),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        if (statusLevel != null || !value.isNullOrBlank()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (statusLevel != null) {
+                    SignalLed(level = statusLevel, size = 6.dp)
+                }
+                if (!value.isNullOrBlank()) {
+                    Text(
+                        text = value,
+                        style = MonoLabel.copy(fontWeight = FontWeight.SemiBold),
+                        color = valueColor.copy(alpha = contentAlpha),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+        if (showChevron) {
+            Icon(
+                imageVector = Icons.Default.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f * contentAlpha),
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
+}
+
+/**
+ * Compact header inside a drill-down sub-page providing an explicit Up button
+ * alongside Android's system Back gesture.
+ */
+@Composable
+fun InstrumentSubPageHeader(
+    title: String,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    backContentDescription: String = stringResource(R.string.action_back)
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier.size(48.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = backContentDescription,
+                    tint = MaterialTheme.colorScheme.onSurface
+                )
+            }
+            Text(
+                text = title,
+                style = EditorialTitle,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        InstrumentDivider()
     }
 }

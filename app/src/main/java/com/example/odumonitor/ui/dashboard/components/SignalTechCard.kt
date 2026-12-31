@@ -24,9 +24,9 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.odumonitor.R
-import com.example.odumonitor.data.local.AppearanceConfig
 import com.example.odumonitor.data.local.ChartTimeRange
 import com.example.odumonitor.data.local.RetroSkin
+import com.example.odumonitor.data.local.SignalChartStyle
 import com.example.odumonitor.data.model.OduSignalState
 import com.example.odumonitor.ui.common.ChartMetric
 import com.example.odumonitor.ui.theme.*
@@ -55,7 +55,7 @@ fun SignalTechCard(
     dlFreqMhz: Float? = null,
     bandwidth: String? = null,
     bandLockStatus: String? = null,
-    appearanceConfig: AppearanceConfig = AppearanceConfig(),
+    chartStyle: SignalChartStyle = SignalChartStyle.LINE,
     isCollapsed: Boolean = false,
     onToggleCollapsed: () -> Unit = {},
     dragHandleModifier: Modifier = Modifier
@@ -63,7 +63,7 @@ fun SignalTechCard(
     val hasValidSignal = isConnected && rsrp != 0
     val night = LocalRetroSkin.current == RetroSkin.CHARCOAL
     val motion = LocalMotionScale.current
-    val isChartVisible = if (is5g) appearanceConfig.show5gChart else appearanceConfig.show4gChart
+    val isNumericOnly = chartStyle == SignalChartStyle.NUMERIC_ONLY
 
     InstrumentPlate(modifier = modifier.fillMaxWidth()) {
         Column(
@@ -158,80 +158,101 @@ fun SignalTechCard(
             } else {
                 Spacer(Modifier.height(10.dp))
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(IntrinsicSize.Min),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    MetricColumnItem(
-                        label = stringResource(R.string.tech_rsrp),
-                        valueText = if (hasValidSignal) "$rsrp" else "--",
-                        unitText = stringResource(R.string.tech_dbm),
-                        valueColor = if (hasValidSignal) getRsrpColor(rsrp, night) else MaterialTheme.colorScheme.onSurfaceVariant,
-                        isSelected = selectedMetric == ChartMetric.RSRP,
-                        onClick = { onMetricSelected(ChartMetric.RSRP) },
-                        modifier = Modifier.weight(1f)
-                    )
-
-                    if (selectedMetric == ChartMetric.RSRQ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxHeight(0.6f)
-                                .width(1.dp)
-                                .background(MaterialTheme.colorScheme.outlineVariant)
-                        )
-                    }
-
-                    MetricColumnItem(
-                        label = stringResource(R.string.tech_sinr),
-                        valueText = if (hasValidSignal) "$sinr" else "--",
-                        unitText = stringResource(R.string.tech_db),
-                        valueColor = if (hasValidSignal) getSinrColor(sinr, night) else MaterialTheme.colorScheme.onSurfaceVariant,
-                        isSelected = selectedMetric == ChartMetric.SINR,
-                        onClick = { onMetricSelected(ChartMetric.SINR) },
-                        modifier = Modifier.weight(1f)
-                    )
-
-                    if (selectedMetric == ChartMetric.RSRP) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxHeight(0.6f)
-                                .width(1.dp)
-                                .background(MaterialTheme.colorScheme.outlineVariant)
-                        )
-                    }
-
-                    MetricColumnItem(
-                        label = stringResource(R.string.tech_rsrq),
-                        valueText = if (hasValidSignal) "$rsrq" else "--",
-                        unitText = stringResource(R.string.tech_db),
-                        valueColor = if (hasValidSignal) getRsrqColor(rsrq, night) else MaterialTheme.colorScheme.onSurfaceVariant,
-                        isSelected = selectedMetric == ChartMetric.RSRQ,
-                        onClick = { onMetricSelected(ChartMetric.RSRQ) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                if (isChartVisible) {
-                    Spacer(Modifier.height(10.dp))
-                    InstrumentDivider()
-                    Spacer(Modifier.height(10.dp))
-
-                    val liveVal = if (!hasValidSignal) null else when (selectedMetric) {
-                        ChartMetric.RSRP -> rsrp.toFloat()
-                        ChartMetric.SINR -> sinr
-                        ChartMetric.RSRQ -> rsrq.toFloat()
-                    }
-                    SignalLineChart(
-                        history = history,
+                if (chartStyle == SignalChartStyle.GAUGE) {
+                    SignalGaugeTriplet(
                         isConnected = isConnected,
-                        metric = selectedMetric,
-                        chartTimeRange = chartTimeRange,
-                        is5g = is5g,
-                        liveValue = liveVal
+                        hasValidSignal = hasValidSignal,
+                        rsrp = rsrp,
+                        sinr = sinr,
+                        rsrq = rsrq
                     )
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Min),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        MetricColumnItem(
+                            label = stringResource(R.string.tech_rsrp),
+                            valueText = if (hasValidSignal) "$rsrp" else "--",
+                            unitText = stringResource(R.string.tech_dbm),
+                            valueColor = if (hasValidSignal) getRsrpColor(rsrp, night) else MaterialTheme.colorScheme.onSurfaceVariant,
+                            isSelected = !isNumericOnly && selectedMetric == ChartMetric.RSRP,
+                            onClick = if (isNumericOnly) null else ({ onMetricSelected(ChartMetric.RSRP) }),
+                            modifier = Modifier.weight(1f)
+                        )
+
+                        if (!isNumericOnly && selectedMetric == ChartMetric.RSRQ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight(0.6f)
+                                    .width(1.dp)
+                                    .background(MaterialTheme.colorScheme.outlineVariant)
+                            )
+                        }
+
+                        MetricColumnItem(
+                            label = stringResource(R.string.tech_sinr),
+                            valueText = if (hasValidSignal) "$sinr" else "--",
+                            unitText = stringResource(R.string.tech_db),
+                            valueColor = if (hasValidSignal) getSinrColor(sinr, night) else MaterialTheme.colorScheme.onSurfaceVariant,
+                            isSelected = !isNumericOnly && selectedMetric == ChartMetric.SINR,
+                            onClick = if (isNumericOnly) null else ({ onMetricSelected(ChartMetric.SINR) }),
+                            modifier = Modifier.weight(1f)
+                        )
+
+                        if (!isNumericOnly && selectedMetric == ChartMetric.RSRP) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight(0.6f)
+                                    .width(1.dp)
+                                    .background(MaterialTheme.colorScheme.outlineVariant)
+                            )
+                        }
+
+                        MetricColumnItem(
+                            label = stringResource(R.string.tech_rsrq),
+                            valueText = if (hasValidSignal) "$rsrq" else "--",
+                            unitText = stringResource(R.string.tech_db),
+                            valueColor = if (hasValidSignal) getRsrqColor(rsrq, night) else MaterialTheme.colorScheme.onSurfaceVariant,
+                            isSelected = !isNumericOnly && selectedMetric == ChartMetric.RSRQ,
+                            onClick = if (isNumericOnly) null else ({ onMetricSelected(ChartMetric.RSRQ) }),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    if (!isNumericOnly) {
+                        Spacer(Modifier.height(10.dp))
+                        InstrumentDivider()
+                        Spacer(Modifier.height(10.dp))
+
+                        val liveVal = if (!hasValidSignal) null else when (selectedMetric) {
+                            ChartMetric.RSRP -> rsrp.toFloat()
+                            ChartMetric.SINR -> sinr
+                            ChartMetric.RSRQ -> rsrq.toFloat()
+                        }
+                        when (chartStyle) {
+                            SignalChartStyle.LINE -> SignalLineChart(
+                                history = history,
+                                isConnected = isConnected,
+                                metric = selectedMetric,
+                                chartTimeRange = chartTimeRange,
+                                is5g = is5g,
+                                liveValue = liveVal
+                            )
+                            SignalChartStyle.BAR -> SignalBarChart(
+                                history = history,
+                                isConnected = isConnected,
+                                metric = selectedMetric,
+                                chartTimeRange = chartTimeRange,
+                                is5g = is5g,
+                                liveValue = liveVal
+                            )
+                            SignalChartStyle.GAUGE, SignalChartStyle.NUMERIC_ONLY -> Unit
+                        }
+                    }
                 }
 
                 Spacer(Modifier.height(12.dp))
@@ -284,9 +305,8 @@ fun MetricColumnItem(
     isSelected: Boolean = false,
     onClick: (() -> Unit)? = null
 ) {
-    val night = LocalRetroSkin.current == RetroSkin.CHARCOAL
     val motion = LocalMotionScale.current
-    val selectedLabelColor = if (night) MaterialTheme.colorScheme.primary else PaleBlueInk
+    val selectedLabelColor = MaterialTheme.colorScheme.primary
     val shape = RoundedCornerShape(10.dp)
     val bg by animateColorAsState(
         targetValue = if (isSelected) {
