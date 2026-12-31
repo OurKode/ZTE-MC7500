@@ -32,13 +32,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.odumonitor.R
 import com.example.odumonitor.data.local.ChartTimeRange
-import com.example.odumonitor.data.local.RetroSkin
 import com.example.odumonitor.data.model.OduSignalState
 import com.example.odumonitor.ui.common.TimedMetricPoint
 import com.example.odumonitor.ui.common.formatSpeed
-import com.example.odumonitor.ui.theme.LocalRetroSkin
 import com.example.odumonitor.ui.theme.MonoLabel
-import com.example.odumonitor.ui.theme.PaleBlueInk
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -51,9 +48,8 @@ fun ThroughputTrendChart(
     isConnected: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val isDark = LocalRetroSkin.current == RetroSkin.CHARCOAL
     val dlColor = MaterialTheme.colorScheme.primary
-    val dlTextColor = if (isDark) dlColor else PaleBlueInk
+    val dlTextColor = dlColor
     val ulColor = MaterialTheme.colorScheme.onSurfaceVariant
     val crosshairColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
     val dotCenterColor = MaterialTheme.colorScheme.surface
@@ -63,7 +59,9 @@ fun ThroughputTrendChart(
     val windowEndMs = history.lastOrNull()?.lastUpdated ?: System.currentTimeMillis()
     val windowDurationMs = chartTimeRange.durationMillis.coerceAtLeast(1000L)
     val windowStartMs = windowEndMs - windowDurationMs
-    val maxGapMs = maxOf((windowDurationMs / 60L) * 4L, 15_000L)
+    // Screen-off background polling runs every ~15s (plus HTTP/Doze jitter, measured ~22s),
+    // so keep the gap threshold above one screen-off interval while still breaking real outages.
+    val maxGapMs = maxOf((windowDurationMs / 60L) * 4L, 45_000L)
 
     // Samples without traffic counters (guest session or rejected get_wwandst) are gaps,
     // not 0 B/s, so they must not become a flat zero line. Filter to the active window so
@@ -79,9 +77,18 @@ fun ThroughputTrendChart(
     }
 
     val (avgDl, actualMax, maxVal) = remember(dlPoints, ulPoints) {
-        val avg = if (dlPoints.isNotEmpty()) dlPoints.map { it.value.toDouble() }.average().toLong() else 0L
-        val allValues = dlPoints.map { it.value } + ulPoints.map { it.value }
-        val peak = allValues.maxOrNull() ?: 0f
+        var dlSum = 0.0
+        var peak = 0f
+        for (i in dlPoints.indices) {
+            val v = dlPoints[i].value
+            dlSum += v.toDouble()
+            if (v > peak) peak = v
+        }
+        for (i in ulPoints.indices) {
+            val v = ulPoints[i].value
+            if (v > peak) peak = v
+        }
+        val avg = if (dlPoints.isNotEmpty()) (dlSum / dlPoints.size).toLong() else 0L
         val scaleMax = niceAxisMaxBytesPerSec(peak)
         Triple(avg, peak, scaleMax)
     }
@@ -99,13 +106,20 @@ fun ThroughputTrendChart(
     val dashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f) }
     val crosshairDash = remember { PathEffect.dashPathEffect(floatArrayOf(4f, 4f), 0f) }
 
+    val latestHistory by rememberUpdatedState(trafficHistory)
+    val latestWindowStart by rememberUpdatedState(windowStartMs)
+    val latestWindowDuration by rememberUpdatedState(windowDurationMs)
+
     fun nearestIndexForX(x: Float, width: Float): Int? {
-        if (trafficHistory.isEmpty() || width <= 0f) return null
-        val targetMs = windowStartMs + ((x / width).coerceIn(0f, 1f) * windowDurationMs).toLong()
+        val hist = latestHistory
+        if (hist.isEmpty() || width <= 0f) return null
+        val start = latestWindowStart
+        val dur = latestWindowDuration
+        val targetMs = start + ((x / width).coerceIn(0f, 1f) * dur).toLong()
         var bestIdx = 0
         var bestDist = Long.MAX_VALUE
-        trafficHistory.forEachIndexed { idx, state ->
-            val d = abs(state.lastUpdated - targetMs)
+        for (idx in hist.indices) {
+            val d = abs(hist[idx].lastUpdated - targetMs)
             if (d < bestDist) {
                 bestDist = d
                 bestIdx = idx
@@ -266,13 +280,13 @@ fun ThroughputTrendChart(
                         .fillMaxHeight()
                         .padding(vertical = 4.dp)
                         .semantics { contentDescription = "Throughput chart, $chartA11ySummary" }
-                        .pointerInput(trafficHistory, windowStartMs, windowDurationMs) {
+                        .pointerInput(chartTimeRange) {
                             detectTapGestures { offset ->
                                 val idx = nearestIndexForX(offset.x, size.width.toFloat())
                                 scrubbedIndex = if (scrubbedIndex == idx) null else idx
                             }
                         }
-                        .pointerInput(trafficHistory, windowStartMs, windowDurationMs) {
+                        .pointerInput(chartTimeRange) {
                             detectHorizontalDragGestures(
                                 onDragStart = { offset ->
                                     scrubbedIndex = nearestIndexForX(offset.x, size.width.toFloat())
@@ -293,10 +307,11 @@ fun ThroughputTrendChart(
                             val padY = 4.dp.toPx()
                             val usableH = (h - padY * 2f).coerceAtLeast(1f)
 
-                            fun buildSeries(pts: List<TimedMetricPoint>): Triple<Path, Path, Offset?> {
+                            fun buildSeries(pts: List<TimedMetricPoint>): Triple<Path, Path, List<Offset>> {
                                 val linePath = Path()
                                 val fillPath = Path()
-                                if (pts.isEmpty()) return Triple(linePath, fillPath, null)
+                                val isolated = ArrayList<Offset>()
+                                if (pts.isEmpty()) return Triple(linePath, fillPath, isolated)
                                 fun mapPt(pt: TimedMetricPoint): Offset {
                                     val timeFraction = ((pt.timestampMs - windowStartMs).toFloat() / windowDurationMs.toFloat()).coerceIn(0f, 1f)
                                     val x = padX + timeFraction * usableW
@@ -305,11 +320,15 @@ fun ThroughputTrendChart(
                                     return Offset(x, y)
                                 }
                                 val firstOffset = mapPt(pts.first())
-                                if (pts.size == 1) return Triple(linePath, fillPath, firstOffset)
+                                if (pts.size == 1) {
+                                    isolated.add(firstOffset)
+                                    return Triple(linePath, fillPath, isolated)
+                                }
 
                                 var segStartX = firstOffset.x
                                 var prevOffset = firstOffset
                                 var prevTs = pts.first().timestampMs
+                                var segCount = 1
                                 linePath.moveTo(firstOffset.x, firstOffset.y)
                                 fillPath.moveTo(firstOffset.x, h)
                                 fillPath.lineTo(firstOffset.x, firstOffset.y)
@@ -318,6 +337,9 @@ fun ThroughputTrendChart(
                                     val pt = pts[i]
                                     val currOffset = mapPt(pt)
                                     if (pt.timestampMs - prevTs > maxGapMs) {
+                                        if (segCount == 1) {
+                                            isolated.add(prevOffset)
+                                        }
                                         fillPath.lineTo(prevOffset.x, h)
                                         fillPath.lineTo(segStartX, h)
                                         fillPath.close()
@@ -325,21 +347,26 @@ fun ThroughputTrendChart(
                                         linePath.moveTo(currOffset.x, currOffset.y)
                                         fillPath.moveTo(currOffset.x, h)
                                         fillPath.lineTo(currOffset.x, currOffset.y)
+                                        segCount = 1
                                     } else {
                                         linePath.lineTo(currOffset.x, currOffset.y)
                                         fillPath.lineTo(currOffset.x, currOffset.y)
+                                        segCount++
                                     }
                                     prevOffset = currOffset
                                     prevTs = pt.timestampMs
                                 }
+                                if (segCount == 1) {
+                                    isolated.add(prevOffset)
+                                }
                                 fillPath.lineTo(prevOffset.x, h)
                                 fillPath.lineTo(segStartX, h)
                                 fillPath.close()
-                                return Triple(linePath, fillPath, prevOffset)
+                                return Triple(linePath, fillPath, isolated)
                             }
 
-                            val (dlLine, dlFill, dlLast) = buildSeries(dlPoints)
-                            val (ulLine, ulFill, ulLast) = buildSeries(ulPoints)
+                            val (dlLine, dlFill, dlIsolated) = buildSeries(dlPoints)
+                            val (ulLine, ulFill, ulIsolated) = buildSeries(ulPoints)
                             val ulStroke = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
                             val dlStroke = Stroke(width = 2.0.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
                             val gridStrokePx = 1.dp.toPx()
@@ -358,15 +385,17 @@ fun ThroughputTrendChart(
                                 if (ulPoints.size > 1) {
                                     drawPath(path = ulFill, color = ulColor.copy(alpha = 0.04f))
                                     drawPath(path = ulLine, color = ulColor, style = ulStroke)
-                                } else if (ulLast != null) {
-                                    drawCircle(color = ulColor, radius = 3.5.dp.toPx(), center = ulLast)
+                                }
+                                for (pt in ulIsolated) {
+                                    drawCircle(color = ulColor, radius = 3.5.dp.toPx(), center = pt)
                                 }
 
                                 if (dlPoints.size > 1) {
                                     drawPath(path = dlFill, color = dlColor.copy(alpha = 0.12f))
                                     drawPath(path = dlLine, color = dlColor, style = dlStroke)
-                                } else if (dlLast != null) {
-                                    drawCircle(color = dlColor, radius = 3.5.dp.toPx(), center = dlLast)
+                                }
+                                for (pt in dlIsolated) {
+                                    drawCircle(color = dlColor, radius = 3.5.dp.toPx(), center = pt)
                                 }
                             }
                         }

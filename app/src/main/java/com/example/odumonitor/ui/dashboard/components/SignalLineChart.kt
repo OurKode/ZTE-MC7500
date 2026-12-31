@@ -68,7 +68,9 @@ fun SignalLineChart(
     val windowEndMs = history.lastOrNull()?.lastUpdated ?: System.currentTimeMillis()
     val windowDurationMs = chartTimeRange.durationMillis.coerceAtLeast(1000L)
     val windowStartMs = windowEndMs - windowDurationMs
-    val maxGapMs = maxOf((windowDurationMs / 60L) * 4L, 15_000L)
+    // Screen-off background polling runs every ~15s (plus HTTP/Doze jitter, measured ~22s),
+    // so keep the gap threshold above one screen-off interval while still breaking real outages.
+    val maxGapMs = maxOf((windowDurationMs / 60L) * 4L, 45_000L)
 
     val timedPoints = remember(history, metric, is5g, isConnected, windowStartMs) {
         if (!isConnected) {
@@ -119,11 +121,20 @@ fun SignalLineChart(
     }
 
     val (minVal, maxVal, avgVal, currentVal) = remember(timedPoints, liveValue) {
-        val rawMin = timedPoints.minOf { it.value }
-        val rawMax = timedPoints.maxOf { it.value }
-        val min = if (liveValue != null) minOf(rawMin, liveValue) else rawMin
-        val max = if (liveValue != null) maxOf(rawMax, liveValue) else rawMax
-        val avg = timedPoints.map { it.value.toDouble() }.average().toFloat()
+        var min = Float.POSITIVE_INFINITY
+        var max = Float.NEGATIVE_INFINITY
+        var sum = 0.0
+        for (i in timedPoints.indices) {
+            val v = timedPoints[i].value
+            if (v < min) min = v
+            if (v > max) max = v
+            sum += v.toDouble()
+        }
+        if (liveValue != null) {
+            if (liveValue < min) min = liveValue
+            if (liveValue > max) max = liveValue
+        }
+        val avg = if (timedPoints.isNotEmpty()) (sum / timedPoints.size).toFloat() else 0f
         val curr = liveValue ?: timedPoints.last().value
         listOf(min, max, avg, curr)
     }
@@ -154,13 +165,20 @@ fun SignalLineChart(
     val dashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f) }
     val crosshairDash = remember { PathEffect.dashPathEffect(floatArrayOf(4f, 4f), 0f) }
 
+    val latestPoints by rememberUpdatedState(timedPoints)
+    val latestWindowStart by rememberUpdatedState(windowStartMs)
+    val latestWindowDuration by rememberUpdatedState(windowDurationMs)
+
     fun nearestIndexForX(x: Float, width: Float): Int? {
-        if (timedPoints.isEmpty() || width <= 0f) return null
-        val targetMs = windowStartMs + ((x / width).coerceIn(0f, 1f) * windowDurationMs).toLong()
+        val pts = latestPoints
+        if (pts.isEmpty() || width <= 0f) return null
+        val start = latestWindowStart
+        val dur = latestWindowDuration
+        val targetMs = start + ((x / width).coerceIn(0f, 1f) * dur).toLong()
         var bestIdx = 0
         var bestDist = Long.MAX_VALUE
-        timedPoints.forEachIndexed { idx, pt ->
-            val d = abs(pt.timestampMs - targetMs)
+        for (idx in pts.indices) {
+            val d = abs(pts[idx].timestampMs - targetMs)
             if (d < bestDist) {
                 bestDist = d
                 bestIdx = idx
@@ -271,13 +289,13 @@ fun SignalLineChart(
                     .fillMaxHeight()
                     .padding(vertical = 4.dp)
                     .semantics { contentDescription = chartA11ySummary }
-                    .pointerInput(timedPoints, windowStartMs, windowDurationMs) {
+                    .pointerInput(metric, chartTimeRange) {
                         detectTapGestures { offset ->
                             val idx = nearestIndexForX(offset.x, size.width.toFloat())
                             scrubbedIndex = if (scrubbedIndex == idx) null else idx
                         }
                     }
-                    .pointerInput(timedPoints, windowStartMs, windowDurationMs) {
+                    .pointerInput(metric, chartTimeRange) {
                         detectHorizontalDragGestures(
                             onDragStart = { offset ->
                                 scrubbedIndex = nearestIndexForX(offset.x, size.width.toFloat())
@@ -316,14 +334,15 @@ fun SignalLineChart(
 
                         val strokePath = Path()
                         val fillPath = Path()
-                        var singlePoint: Offset? = null
+                        val isolatedPoints = ArrayList<Offset>()
                         if (timedPoints.size == 1) {
-                            singlePoint = mapPt(timedPoints.first())
+                            isolatedPoints.add(mapPt(timedPoints.first()))
                         } else if (timedPoints.size > 1) {
                             val firstOffset = mapPt(timedPoints.first())
                             var segmentStartX = firstOffset.x
                             var prevOffset = firstOffset
                             var prevTs = timedPoints.first().timestampMs
+                            var segmentCount = 1
 
                             strokePath.moveTo(firstOffset.x, firstOffset.y)
                             fillPath.moveTo(firstOffset.x, height)
@@ -333,6 +352,9 @@ fun SignalLineChart(
                                 val pt = timedPoints[i]
                                 val currOffset = mapPt(pt)
                                 if (pt.timestampMs - prevTs > maxGapMs) {
+                                    if (segmentCount == 1) {
+                                        isolatedPoints.add(prevOffset)
+                                    }
                                     fillPath.lineTo(prevOffset.x, height)
                                     fillPath.lineTo(segmentStartX, height)
                                     fillPath.close()
@@ -340,12 +362,17 @@ fun SignalLineChart(
                                     strokePath.moveTo(currOffset.x, currOffset.y)
                                     fillPath.moveTo(currOffset.x, height)
                                     fillPath.lineTo(currOffset.x, currOffset.y)
+                                    segmentCount = 1
                                 } else {
                                     strokePath.lineTo(currOffset.x, currOffset.y)
                                     fillPath.lineTo(currOffset.x, currOffset.y)
+                                    segmentCount++
                                 }
                                 prevOffset = currOffset
                                 prevTs = pt.timestampMs
+                            }
+                            if (segmentCount == 1) {
+                                isolatedPoints.add(prevOffset)
                             }
                             fillPath.lineTo(prevOffset.x, height)
                             fillPath.lineTo(segmentStartX, height)
@@ -391,12 +418,13 @@ fun SignalLineChart(
                             )
                             drawLine(solidGridColor, Offset(0f, height), Offset(width, height), gridStrokePx)
 
-                            if (singlePoint != null) {
-                                drawCircle(color = metricColor, radius = 4.dp.toPx(), center = singlePoint)
-                                drawCircle(color = dotCenterColor, radius = 2.dp.toPx(), center = singlePoint)
-                            } else if (timedPoints.size > 1) {
+                            if (timedPoints.size > 1) {
                                 drawPath(path = fillPath, color = metricColor.copy(alpha = 0.08f))
                                 drawPath(path = strokePath, color = metricColor, style = lineStroke)
+                            }
+                            for (pt in isolatedPoints) {
+                                drawCircle(color = metricColor, radius = 4.dp.toPx(), center = pt)
+                                drawCircle(color = dotCenterColor, radius = 2.dp.toPx(), center = pt)
                             }
                         }
                     }
