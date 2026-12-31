@@ -2,6 +2,25 @@
 
 All notable changes to **ZTE MC7500 ODU Monitor** are documented in this file.
 
+## [1.10.0] - 2026-12-31
+
+### Added
+- **Monitoring presets & chart styles**: adds `Compact`, `Daily`, `Pointing`, `Diagnostic`, and `Custom` snapshot presets, plus per-card `Line`, `Bars` (stacked DL/UL, preserves `SINR 0 dB`), `Gauge` (needle-free 3-in-1 arc gauges for RSRP/SINR/RSRQ), and `Numbers` styles.
+- **Appearance skins, accent palettes & Glance sync**: adds `OLED Black`, `Ocean / Emerald / Amber / Slate / Dynamic` (Android 12+) accent palettes synced to both Glance widgets, and `Compact / Normal / Large` density and text scaling.
+- **RAM-only history mode**: adds a **Save history to storage** toggle in **Settings -> Storage** (`0 bytes` written to SQLite when off, keeping up to `900` samples / `15m` in RAM while preserving existing DB rows).
+- **ODU control & Watchdog safety**: adds preset ping hosts (`1.1.1.1`, `8.8.8.8`, `9.9.9.9`, `google.com`), host validation, DNS/ICMP **Check host** probing, and boot-loop protection blocking **Apply** on unreachable or unverified custom hosts.
+- **Throughput offline shortcut**: adds clickable `NO INTERNET` tag, banner, and collapsed readout on the Throughput card linking straight to **ODU -> Internet settings**.
+
+### Changed
+- **Compact Edit Mode reorder**: replaces drag-and-drop (`CardReorderState`) with a single-screen 6-card list using `↑` / `↓` buttons, visible-item counts (`X/Y`), inline `Gateway -> Items X/10`, and focused live preview.
+- **Adaptive time-range bar**: hides automatically when all visible cards use `Gauge` or `Numbers`, and narrows to `1m | 5m | 15m` with auto-clamp when storage saving is off.
+- **Anti-spam controls & UI polish**: reorganizes **Settings -> Display** into 3 groups, disables no-op **Apply** / **Unlock all** / **Lock Cell** actions, adds a silent 2s cooldown on radio actions, aligns active `Network Mode` button styling with `Lock Band`, and rewrites the auto-reboot schedule firmware note in plain language.
+- **Resource & architecture cleanup**: introduces singleton `AppContainer`, `singleTop` launch mode, `ON_START`/`ON_STOP` UI polling release, WorkManager cancellation while `OduMonitorService` is active, placed-widget Glance checks, notification deduplication, `onTrimMemory` cleanup, SQLite `1m` query limit, and zero-allocation chart loops.
+
+### Fixed
+- **Dynamic accent active text in Light mode**: replaces hardcoded `PaleBlueInk`, `PaleBlue`, and `PaleBlueNight` usages with theme `primary` and `primaryContainer` across tabs, the time-range bar, RF metric labels, throughput labels, and status banners.
+- **Screen-off chart continuity**: raises the `maxGapMs` floor from `15s` to `45s` in `SignalLineChart` and `ThroughputTrendChart` and renders isolated single points so `~15s` screen-off samples remain visible.
+
 ## [1.9.0] - 2026-12-28
 
 ### Added

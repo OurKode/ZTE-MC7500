@@ -236,6 +236,21 @@ Services overview:
 
 All modification endpoints require an active session token.
 
+### Write payload contract
+
+Radio write calls are verified directly against the MC7500 (`MC8830` firmware) web UI (`service_rpc.js` / `developer_options.js`), which supersedes `zte-script-ng.js` where they differ. The payload builders live in `data/remote/UbusPayloads.kt` and are covered by unit tests:
+
+| Action | ubus method | Keys |
+| --- | --- | --- |
+| Bearer mode | `nwinfo_set_netselect` | `net_select` |
+| 4G band lock | `nwinfo_set_lte_ext_band` | `lte_band` |
+| 5G SA band lock | `nwinfo_set_sa_bandlock` | `nr5g_sa_band_lock` |
+| 5G NSA band lock | `nwinfo_set_sa_bandlock` | `nr5g_band`, `nr5g_type` (`"1"`) |
+| 4G cell lock | `nwinfo_lock_lte_cell` | `lock_lte_pci`, `lock_lte_earfcn`, `source_module` |
+| 5G cell lock | `nwinfo_lock_nr_cell` | `lock_nr_pci`, `lock_nr_earfcn`, `lock_nr_cell_band`, `source_module` |
+
+All values are sent as strings (`source_module` is `"web"`). Unlocking a cell sends the same call with zeroes. These payloads are verified statically against the router's JS and unit tests; no write was executed against a live ODU during development.
+
 ### Network Bearer Selection
 
 - **Service:** `zte_nwinfo_api`

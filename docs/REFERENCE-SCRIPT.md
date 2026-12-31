@@ -138,18 +138,14 @@ there is evidence otherwise.
 web session: the object exists, but the ACL refuses it. Do not rely on
 `system.reboot`.
 
-What **is** available is the device's own reboot scheduler, readable through
-`zwrt_mc.device.manager` / `get_device_info`:
+What **is** available is the device's own reboot scheduler:
 
-```
-reboot_schedule_enable, reboot_schedule_mode, reboot_dow,
-reboot_hour1, reboot_min1, reboot_timeframe_hours1, reboot_random_min1,
-reboot_dod, reboot_hour2, reboot_min2, ... (up to 3 schedules)
-poweronoff_schedule_enable, poweron_schedule_hour/min,
-poweroff_schedule_hour/min, WatchDog_Setting_Option
-```
-
-That is the safe reboot path: set a schedule, do not press a button.
+- **Read (verified on live MC7500 `service_rpc.js` `getRebootInfo`):** `uci get {"config":"zwrt_zte_mc","section":"reboot_schedule"}` returning `reboot_schedule_enable`, `reboot_schedule_mode` (`"1"` = week, `"2"` = day per `config.js` `restartScheduleRules`), `reboot_dow`, `reboot_dod`, `reboot_hour1`, `reboot_min1`, `reboot_hour2`, `reboot_min2`, `reboot_timeframe_hours1`, `reboot_timeframe_hours2`.
+- **Write (`setRebootScheduleFixTime`):** `zwrt_mc.device.manager` / `set_device_info` wrapped under `deviceInfoList`.
+- **Verified firmware quirk (`BD_XLIDESMC7500`, 2026-12-31):** after every ODU reboot, `reboot_schedule_enable` flips back to `"0"` while the saved schedule (`reboot_dow`, `reboot_hour1`, `reboot_min1`, `reboot_schedule_mode`) remains preserved in UCI.
+- **`poweronoff_schedule_*`:** `0` references in MC7500 `service_rpc.js` and absent from `menu.js` (hidden in app UI).
+- **Watchdog (`getWatchDogSetting` / `setWatchDogSetting`):** read via `uci get zwrt_router watchdog` (`enable`, `url`, `time_gap`, `ping_times`), write via `zwrt_router.api` / `router_set_watchdog` (integer `enable`, `ping_times`, `time_gap`, string `url`).
+- **Logs (`router_get_syslog`):** no live plain-text watchdog log RPC exists; MC7500 exports compressed `tar` archives via `router_get_syslog` (`tar_keylog: "tar"`, checked with `router_get_status.tar_keylog_result`) for modes `all`, `wan_connect`, `sms`, `wlan`, `router`.
 
 ### Actual `get_device_info` response shape
 
