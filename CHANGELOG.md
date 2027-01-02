@@ -2,6 +2,25 @@
 
 All notable changes to **ZTE MC7500 ODU Monitor** are documented in this file.
 
+## [1.10.1] - 2027-01-02
+
+### Changed
+- **Smaller app size**: replaced the full icon library with only the icons used in the app.
+- **Smoother charts and widgets**: cached older chart history so refreshes do less work, and cut down unnecessary home-screen widget redraws during live monitoring.
+- **Consistent time & language handling**: unified clock formatting across charts, banners, and widgets, and kept the in-app language setting from affecting default formatting elsewhere.
+
+### Fixed
+- **Faster offline status**: stopped retrying or switching to Guest RF mode when the router times out or cannot be reached, so offline states appear faster.
+- **Safer mobile data reconnect**: finishes turning cellular data back on even if you leave the screen during a reconnect.
+- **Reliable background startup**: prevents crashes if Android blocks monitoring from starting in the background or after a reboot.
+- **Clearer errors & clean cancellations**: keeps translated login and router error messages intact, and cleanly cancels pending update downloads and host checks when interrupted.
+- **Widgets stay current**: ignores older readings after a newer refresh and updates widgets immediately after a manual refresh.
+
+### Security
+- **Safer in-app updates**: requires a valid SHA-256 checksum before offering or installing updates, limits update info size, and blocks unexpected redirects or links with embedded credentials.
+- **Stronger router connection protection**: tightens certificate pinning on first connection, rejects unverified connections and unexpected redirects, caps router response sizes, and rejects invalid router addresses.
+- **Login & watchdog safety**: stopped showing session details in the login success message, and checks watchdog ping hosts before sending them to the router.
+
 ## [1.10.0] - 2026-12-31
 
 ### Added
