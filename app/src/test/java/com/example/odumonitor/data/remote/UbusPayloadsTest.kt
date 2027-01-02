@@ -7,11 +7,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/**
- * Locks the write payloads to the contract in the vendor script. A silent rename
- * here is what breaks band lock on real hardware, and it breaks it in a way the
- * UI cannot report, so the key names are asserted literally.
- */
+/** Locks write payload key names and value types to the MC7500 firmware contract. */
 class UbusPayloadsTest {
 
     private fun fields(payload: String) = Json.parseToJsonElement(payload).jsonObject
@@ -70,7 +66,6 @@ class UbusPayloadsTest {
 
     @Test
     fun `4g band mask sets one bit per band index`() {
-        // Bit n-1 keeps the mask human-checkable: B1 -> 1, B3 -> 4, B40 -> 2^39.
         assertEquals(1L, FrequencyConverter.calculate4gBandMask(listOf(1)))
         assertEquals(4L, FrequencyConverter.calculate4gBandMask(listOf(3)))
         assertEquals(1L or 4L or 128L, FrequencyConverter.calculate4gBandMask(listOf(1, 3, 8)))
@@ -168,5 +163,12 @@ class UbusPayloadsTest {
         val inner = obj.getValue("deviceInfoList").jsonObject
         assertEquals("1", inner.getValue("reboot_schedule_enable").jsonPrimitive.content)
         assertEquals("4", inner.getValue("reboot_hour1").jsonPrimitive.content)
+    }
+
+    @Test
+    fun `network select escapes special JSON characters safely`() {
+        val special = "LTE\"\\test\nmode"
+        val obj = fields(UbusPayloads.networkSelect(special))
+        assertEquals(special, obj.getValue("net_select").jsonPrimitive.content)
     }
 }

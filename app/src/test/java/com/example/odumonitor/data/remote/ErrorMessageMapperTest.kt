@@ -68,4 +68,24 @@ class ErrorMessageMapperTest {
         val lockout = "Router login is temporarily locked. Try again in 45 seconds."
         assertEquals(lockout, ErrorMessageMapper.toUserMessage(null, IOException(lockout)))
     }
+
+    @Test
+    fun `preserves localized typed API exceptions without English matching`() {
+        val idUserFacing = "Kata sandi router belum dikonfigurasi."
+        val idBadCreds = "Kredensial salah (kode respons router 3)."
+        val idLocked = "Login router terkunci sementara. Coba lagi dalam 30 detik."
+
+        assertEquals(
+            idUserFacing,
+            ErrorMessageMapper.toUserMessage(null, OduApiService.UserFacingApiException(idUserFacing))
+        )
+        assertEquals(
+            idBadCreds,
+            ErrorMessageMapper.toUserMessage(null, OduApiService.BadCredentialsException(idBadCreds))
+        )
+        assertEquals(
+            idLocked,
+            ErrorMessageMapper.toUserMessage(null, OduApiService.LoginLockedException(30, idLocked))
+        )
+    }
 }

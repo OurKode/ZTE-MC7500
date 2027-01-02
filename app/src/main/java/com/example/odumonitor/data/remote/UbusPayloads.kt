@@ -6,72 +6,64 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /**
- * Request bodies for the zte_nwinfo_api, zwrt_data, zwrt_router.api, and
- * zwrt_mc.device.manager write methods, kept as pure functions so exact key
- * names can be asserted in unit tests. Payloads match the MC7500 (MC8830
- * firmware) web UI (service_rpc.js / developer_options.js).
+ * Pure builders for MC7500 (MC8830 firmware) ubus write payloads. Exact key names and
+ * value types match `service_rpc.js` and `developer_options.js`.
  */
 object UbusPayloads {
 
     val ANTENNA_MODES = listOf("auto", "front_directional", "rear_directional", "omni")
 
-    /** nwinfo_set_netselect: bearer mode identifier as a string. */
-    fun networkSelect(mode: String): String = """{"net_select":"$mode"}"""
+    fun networkSelect(mode: String): String =
+        buildJsonObject { put("net_select", mode) }.toString()
 
-    /**
-     * nwinfo_set_lte_ext_band: comma-separated LTE band numbers (e.g. "1,3,8,40").
-     * Verified on MC7500 developer_options.js (nwinfo_set_gwl_bandlock is not exposed).
-     */
+    // MC7500 firmware does not expose nwinfo_set_gwl_bandlock.
     fun lock4gBands(bandsCommaSeparated: String): String =
-        """{"lte_band":"$bandsCommaSeparated"}"""
+        buildJsonObject { put("lte_band", bandsCommaSeparated) }.toString()
 
-    /**
-     * nwinfo_set_sa_bandlock: comma-separated 5G NR SA band numbers (e.g. "1,3,28,40,78").
-     * Verified on MC7500 developer_options.js (nwinfo_set_nrbandlock is not exposed).
-     */
+    // MC7500 firmware does not expose nwinfo_set_nrbandlock.
     fun lock5gBands(bandsCommaSeparated: String): String =
-        """{"nr5g_sa_band_lock":"$bandsCommaSeparated"}"""
+        buildJsonObject { put("nr5g_sa_band_lock", bandsCommaSeparated) }.toString()
 
-    /**
-     * nwinfo_set_sa_bandlock (NSA): comma-separated 5G NR NSA band numbers with nr5g_type="1".
-     * Verified directly from MC7500 developer_options.js (`saveNr5gNsa` -> `setNr5gSaOrNsaBandSelect`).
-     */
     fun lock5gNsaBands(bandsCommaSeparated: String): String =
-        """{"nr5g_band":"$bandsCommaSeparated","nr5g_type":"1"}"""
+        buildJsonObject {
+            put("nr5g_band", bandsCommaSeparated)
+            put("nr5g_type", "1")
+        }.toString()
 
-    /** nwinfo_lock_lte_cell: PCI and EARFCN as strings plus source_module. Zero means unlock. */
+    /** Zero values unlock the cell. */
     fun lock4gCell(pci: Int, earfcn: Int): String =
-        """{"lock_lte_pci":"$pci","lock_lte_earfcn":"$earfcn","source_module":"web"}"""
+        buildJsonObject {
+            put("lock_lte_pci", pci.toString())
+            put("lock_lte_earfcn", earfcn.toString())
+            put("source_module", "web")
+        }.toString()
 
-    /**
-     * nwinfo_lock_nr_cell: the firmware accepts lock_nr_pci / lock_nr_earfcn /
-     * lock_nr_cell_band as strings plus source_module. Zero means unlock.
-     */
+    /** Zero values unlock the cell. */
     fun lock5gCell(pci: Int, earfcn: Int, band: Int): String =
-        """{"lock_nr_pci":"$pci","lock_nr_earfcn":"$earfcn","lock_nr_cell_band":"$band","source_module":"web"}"""
+        buildJsonObject {
+            put("lock_nr_pci", pci.toString())
+            put("lock_nr_earfcn", earfcn.toString())
+            put("lock_nr_cell_band", band.toString())
+            put("source_module", "web")
+        }.toString()
 
-    /**
-     * nwinfo_reset_band_cell_setting: clears all band and cell locks in one call.
-     * Verified in MC7500 service_rpc.js (`setNetworkUnlock` + `network_unlock_confirm`).
-     */
     fun resetBandAndCellSettings(): String = "{}"
 
-    /**
-     * nwinfo_set_odu_as_mode: switches ODU antenna mode (debugging; resets on reboot).
-     */
     fun setAntennaMode(mode: String): String {
         require(mode in ANTENNA_MODES) { "Unsupported antenna mode: $mode" }
-        return """{"odu_as_mode":"$mode"}"""
+        return buildJsonObject { put("odu_as_mode", mode) }.toString()
     }
 
-    /** zwrt_data / set_wwaniface: bring cellular data session up (true) or down (false). */
     fun setWwanEnabled(enabled: Boolean): String =
-        """{"source_module":"web","cid":1,"enable":${if (enabled) 1 else 0}}"""
+        buildJsonObject {
+            put("source_module", "web")
+            put("cid", 1)
+            put("enable", if (enabled) 1 else 0)
+        }.toString()
 
-    /** zwrt_mc.device.manager / device_reboot & device_poweroff. */
-    fun devicePowerAction(): String = """{"moduleName":"web"}"""
+    fun devicePowerAction(): String =
+        buildJsonObject { put("moduleName", "web") }.toString()
 
-    /** zwrt_router.api / router_set_watchdog. */
     fun setWatchdog(
         enabled: Boolean,
         url: String = "",
@@ -86,7 +78,6 @@ object UbusPayloads {
         }
     }.toString()
 
-    /** zwrt_mc.device.manager / set_device_info: wraps key/value map under deviceInfoList. */
     fun setDeviceInfo(fields: Map<String, String>): String {
         val inner = JsonObject(fields.mapValues { JsonPrimitive(it.value) })
         return buildJsonObject {

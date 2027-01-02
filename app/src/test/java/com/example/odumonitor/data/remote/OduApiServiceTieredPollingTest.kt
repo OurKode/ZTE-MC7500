@@ -184,4 +184,120 @@ class OduApiServiceTieredPollingTest {
         assertTrue(secondHadClose)
         assertEquals("ENDC", result.netInfo.networkType)
     }
+
+    @Test
+    fun `guest poll does not retry on timeout`() = runTest {
+        var attempts = 0
+        val interceptor = Interceptor {
+            attempts++
+            throw java.net.SocketTimeoutException("connect timed out")
+        }
+        val guestCreds = creds.copy(isLoginEnabled = false, password = "")
+        val api = OduApiService(context = null, client = OkHttpClient.Builder().addInterceptor(interceptor).build())
+
+        val result = api.fetchTelemetry(guestCreds)
+
+        assertTrue(result.isFailure)
+        assertEquals(1, attempts)
+    }
+
+    @Test
+    fun `authenticated login timeout short-circuits without guest fallback`() = runTest {
+        var attempts = 0
+        val interceptor = Interceptor {
+            attempts++
+            throw java.net.SocketTimeoutException("connect timed out")
+        }
+        val api = OduApiService(context = null, client = OkHttpClient.Builder().addInterceptor(interceptor).build())
+
+        val result = api.fetchTelemetry(creds)
+
+        assertTrue(result.isFailure)
+        assertEquals(1, attempts)
+    }
+
+    @Test
+    fun `authenticated fetch timeout does not fall back to guest polling`() = runTest {
+        var telemetryAttempts = 0
+        val interceptor = Interceptor { chain ->
+            val request = chain.request()
+            val buffer = Buffer()
+            request.body?.writeTo(buffer)
+            val arr = Json.parseToJsonElement(buffer.readUtf8()).jsonArray
+            val firstMethod = arr.first().jsonObject.getValue("params").jsonArray[2].jsonPrimitive.content
+            if (firstMethod == "nwinfo_get_netinfo") {
+                telemetryAttempts++
+                throw java.net.SocketTimeoutException("read timed out")
+            }
+            val respJson = arr.map { el ->
+                val id = el.jsonObject.getValue("id").jsonPrimitive.content
+                val method = el.jsonObject.getValue("params").jsonArray[2].jsonPrimitive.content
+                when (method) {
+                    "web_login_info" -> """{"jsonrpc":"2.0","id":$id,"result":[0,{"zte_web_sault":"SALT"}]}"""
+                    "web_login" -> """{"jsonrpc":"2.0","id":$id,"result":[0,{"result":0,"ubus_rpc_session":"tok_timeout"}]}"""
+                    "web_developer_option_login" -> """{"jsonrpc":"2.0","id":$id,"result":[0,{"result":0}]}"""
+                    else -> """{"jsonrpc":"2.0","id":$id,"result":[0,{}]}"""
+                }
+            }.joinToString(prefix = "[", postfix = "]", separator = ",")
+            Response.Builder()
+                .request(request)
+                .protocol(Protocol.HTTP_1_1)
+                .code(200)
+                .message("OK")
+                .body(respJson.toResponseBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+        }
+        val api = OduApiService(context = null, client = OkHttpClient.Builder().addInterceptor(interceptor).build())
+
+        val result = api.fetchTelemetry(creds)
+
+        assertTrue(result.isFailure)
+        assertEquals(1, telemetryAttempts)
+    }
+
+    @Test
+    fun `authenticated fetch session failure still falls back to guest polling`() = runTest {
+        val tokensSeen = mutableListOf<String>()
+        val interceptor = Interceptor { chain ->
+            val request = chain.request()
+            val buffer = Buffer()
+            request.body?.writeTo(buffer)
+            val arr = Json.parseToJsonElement(buffer.readUtf8()).jsonArray
+            val firstParams = arr.first().jsonObject.getValue("params").jsonArray
+            val firstToken = firstParams[0].jsonPrimitive.content
+            val firstMethod = firstParams[2].jsonPrimitive.content
+            if (firstMethod == "nwinfo_get_netinfo") {
+                tokensSeen.add(firstToken)
+            }
+            val respJson = arr.map { el ->
+                val id = el.jsonObject.getValue("id").jsonPrimitive.content
+                val token = el.jsonObject.getValue("params").jsonArray[0].jsonPrimitive.content
+                val method = el.jsonObject.getValue("params").jsonArray[2].jsonPrimitive.content
+                when {
+                    method == "web_login_info" -> """{"jsonrpc":"2.0","id":$id,"result":[0,{"zte_web_sault":"SALT"}]}"""
+                    method == "web_login" -> """{"jsonrpc":"2.0","id":$id,"result":[0,{"result":0,"ubus_rpc_session":"tok_exp"}]}"""
+                    method == "web_developer_option_login" -> """{"jsonrpc":"2.0","id":$id,"result":[0,{"result":0}]}"""
+                    method == "nwinfo_get_netinfo" && token != "00000000000000000000000000000000" ->
+                        """{"jsonrpc":"2.0","id":$id,"error":{"code":-32002,"message":"Access denied"}}"""
+                    method == "nwinfo_get_netinfo" ->
+                        """{"jsonrpc":"2.0","id":$id,"result":[0,{"network_type":"ENDC"}]}"""
+                    else -> """{"jsonrpc":"2.0","id":$id,"result":[0,{}]}"""
+                }
+            }.joinToString(prefix = "[", postfix = "]", separator = ",")
+            Response.Builder()
+                .request(request)
+                .protocol(Protocol.HTTP_1_1)
+                .code(200)
+                .message("OK")
+                .body(respJson.toResponseBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+        }
+        val api = OduApiService(context = null, client = OkHttpClient.Builder().addInterceptor(interceptor).build())
+
+        val result = api.fetchTelemetry(creds).getOrThrow()
+
+        assertEquals(false, result.isLoggedIn)
+        assertEquals("ENDC", result.netInfo.networkType)
+        assertTrue(tokensSeen.contains("00000000000000000000000000000000"))
+    }
 }

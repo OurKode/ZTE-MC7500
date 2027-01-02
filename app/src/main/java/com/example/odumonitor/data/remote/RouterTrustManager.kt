@@ -9,16 +9,9 @@ import javax.net.ssl.SSLEngine
 import javax.net.ssl.X509ExtendedTrustManager
 
 /**
- * Trust manager for the router's self-signed certificate.
- *
- * The chain itself cannot be validated because no public CA signs the router, so this
- * replaces chain validation with certificate pinning: the first leaf certificate seen
- * for a peer is recorded and later connections must present the same one. The router
- * keeps working with its own certificate while a swapped certificate from an attacker
- * on the same network is rejected.
- *
- * A null [pins] checker (for example on a plain JVM test) keeps the old accept-any
- * behaviour; production always supplies a store.
+ * Replaces CA chain validation with trust-on-first-use (TOFU) leaf certificate pinning
+ * for the router's self-signed certificate. Passing null [pins] is allowed only for
+ * plain JVM tests; production always supplies a persistent pin store.
  */
 internal class RouterTrustManager(
     private val pins: CertificatePinChecker?
@@ -41,8 +34,6 @@ internal class RouterTrustManager(
     }
 
     override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {
-        // No peer information available: only a certificate that is already pinned
-        // may pass, so this overload cannot become a bypass.
         verify(chain, host = null)
     }
 
@@ -77,33 +68,35 @@ internal class RouterTrustManager(
     }
 }
 
-/**
- * Pure pin decision, separated from the TLS plumbing so it can be tested without a
- * real certificate chain or socket.
- */
+/** Pure TOFU pin verification logic decoupled from TLS sockets for JVM unit tests. */
 internal object CertificatePinVerifier {
+    private val tofuLock = Any()
 
     fun verify(pins: CertificatePinChecker, host: String?, fingerprint: String) {
         if (host.isNullOrBlank()) {
-            if (pins.hasPins() && !pins.anyPinMatches(fingerprint)) {
+            if (!pins.hasPins()) {
+                throw CertificateException("Cannot verify router certificate without peer host")
+            }
+            if (!pins.anyPinMatches(fingerprint)) {
                 throw CertificateException("The router certificate does not match any pinned certificate")
             }
             return
         }
 
-        val pinned = pins.pinFor(host)
-        if (pinned == null) {
-            // First contact with this peer: remember it. This is the trust-on-first-use
-            // step; everything after it is a strict comparison.
-            pins.storePin(host, fingerprint)
-            return
-        }
+        // Serialize check-and-store so concurrent first-contact handshakes cannot race.
+        synchronized(tofuLock) {
+            val pinned = pins.pinFor(host)
+            if (pinned == null) {
+                pins.storePin(host, fingerprint)
+                return
+            }
 
-        if (!pinned.equals(fingerprint, ignoreCase = true)) {
-            throw CertificateException(
-                "The router certificate for $host changed. If the router was reset or " +
-                    "replaced, forget the pinned certificate in Settings."
-            )
+            if (!pinned.equals(fingerprint, ignoreCase = true)) {
+                throw CertificateException(
+                    "The router certificate for $host changed. If the router was reset or " +
+                        "replaced, forget the pinned certificate in Settings."
+                )
+            }
         }
     }
 }

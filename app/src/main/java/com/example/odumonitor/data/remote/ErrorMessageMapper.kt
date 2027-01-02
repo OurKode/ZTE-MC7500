@@ -11,10 +11,7 @@ import java.security.cert.CertificateException
 import javax.net.ssl.SSLException
 import javax.net.ssl.SSLHandshakeException
 
-/**
- * Translates raw network, TLS, JSON-RPC, and router exceptions into concise,
- * actionable user-facing copy. Technical details remain in Logcat only.
- */
+/** Maps network, TLS, serialization, and router exceptions to user-facing messages. */
 object ErrorMessageMapper {
 
     fun toUserMessage(context: Context?, throwable: Throwable?): String {
@@ -64,6 +61,15 @@ object ErrorMessageMapper {
                 R.string.err_unexpected_response,
                 "Received an unexpected response from the router."
             )
+        }
+
+        val typedUserError = causes.firstOrNull {
+            it is OduApiService.BadCredentialsException ||
+                it is OduApiService.LoginLockedException ||
+                it is OduApiService.UserFacingApiException
+        }
+        if (typedUserError != null && !typedUserError.message.isNullOrBlank()) {
+            return typedUserError.message!!
         }
 
         val rawMsg = throwable?.message.orEmpty()

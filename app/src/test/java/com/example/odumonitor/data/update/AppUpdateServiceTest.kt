@@ -101,6 +101,7 @@ class AppUpdateServiceTest {
 
     @Test
     fun checkForUpdateRejectsUntrustedDownloadHost() = runTest {
+        val digest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
         val json = """
             {
               "tag_name": "v1.8.0",
@@ -110,7 +111,8 @@ class AppUpdateServiceTest {
                 {
                   "name": "app-release.apk",
                   "browser_download_url": "https://evil.example.com/app-release.apk",
-                  "size": 100
+                  "size": 100,
+                  "digest": "sha256:$digest"
                 }
               ]
             }
@@ -118,10 +120,85 @@ class AppUpdateServiceTest {
 
         val result = AppUpdateService(client = clientReturning(body = json)).checkForUpdate("1.7.6")
         assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull()?.message?.contains("download URL") == true)
     }
 
     @Test
-    fun downloadApkVerifiesSha256AndFailsOnMismatch() = runTest {
+    fun checkForUpdateRejectsMissingOrInvalidSha256() = runTest {
+        val missingDigestJson = """
+            {
+              "tag_name": "v1.8.0",
+              "draft": false,
+              "prerelease": false,
+              "assets": [
+                {
+                  "name": "app-release.apk",
+                  "browser_download_url": "https://github.com/OurKode/ZTE-MC7500/releases/download/v1.8.0/app-release.apk",
+                  "size": 100
+                }
+              ]
+            }
+        """.trimIndent()
+        val badDigestJson = missingDigestJson.replace(
+            "\"size\": 100",
+            "\"size\": 100, \"digest\": \"sha256:not-valid\""
+        )
+
+        val missingResult = AppUpdateService(client = clientReturning(body = missingDigestJson)).checkForUpdate("1.7.6")
+        val badResult = AppUpdateService(client = clientReturning(body = badDigestJson)).checkForUpdate("1.7.6")
+        assertTrue(missingResult.isFailure)
+        assertTrue(missingResult.exceptionOrNull()?.message?.contains("SHA-256") == true)
+        assertTrue(badResult.isFailure)
+        assertTrue(badResult.exceptionOrNull()?.message?.contains("SHA-256") == true)
+    }
+
+    @Test
+    fun isAllowedDownloadUrlRejectsWildcardGithubUserContentHosts() {
+        assertTrue(AppUpdateService.isAllowedDownloadUrl("https://github.com/OurKode/ZTE-MC7500/releases/download/v1.8.0/app-release.apk"))
+        assertTrue(AppUpdateService.isAllowedDownloadUrl("https://api.github.com/repos/OurKode/ZTE-MC7500/releases/latest"))
+        assertTrue(AppUpdateService.isAllowedDownloadUrl("https://objects.githubusercontent.com/asset"))
+        assertTrue(AppUpdateService.isAllowedDownloadUrl("https://release-assets.githubusercontent.com/asset"))
+
+        assertTrue(!AppUpdateService.isAllowedDownloadUrl("https://raw.githubusercontent.com/OurKode/ZTE-MC7500/main/app.apk"))
+        assertTrue(!AppUpdateService.isAllowedDownloadUrl("https://evil.githubusercontent.com/app.apk"))
+        assertTrue(!AppUpdateService.isAllowedDownloadUrl("http://github.com/OurKode/ZTE-MC7500/releases/download/v1.8.0/app-release.apk"))
+        assertTrue(!AppUpdateService.isAllowedDownloadUrl("https://user:pass@github.com/OurKode/ZTE-MC7500/releases/download/v1.8.0/app-release.apk"))
+    }
+
+    @Test
+    fun checkForUpdateRejectsWildcardDownloadHost() = runTest {
+        val digest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        val json = """
+            {
+              "tag_name": "v1.8.0",
+              "draft": false,
+              "prerelease": false,
+              "assets": [
+                {
+                  "name": "app-release.apk",
+                  "browser_download_url": "https://raw.githubusercontent.com/OurKode/ZTE-MC7500/main/app-release.apk",
+                  "size": 100,
+                  "digest": "sha256:$digest"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val result = AppUpdateService(client = clientReturning(body = json)).checkForUpdate("1.7.6")
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull()?.message?.contains("download URL") == true)
+    }
+
+    @Test
+    fun checkForUpdateRejectsOversizedJsonResponse() = runTest {
+        val oversized = " ".repeat(2 * 1024 * 1024 + 1)
+        val result = AppUpdateService(client = clientReturning(body = oversized)).checkForUpdate("1.7.6")
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull()?.message?.contains("maximum allowed size") == true)
+    }
+
+    @Test
+    fun downloadApkVerifiesSha256AndFailsOnMismatchOrMissingDigest() = runTest {
         val payload = "fake-apk-bytes".toByteArray()
         val goodHash = sha256Hex(payload)
         val badHash = "0".repeat(64)
@@ -148,6 +225,11 @@ class AppUpdateServiceTest {
             val badInfo = goodInfo.copy(expectedSha256 = badHash)
             val failResult = service.downloadApk(badInfo, tempDir) { _, _, _ -> }
             assertTrue(failResult.isFailure)
+
+            val missingInfo = goodInfo.copy(expectedSha256 = null)
+            val missingResult = service.downloadApk(missingInfo, tempDir) { _, _, _ -> }
+            assertTrue(missingResult.isFailure)
+            assertTrue(missingResult.exceptionOrNull()?.message?.contains("SHA-256") == true)
         } finally {
             tempDir.deleteRecursively()
         }
@@ -155,6 +237,8 @@ class AppUpdateServiceTest {
 
     @Test
     fun downloadApkRejectsUntrustedRedirectHost() = runTest {
+        val payload = "evil".toByteArray()
+        val validHash = sha256Hex(payload)
         val redirectingClient = OkHttpClient.Builder()
             .addInterceptor { chain ->
                 val evilRequest = chain.request().newBuilder()
@@ -165,7 +249,7 @@ class AppUpdateServiceTest {
                     .protocol(Protocol.HTTP_1_1)
                     .code(200)
                     .message("OK")
-                    .body("evil".toByteArray().toResponseBody("application/octet-stream".toMediaType()))
+                    .body(payload.toResponseBody("application/octet-stream".toMediaType()))
                     .build()
             }
             .build()
@@ -178,11 +262,50 @@ class AppUpdateServiceTest {
                 downloadUrl = "https://github.com/OurKode/ZTE-MC7500/releases/download/v1.8.0/app-release.apk",
                 htmlUrl = "",
                 assetName = "app-release.apk",
-                assetSizeBytes = 4L,
-                expectedSha256 = null
+                assetSizeBytes = payload.size.toLong(),
+                expectedSha256 = validHash
             )
             val result = AppUpdateService(client = redirectingClient).downloadApk(info, tempDir) { _, _, _ -> }
             assertTrue(result.isFailure)
+            assertTrue(result.exceptionOrNull()?.message?.contains("redirect") == true)
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun downloadApkRejectsHttp302RedirectBeforeFollowing() = runTest {
+        val requestedUrls = mutableListOf<String>()
+        val payload = "ok".toByteArray()
+        val redirectingClient = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                requestedUrls.add(chain.request().url.toString())
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(302)
+                    .message("Found")
+                    .header("Location", "https://evil.githubusercontent.com/app-release.apk")
+                    .body(ByteArray(0).toResponseBody("application/octet-stream".toMediaType()))
+                    .build()
+            }
+            .build()
+        val tempDir: File = Files.createTempDirectory("ota-302-test").toFile()
+        try {
+            val info = AppUpdateInfo(
+                versionName = "1.8.0",
+                tagName = "v1.8.0",
+                releaseNotes = "",
+                downloadUrl = "https://github.com/OurKode/ZTE-MC7500/releases/download/v1.8.0/app-release.apk",
+                htmlUrl = "",
+                assetName = "app-release.apk",
+                assetSizeBytes = payload.size.toLong(),
+                expectedSha256 = sha256Hex(payload)
+            )
+            val result = AppUpdateService(client = redirectingClient).downloadApk(info, tempDir) { _, _, _ -> }
+            assertTrue(result.isFailure)
+            assertEquals(1, requestedUrls.size)
+            assertTrue(result.exceptionOrNull()?.message?.contains("redirect") == true)
         } finally {
             tempDir.deleteRecursively()
         }

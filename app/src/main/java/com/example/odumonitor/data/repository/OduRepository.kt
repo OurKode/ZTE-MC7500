@@ -17,6 +17,7 @@ import com.example.odumonitor.data.remote.OduApiService
 import com.example.odumonitor.data.remote.UbusPayloads
 import com.example.odumonitor.util.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
 class OduRepository(
@@ -133,11 +134,7 @@ class OduRepository(
         return dbHelper?.getStorageStats() ?: StorageStats()
     }
 
-    /**
-     * Drops every pinned router certificate. The next HTTPS connection pins whatever
-     * certificate the router presents, which is the recovery path after a factory
-     * reset or a router replacement.
-     */
+    /** Clears all pinned router certificates; the next HTTPS handshake re-pins (TOFU). */
     fun forgetPinnedCertificates() {
         context?.let { CertificatePinStore(it).forgetAll() }
     }
@@ -223,8 +220,7 @@ class OduRepository(
             wanIpv6 = bundle.routerStatus?.wanIpv6,
             wanStatus = bundle.routerStatus?.currentWanStatus,
             wanMode = bundle.routerStatus?.opmsWanMode,
-            // An empty get_wwandst payload decodes successfully with null rates; that is
-            // still "no data", not a genuine 0 B/s reading.
+            // Empty get_wwandst decodes with null rates; treat as unavailable rather than 0 B/s.
             trafficAvailable = bundle.traffic?.let { it.realRxSpeed != null || it.realTxSpeed != null } == true,
             downloadSpeedBps = bundle.traffic?.realRxSpeed ?: 0L,
             uploadSpeedBps = bundle.traffic?.realTxSpeed ?: 0L,
@@ -421,9 +417,8 @@ class OduRepository(
     }
 
     /**
-     * Payload contract comes from the vendor script (lock_nr_pci, lock_nr_earfcn,
-     * lock_nr_cell_band, all sent as strings). The older nr5g_* key names are not
-     * accepted by this firmware, so they must not come back.
+     * Payload contract uses lock_nr_pci / lock_nr_earfcn / lock_nr_cell_band as strings.
+     * Legacy nr5g_* keys are rejected by this firmware.
      */
     suspend fun lock5gCell(pci: Int, earfcnOrArfcn: Int, bandNumber: Int): Result<Boolean> {
         val creds = currentCredentials()
@@ -448,10 +443,6 @@ class OduRepository(
         return lock5gCell(0, 0, 0)
     }
 
-    /**
-     * Resets all band and cell locks using the single verified MC7500 call
-     * (`nwinfo_reset_band_cell_setting`, confirmed in `service_rpc.js`).
-     */
     suspend fun resetAllLocks(): Result<Boolean> {
         return apiService.executeAuthenticatedCommand(
             creds = currentCredentials(),
@@ -487,33 +478,34 @@ class OduRepository(
         if (creds.password.isBlank()) {
             return Result.failure(java.io.IOException("This command needs a router login."))
         }
-        // Bringing WAN down can reset the router's ubus session or drop port 443 briefly
-        // (verified in live MC7500 logcat), so always attempt enable=1 with backoff instead
-        // of stranding the device offline after a transient disconnect error.
-        val down = setWwanEnabled(false)
-        val downErr = down.exceptionOrNull()
-        if (downErr is OduApiService.BadCredentialsException ||
-            downErr is OduApiService.LoginLockedException
-        ) {
-            return down
-        }
-        kotlinx.coroutines.delay(5_000L)
-        var lastResult: Result<Boolean> = Result.failure(java.io.IOException("Reconnect did not complete."))
-        repeat(4) { attempt ->
-            val up = setWwanEnabled(true)
-            if (up.isSuccess) return up
-            val upErr = up.exceptionOrNull()
-            if (upErr is OduApiService.BadCredentialsException ||
-                upErr is OduApiService.LoginLockedException
+        // Run down -> wait -> re-enable under NonCancellable so cancelling the UI scope
+        // cannot leave cellular data disabled after port 443 resets.
+        return withContext(NonCancellable) {
+            val down = setWwanEnabled(false)
+            val downErr = down.exceptionOrNull()
+            if (downErr is OduApiService.BadCredentialsException ||
+                downErr is OduApiService.LoginLockedException
             ) {
-                return up
+                return@withContext down
             }
-            lastResult = up
-            if (attempt < 3) {
-                kotlinx.coroutines.delay(4_000L)
+            kotlinx.coroutines.delay(5_000L)
+            var lastResult: Result<Boolean> = Result.failure(java.io.IOException("Reconnect did not complete."))
+            repeat(4) { attempt ->
+                val up = setWwanEnabled(true)
+                if (up.isSuccess) return@withContext up
+                val upErr = up.exceptionOrNull()
+                if (upErr is OduApiService.BadCredentialsException ||
+                    upErr is OduApiService.LoginLockedException
+                ) {
+                    return@withContext up
+                }
+                lastResult = up
+                if (attempt < 3) {
+                    kotlinx.coroutines.delay(4_000L)
+                }
             }
+            lastResult
         }
-        return lastResult
     }
 
     suspend fun rebootDevice(): Result<Boolean> {
@@ -542,6 +534,14 @@ class OduRepository(
         pingTimes: Int = 3,
         timeGapSec: Int = 60
     ): Result<Boolean> {
+        if (enabled) {
+            val validationError = com.example.odumonitor.ui.odu.validateWatchdogHost(url)
+            if (validationError != null) {
+                return Result.failure(
+                    IllegalArgumentException("Invalid watchdog host: $validationError")
+                )
+            }
+        }
         return apiService.executeAuthenticatedCommand(
             creds = currentCredentials(),
             service = "zwrt_router.api",

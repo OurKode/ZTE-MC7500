@@ -3,40 +3,39 @@ package com.example.odumonitor.data.local
 import android.content.Context
 
 /**
- * Trust-on-first-use certificate pins for the router.
- *
- * The router ships a self-signed certificate, so a public trust chain cannot be
- * validated. Instead the first certificate seen for a peer is remembered and every
- * later connection must present the same one. A different certificate is treated as
- * a possible man-in-the-middle, not as a routine renewal.
- *
- * Pins are keyed by the peer address used for the TLS socket, so they survive a
- * change to the configured host name and are kept per router.
+ * Trust-on-first-use (TOFU) certificate pins keyed by peer socket address.
+ * Any later certificate change is rejected until cleared by the user.
  */
 class CertificatePinStore(context: Context) : CertificatePinChecker {
 
     private val prefs = context.applicationContext
         .getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
 
+    @Synchronized
     override fun pinFor(host: String): String? = prefs.getString(key(host), null)
 
+    @Synchronized
     override fun storePin(host: String, fingerprint: String) {
         prefs.edit().putString(key(host), fingerprint.lowercase()).apply()
     }
 
+    @Synchronized
     override fun hasPins(): Boolean =
         prefs.all.keys.any { it.startsWith(KEY_PREFIX) }
 
+    @Synchronized
     override fun anyPinMatches(fingerprint: String): Boolean =
         prefs.all.entries.any { (name, value) ->
             name.startsWith(KEY_PREFIX) &&
                 (value as? String)?.equals(fingerprint, ignoreCase = true) == true
         }
 
+    @Synchronized
     fun forget(host: String) {
         prefs.edit().remove(key(host)).apply()
     }
 
+    @Synchronized
     fun forgetAll() {
         prefs.edit().clear().apply()
     }
@@ -49,10 +48,6 @@ class CertificatePinStore(context: Context) : CertificatePinChecker {
     }
 }
 
-/**
- * Storage the trust manager needs. Kept separate from [CertificatePinStore] so the
- * pinning decision can be unit tested on the JVM without Android preferences.
- */
 interface CertificatePinChecker {
     fun pinFor(host: String): String?
     fun storePin(host: String, fingerprint: String)

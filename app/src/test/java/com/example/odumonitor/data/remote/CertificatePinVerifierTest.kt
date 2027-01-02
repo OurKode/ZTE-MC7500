@@ -7,10 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.security.cert.CertificateException
 
-/**
- * The router certificate is self-signed, so pinning replaces chain validation. These
- * tests cover the decision that decides whether a TLS handshake is allowed.
- */
+/** Verifies TOFU pinning decisions without real sockets or certificate chains. */
 class CertificatePinVerifierTest {
 
     private class FakePins(
@@ -56,10 +53,12 @@ class CertificatePinVerifierTest {
     }
 
     @Test
-    fun unknownHostWithoutPins_isAcceptedOnce() {
+    fun unknownHostWithoutPins_isRejected() {
         val pins = FakePins()
 
-        CertificatePinVerifier.verify(pins, host = null, fingerprint = "aa11")
+        assertThrows(CertificateException::class.java) {
+            CertificatePinVerifier.verify(pins, host = null, fingerprint = "aa11")
+        }
 
         assertTrue(pins.pins.isEmpty())
     }

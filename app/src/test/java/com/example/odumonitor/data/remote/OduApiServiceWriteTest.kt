@@ -107,7 +107,6 @@ class OduApiServiceWriteTest {
             listOf("web_login_info", "web_login", "web_login_info", "web_developer_option_login"),
             recordedCalls.map { it.method }
         )
-        // Developer salt + developer login must use the newly issued session token, not ZERO_TOKEN
         assertEquals("00000000000000000000000000000000", recordedCalls[0].sessionToken)
         assertEquals("00000000000000000000000000000000", recordedCalls[1].sessionToken)
         assertEquals("tok_primary_1", recordedCalls[2].sessionToken)
@@ -172,8 +171,6 @@ class OduApiServiceWriteTest {
                 }
                 "nwinfo_set_netselect" -> {
                     writeAttempts++
-                    // First 5 fail on tok_1, next 5 fail after developer re-elevation on tok_1;
-                    // after full relogin (tok_2), 11th fails -32002, 12th succeeds.
                     if (writeAttempts <= 11) {
                         """[{"jsonrpc":"2.0","id":1,"error":{"code":-32002,"message":"Access denied"}}]"""
                     } else {
@@ -511,11 +508,17 @@ class OduApiServiceWriteTest {
     }
 
     @Test
-    fun `sanitizeHost strips scheme path query and falls back when blank`() {
+    fun `sanitizeHost strips scheme path query and rejects malformed hosts`() {
         assertEquals("192.168.254.1", OduApiService.sanitizeHost("192.168.254.1"))
         assertEquals("192.168.254.1", OduApiService.sanitizeHost("  https://192.168.254.1/  "))
         assertEquals("192.168.254.1", OduApiService.sanitizeHost("http://192.168.254.1/ubus?x=1"))
         assertEquals("192.168.254.1", OduApiService.sanitizeHost("   "))
+        assertEquals("192.168.254.1:8443", OduApiService.sanitizeHost("https://192.168.254.1:8443/ubus"))
+        assertEquals("[fe80::1]:8443", OduApiService.sanitizeHost("https://[fe80::1]:8443/ubus"))
+        assertEquals("[2001:db8::1]", OduApiService.sanitizeHost("2001:db8::1"))
+        assertTrue(runCatching { OduApiService.sanitizeHost("user:pass@192.168.254.1") }.isFailure)
+        assertTrue(runCatching { OduApiService.sanitizeHost("192.168.254.1 extra") }.isFailure)
+        assertTrue(runCatching { OduApiService.sanitizeHost("192.168.254.1\r\nX:1") }.isFailure)
     }
 
     @Test

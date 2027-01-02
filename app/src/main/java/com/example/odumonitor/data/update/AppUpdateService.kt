@@ -1,14 +1,17 @@
 package com.example.odumonitor.data.update
 
 import com.example.odumonitor.util.runCatchingCancellable
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -24,22 +27,39 @@ class AppUpdateService(
     private val json: Json = DefaultJson,
     private val client: OkHttpClient = sharedClient
 ) {
+    private val noRedirectClient: OkHttpClient by lazy {
+        client.newBuilder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .build()
+    }
+
     suspend fun checkForUpdate(currentVersion: String): Result<AppUpdateInfo?> =
         withContext(Dispatchers.IO) {
+            val ctx = currentCoroutineContext()
             runCatchingCancellable {
-                val request = Request.Builder()
-                    .url(releasesUrl)
-                    .get()
-                    .header("Accept", "application/vnd.github+json")
-                    .header("X-GitHub-Api-Version", "2022-11-28")
-                    .header("User-Agent", "ZTE-MC7500-Android/$currentVersion")
-                    .build()
+                if (!isAllowedDownloadUrl(releasesUrl)) {
+                    throw IOException("Rejected untrusted releases URL")
+                }
 
-                val body = client.newCall(request).execute().use { response ->
+                val body = executeWithValidatedRedirects(
+                    initialUrl = releasesUrl,
+                    acceptHeader = "application/vnd.github+json",
+                    userAgent = "ZTE-MC7500-Android/$currentVersion",
+                    extraHeaders = mapOf("X-GitHub-Api-Version" to "2022-11-28"),
+                    cancelJob = ctx.job
+                ) { response ->
                     if (!response.isSuccessful) {
                         throw IOException("GitHub API error (HTTP ${response.code})")
                     }
-                    response.body?.string().orEmpty()
+                    val source = response.body?.source()
+                        ?: throw IOException("Empty response from GitHub Releases")
+                    source.request(MAX_RELEASE_JSON_BYTES + 1)
+                    val buffer = source.buffer
+                    if (buffer.size > MAX_RELEASE_JSON_BYTES) {
+                        throw IOException("GitHub Releases response exceeds maximum allowed size")
+                    }
+                    buffer.readUtf8()
                 }
                 if (body.isBlank()) {
                     throw IOException("Empty response from GitHub Releases")
@@ -60,6 +80,9 @@ class AppUpdateService(
                     throw IOException("Rejected untrusted download URL")
                 }
 
+                val expectedSha256 = parseSha256Digest(apkAsset.digest)
+                    ?: throw IOException("Release ${release.tag_name} is missing a valid SHA-256 digest")
+
                 AppUpdateInfo(
                     versionName = parsedTag.toString(),
                     tagName = release.tag_name,
@@ -68,7 +91,7 @@ class AppUpdateService(
                     htmlUrl = release.html_url,
                     assetName = apkAsset.name,
                     assetSizeBytes = apkAsset.size,
-                    expectedSha256 = parseSha256Digest(apkAsset.digest)
+                    expectedSha256 = expectedSha256
                 )
             }
         }
@@ -85,11 +108,15 @@ class AppUpdateService(
                 return@withContext Result.failure(IOException("Rejected untrusted download URL"))
             }
 
+            val expectedSha256 = parseSha256Digest(info.expectedSha256)
+                ?: return@withContext Result.failure(
+                    IOException("Update metadata is missing a valid SHA-256 digest")
+                )
+
             if (!targetDir.exists() && !targetDir.mkdirs()) {
                 return@withContext Result.failure(IOException("Could not create update directory"))
             }
 
-            // Clean stale APK/temp files before starting a fresh download.
             targetDir.listFiles()?.forEach { existing ->
                 if (existing.isFile && (existing.name.endsWith(".apk") || existing.name.endsWith(".tmp"))) {
                     existing.delete()
@@ -101,19 +128,15 @@ class AppUpdateService(
             val stagingFile = File(targetDir, "update-$safeTag.apk.tmp")
             tempFile = stagingFile
 
-            val request = Request.Builder()
-                .url(info.downloadUrl)
-                .get()
-                .header("Accept", "application/octet-stream")
-                .header("User-Agent", "ZTE-MC7500-Android/${info.versionName}")
-                .build()
-
             val digest = MessageDigest.getInstance("SHA-256")
 
-            client.newCall(request).execute().use { response ->
-                if (!isAllowedDownloadUrl(response.request.url.toString())) {
-                    throw IOException("Rejected untrusted redirect URL")
-                }
+            executeWithValidatedRedirects(
+                initialUrl = info.downloadUrl,
+                acceptHeader = "application/octet-stream",
+                userAgent = "ZTE-MC7500-Android/${info.versionName}",
+                extraHeaders = emptyMap(),
+                cancelJob = ctx.job
+            ) { response ->
                 if (!response.isSuccessful) {
                     throw IOException("Download failed (HTTP ${response.code})")
                 }
@@ -155,15 +178,12 @@ class AppUpdateService(
                 }
             }
 
-            val expected = info.expectedSha256
-            if (!expected.isNullOrBlank()) {
-                val actualHex = digest.digest().joinToString("") { "%02x".format(it) }
-                if (!actualHex.equals(expected, ignoreCase = true)) {
-                    stagingFile.delete()
-                    return@withContext Result.failure(
-                        IOException("Downloaded APK checksum mismatch")
-                    )
-                }
+            val actualHex = digest.digest().joinToString("") { "%02x".format(it) }
+            if (!actualHex.equals(expectedSha256, ignoreCase = true)) {
+                stagingFile.delete()
+                return@withContext Result.failure(
+                    IOException("Downloaded APK checksum mismatch")
+                )
             }
 
             if (finalFile.exists()) finalFile.delete()
@@ -175,9 +195,64 @@ class AppUpdateService(
             Result.success(finalFile)
         } catch (e: Exception) {
             tempFile?.delete()
-            if (e is kotlinx.coroutines.CancellationException) throw e
+            if (e is CancellationException) throw e
+            ctx.ensureActive()
             Result.failure(e)
         }
+    }
+
+    /** Follows HTTP 3xx hops manually so every redirect target passes host validation before dialing. */
+    private fun <T> executeWithValidatedRedirects(
+        initialUrl: String,
+        acceptHeader: String,
+        userAgent: String,
+        extraHeaders: Map<String, String>,
+        cancelJob: kotlinx.coroutines.Job,
+        consume: (Response) -> T
+    ): T {
+        var currentUrl = initialUrl
+        repeat(MAX_REDIRECTS + 1) { hop ->
+            val requestBuilder = Request.Builder()
+                .url(currentUrl)
+                .get()
+                .header("Accept", acceptHeader)
+                .header("User-Agent", userAgent)
+            extraHeaders.forEach { (k, v) -> requestBuilder.header(k, v) }
+
+            val call = noRedirectClient.newCall(requestBuilder.build())
+            val cancelHandle = cancelJob.invokeOnCompletion { cause ->
+                if (cause != null) call.cancel()
+            }
+            val nextRedirectUrl: String?
+            try {
+                nextRedirectUrl = call.execute().use { response ->
+                    if (!isAllowedDownloadUrl(response.request.url.toString())) {
+                        throw IOException("Rejected untrusted redirect URL")
+                    }
+                    if (response.code in REDIRECT_CODES) {
+                        if (hop >= MAX_REDIRECTS) {
+                            throw IOException("Too many redirects while contacting update server")
+                        }
+                        val location = response.header("Location")?.trim()
+                        if (location.isNullOrEmpty()) {
+                            throw IOException("Redirect response missing Location header")
+                        }
+                        val resolved = response.request.url.resolve(location)
+                            ?: throw IOException("Rejected invalid redirect URL")
+                        if (!isAllowedDownloadUrl(resolved.toString())) {
+                            throw IOException("Rejected untrusted redirect URL")
+                        }
+                        resolved.toString()
+                    } else {
+                        return consume(response)
+                    }
+                }
+            } finally {
+                cancelHandle.dispose()
+            }
+            currentUrl = nextRedirectUrl ?: throw IOException("Unexpected redirect state")
+        }
+        throw IOException("Too many redirects while contacting update server")
     }
 
     companion object {
@@ -191,6 +266,9 @@ class AppUpdateService(
             "release-assets.githubusercontent.com"
         )
 
+        private val REDIRECT_CODES = setOf(301, 302, 303, 307, 308)
+        private const val MAX_REDIRECTS = 5
+
         private val SHA256_REGEX = Regex("""^[0-9a-fA-F]{64}$""")
 
         val DefaultJson = Json {
@@ -199,6 +277,7 @@ class AppUpdateService(
             isLenient = true
         }
 
+        private const val MAX_RELEASE_JSON_BYTES = 2L * 1024L * 1024L
         private const val MAX_APK_BYTES = 50L * 1024L * 1024L
 
         private val sharedClient: OkHttpClient by lazy { buildDefaultClient() }
@@ -207,8 +286,8 @@ class AppUpdateService(
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
-            .followRedirects(true)
-            .followSslRedirects(true)
+            .followRedirects(false)
+            .followSslRedirects(false)
             .build()
 
         internal fun selectApkAsset(assets: List<GitHubAssetDto>): GitHubAssetDto? {
@@ -223,8 +302,8 @@ class AppUpdateService(
         internal fun isAllowedDownloadUrl(rawUrl: String): Boolean {
             val parsed = rawUrl.toHttpUrlOrNull() ?: return false
             if (!parsed.scheme.equals("https", ignoreCase = true)) return false
-            val host = parsed.host.lowercase()
-            return host in ALLOWED_DOWNLOAD_HOSTS || host.endsWith(".githubusercontent.com")
+            if (parsed.username.isNotEmpty() || parsed.password.isNotEmpty()) return false
+            return parsed.host.lowercase() in ALLOWED_DOWNLOAD_HOSTS
         }
 
         internal fun parseSha256Digest(rawDigest: String?): String? {

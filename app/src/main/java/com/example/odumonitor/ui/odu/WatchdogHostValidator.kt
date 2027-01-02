@@ -1,5 +1,6 @@
 package com.example.odumonitor.ui.odu
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.InetAddress
@@ -87,9 +88,11 @@ suspend fun probeWatchdogHost(
     val host = raw.trim()
     val address = try {
         InetAddress.getByName(host)
+    } catch (e: CancellationException) {
+        throw e
     } catch (_: UnknownHostException) {
         return@withContext WatchdogHostProbeResult.Unresolvable
-    } catch (_: Throwable) {
+    } catch (_: Exception) {
         return@withContext WatchdogHostProbeResult.Unresolvable
     }
     val reachable = runCatching { address.isReachable(timeoutMs) }.getOrDefault(false)
