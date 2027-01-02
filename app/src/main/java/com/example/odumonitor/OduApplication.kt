@@ -3,6 +3,7 @@ package com.example.odumonitor
 import android.app.Application
 import android.content.ComponentCallbacks2
 import android.database.sqlite.SQLiteDatabase
+import android.util.Log
 import com.example.odumonitor.di.AppContainer
 import com.example.odumonitor.notification.OduNotificationManager
 import com.example.odumonitor.service.OduMonitorService
@@ -13,17 +14,19 @@ class OduApplication : Application() {
         super.onCreate()
         val prefs = AppContainer.get(this).widgetPreferences
 
-        // Initialize notification channels
         OduNotificationManager(this)
 
         val notifConfig = prefs.getNotificationConfig()
         val widgetConfig = prefs.getWidgetConfig()
         if (notifConfig.isServiceEnabled) {
-            // OduMonitorService already polls and refreshes placed Glance widgets;
-            // cancel redundant periodic WorkManager work to avoid idle worker threads.
             WidgetUpdateManager.cancelPeriodicUpdates(this)
-            runCatching {
+            try {
                 OduMonitorService.startService(this)
+            } catch (e: SecurityException) {
+                Log.w(TAG, "Unable to start monitor service", e)
+            } catch (e: IllegalStateException) {
+                // Covers ForegroundServiceStartNotAllowedException on API 31+.
+                Log.w(TAG, "Unable to start monitor service", e)
             }
         } else {
             WidgetUpdateManager.scheduleWidgetUpdates(
@@ -40,5 +43,9 @@ class OduApplication : Application() {
         if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
             SQLiteDatabase.releaseMemory()
         }
+    }
+
+    private companion object {
+        const val TAG = "OduApplication"
     }
 }

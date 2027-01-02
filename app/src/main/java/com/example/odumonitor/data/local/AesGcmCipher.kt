@@ -6,19 +6,9 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * AES-256-GCM with a random IV per value.
- *
- * The stored form is `base64(iv || ciphertext || tag)`. GCM authenticates, so a
- * tampered or truncated value fails to decrypt instead of returning garbage.
- *
- * Encryption lets the provider pick the IV instead of handing one in. Keystore keys
- * are generated with `setRandomizedEncryptionRequired` at its default of true, and
- * Android then rejects a caller-supplied IV with
- * `InvalidAlgorithmParameterException: Caller-provided IV not permitted`. The
- * generated IV is public data, so it is stored next to the ciphertext and replayed
- * on decrypt.
- *
- * Plain JVM crypto only (no Android types), so the format can be unit tested.
+ * AES-256-GCM cipher storing `base64(iv || ciphertext || tag)`.
+ * Lets the provider generate the IV because Android Keystore keys require
+ * randomized encryption and reject caller-supplied IVs.
  */
 internal class AesGcmCipher(private val key: SecretKey) {
 

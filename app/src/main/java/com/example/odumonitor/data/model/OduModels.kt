@@ -30,21 +30,13 @@ data class UbusResponse(
     fun callStatus(): Int? =
         (result?.firstOrNull() as? JsonPrimitive)?.content?.toIntOrNull()
 
-    /**
-     * A call failed when the envelope carries an error object or the result status
-     * is non-zero. The firmware reports an expired session through either shape,
-     * so both must be treated as failure instead of silently yielding a null payload.
-     */
+    /** True when either an RPC error object is present or result[0] is non-zero. */
     fun isFailed(): Boolean {
         val err = error
         return (err != null && err !is JsonNull) || callStatus() != 0
     }
 
-    /**
-     * -32002 means "Access denied". The router uses it for a genuinely expired
-     * session, but the ZTE web server also returns it spuriously for a valid
-     * request (the vendor script retries the same call for exactly this reason).
-     */
+    // MC7500 also returns -32002 spuriously for valid requests, so callers retry before re-auth.
     fun isAccessDenied(): Boolean =
         callStatus() == ACCESS_DENIED || (error?.toString()?.contains(ACCESS_DENIED.toString()) == true)
 
@@ -172,10 +164,8 @@ private fun resolveFlashObject(element: kotlinx.serialization.json.JsonElement?)
     }
 
 /**
- * Decodes `get_device_info` field-by-field so an unexpected type on an optional
- * schedule/metadata key (object, array, boolean, number) never discards uptime,
- * RAM, or overlay telemetry. Handles `flashinfo` as either an array of mounts
- * (live MC7500 format, preferring `/overlay`) or a single object.
+ * Decodes `get_device_info` field-by-field so unexpected types on optional keys never
+ * discard uptime, RAM, or overlay telemetry. Supports `flashinfo` as mount array or object.
  */
 object OduDeviceInfoPayloadSerializer : KSerializer<OduDeviceInfoPayload> {
     override val descriptor: SerialDescriptor = buildClassSerialDescriptor("OduDeviceInfoPayload")
@@ -435,11 +425,7 @@ data class OduSignalState(
     val wanMode: String? = null,
     val downloadSpeedBps: Long = 0L,
     val uploadSpeedBps: Long = 0L,
-    /**
-     * False when the router did not return traffic counters (unauthenticated poll or a
-     * rejected get_wwandst call). Without this flag a missing sample is indistinguishable
-     * from a genuine 0 B/s sample and gets drawn as a fake zero line.
-     */
+    /** False when `get_wwandst` was omitted or failed so charts do not draw fake zeroes. */
     val trafficAvailable: Boolean = false,
     val dayRxBytes: Long = 0L,
     val monthRxBytes: Long = 0L,
@@ -481,7 +467,6 @@ data class OduSignalState(
     val lockLteCell: String? = null,
     val lockNrCell: String? = null,
 
-    // Traffic counters (field names verified live on MC7500 via zwrt_data/get_wwandst)
     val dayTxBytes: Long = 0L,
     val monthTxBytes: Long = 0L,
     val totalRxBytes: Long = 0L,

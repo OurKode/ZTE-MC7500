@@ -40,10 +40,8 @@ import com.example.odumonitor.data.local.WidgetConfig
 import com.example.odumonitor.data.model.OduSignalState
 import com.example.odumonitor.data.repository.OduTelemetryHub
 import com.example.odumonitor.di.AppContainer
+import com.example.odumonitor.ui.common.formatTimeHms
 import com.example.odumonitor.worker.WidgetUpdateManager
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 class OduDetailedWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = OduDetailedWidget()
@@ -71,8 +69,8 @@ class OduDetailedWidget : GlanceAppWidget() {
         }
 
         provideContent {
-            val liveSignal by OduTelemetryHub.latestSignal.collectAsState(initial = initialSignal)
-            val signal = liveSignal ?: initialSignal
+            val liveSignal by OduTelemetryHub.widgetSignal.collectAsState(initial = initialSignal)
+            val signal = liveSignal?.takeIf { it.lastUpdated >= initialSignal.lastUpdated } ?: initialSignal
             val text = widgetText(context, signal, config, detailed = true)
             GlanceTheme {
                 DetailedWidgetContent(signal, config, text, colors, launchIntent)
@@ -83,7 +81,8 @@ class OduDetailedWidget : GlanceAppWidget() {
 
 class RefreshDetailedWidgetAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        loadWidgetSignal(context, forceNetwork = true)
+        val fresh = loadWidgetSignal(context, forceNetwork = true)
+        OduTelemetryHub.publishWidgetSignal(fresh)
         OduDetailedWidget().update(context, glanceId)
     }
 }
@@ -105,7 +104,6 @@ fun DetailedWidgetContent(
             .clickable(actionStartActivity(launchIntent))
     ) {
         Column(modifier = GlanceModifier.fillMaxSize()) {
-            // Header
             Row(
                 modifier = GlanceModifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -139,7 +137,7 @@ fun DetailedWidgetContent(
 
                 if (config.showTimestamp) {
                     Text(
-                        text = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(signal.lastUpdated)),
+                        text = formatTimeHms(signal.lastUpdated),
                         style = TextStyle(color = colors.ink2, fontSize = 10.sp),
                         maxLines = 1
                     )

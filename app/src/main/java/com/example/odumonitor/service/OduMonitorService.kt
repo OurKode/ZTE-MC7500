@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.util.Log
 import androidx.core.app.ServiceCompat
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.updateAll
@@ -38,6 +39,7 @@ class OduMonitorService : Service() {
     private var offlineAlertSent: Boolean = false
 
     companion object {
+        private const val TAG = "OduMonitorService"
         private const val ACTION_START = "ACTION_START"
         private const val ACTION_STOP = "ACTION_STOP"
         private const val WIDGET_UPDATE_MIN_INTERVAL_MS = 30_000L
@@ -76,15 +78,26 @@ class OduMonitorService : Service() {
 
         val initialNotif = notificationManager.buildForegroundNotification(cached)
         lastNotificationKey = notificationManager.foregroundNotificationKey(cached)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            ServiceCompat.startForeground(
-                this,
-                OduNotificationManager.NOTIFICATION_ID_FOREGROUND,
-                initialNotif,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-            )
-        } else {
-            startForeground(OduNotificationManager.NOTIFICATION_ID_FOREGROUND, initialNotif)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ServiceCompat.startForeground(
+                    this,
+                    OduNotificationManager.NOTIFICATION_ID_FOREGROUND,
+                    initialNotif,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                )
+            } else {
+                startForeground(OduNotificationManager.NOTIFICATION_ID_FOREGROUND, initialNotif)
+            }
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Unable to enter foreground", e)
+            stopSelf()
+            return
+        } catch (e: IllegalStateException) {
+            // Covers ForegroundServiceStartNotAllowedException on API 31+.
+            Log.w(TAG, "Unable to enter foreground", e)
+            stopSelf()
+            return
         }
 
         startTelemetryMonitoring()
@@ -104,7 +117,7 @@ class OduMonitorService : Service() {
         val prev = previousState
 
         if (prev != null) {
-            // 1. ODU Offline / Reconnected Trigger (debounced to ignore single transient blips)
+            // Debounce offline alerts to ignore transient single-poll drops.
             if (!newState.isConnected) {
                 consecutiveOfflineCount++
                 if (config.notifyOduOffline &&
@@ -126,7 +139,6 @@ class OduMonitorService : Service() {
                 }
             }
 
-            // 2. Band Change Trigger (when connected)
             if (newState.isConnected && config.notifyBandChange) {
                 if (prev.nrBand != "-" && newState.nrBand != "-" && prev.nrBand != newState.nrBand) {
                     notificationManager.sendBandChangeAlert(prev.nrBand, newState.nrBand, is5g = true)
@@ -136,7 +148,6 @@ class OduMonitorService : Service() {
                 }
             }
 
-            // 3. WAN IP Change Trigger (when connected)
             if (newState.isConnected && config.notifyWanIpChange) {
                 val oldIp = prev.wanIp
                 val newIp = newState.wanIp
@@ -148,7 +159,6 @@ class OduMonitorService : Service() {
 
         previousState = newState
 
-        // Update foreground persistent status only when rendered text actually changed.
         val notifKey = notificationManager.foregroundNotificationKey(newState)
         if (notifKey != lastNotificationKey) {
             lastNotificationKey = notifKey
@@ -171,11 +181,16 @@ class OduMonitorService : Service() {
                 lastWidgetUpdateMs = now
                 runCatchingCancellable {
                     val manager = GlanceAppWidgetManager(applicationContext)
-                    if (manager.getGlanceIds(OduCompactWidget::class.java).isNotEmpty()) {
-                        OduCompactWidget().updateAll(applicationContext)
-                    }
-                    if (manager.getGlanceIds(OduDetailedWidget::class.java).isNotEmpty()) {
-                        OduDetailedWidget().updateAll(applicationContext)
+                    val hasCompact = manager.getGlanceIds(OduCompactWidget::class.java).isNotEmpty()
+                    val hasDetailed = manager.getGlanceIds(OduDetailedWidget::class.java).isNotEmpty()
+                    if (hasCompact || hasDetailed) {
+                        OduTelemetryHub.publishWidgetSignal(newState)
+                        if (hasCompact) {
+                            OduCompactWidget().updateAll(applicationContext)
+                        }
+                        if (hasDetailed) {
+                            OduDetailedWidget().updateAll(applicationContext)
+                        }
                     }
                 }
             }

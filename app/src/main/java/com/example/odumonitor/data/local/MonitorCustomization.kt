@@ -122,10 +122,7 @@ private fun MonitorLayoutSnapshot.toPayload(): SnapshotPayload = SnapshotPayload
     trafficChartStyle = trafficChartStyle.name
 )
 
-/**
- * Built-in presets never hide NR or LTE, ensuring Guest Mode (which hides
- * TRAFFIC, PACKETS, and GATEWAY) never ends up with an empty Monitor screen.
- */
+/** Preserves NR/LTE on every preset so Guest Mode never renders an empty Monitor screen. */
 object MonitorPresets {
     val DAILY = MonitorLayoutSnapshot(
         cardOrder = normalizeMonitorCardOrder(MonitorCard.defaultOrder),
@@ -347,9 +344,8 @@ fun isValidSignalSample(metric: ChartMetric, raw: Float): Boolean =
     raw.isFinite() && !(metric == ChartMetric.RSRP && raw == 0f)
 
 /**
- * Computes a padded vertical scale for signal bar charts so tight variance
- * (e.g., -86..-85 dBm) does not visually exaggerate noise to 0% vs 100%,
- * and single/flat samples render at a readable mid-range height.
+ * Computes a padded vertical range for bar charts so tight variance does not exaggerate
+ * noise and flat series stay readable at mid-range height.
  */
 fun computeSignalBarRange(
     values: List<Float>,
@@ -416,11 +412,7 @@ fun signalGaugeSpec(metric: ChartMetric): SignalGaugeSpec = when (metric) {
     )
 }
 
-/**
- * Traffic gauge scale converting router **bytes/sec** fields (`downloadSpeedBps`,
- * `peakDownloadSpeedBps`) into SI **Mbps** (`1_000_000 bps = 125_000 bytes/sec`)
- * using stepped ceilings so everyday browsing stays readable.
- */
+/** Converts router bytes/sec rates into SI Mbps (1 Mbps = 125_000 bytes/sec). */
 object TrafficGaugeScale {
     private const val BITS_PER_BYTE = 8L
     private const val BITS_PER_MBPS = 1_000_000L
@@ -430,11 +422,7 @@ object TrafficGaugeScale {
     fun mbpsToBytesPerSec(mbps: Int): Long =
         (mbps.toLong() * BITS_PER_MBPS) / BITS_PER_BYTE
 
-    /**
-     * Picks the smallest SI ceiling in Mbps covering `max(liveBytesPerSec, windowPeakBytesPerSec)`.
-     * Pass only the current visible-window peak (not an unbounded lifetime peak) so one old
-     * speedtest does not pin everyday browsing near 0%.
-     */
+    /** Picks the smallest SI ceiling covering `max(liveBytesPerSec, windowPeakBytesPerSec)`. */
     fun ceilingMbpsFor(liveBytesPerSec: Long, windowPeakBytesPerSec: Long = 0L): Int {
         val referenceBytesPerSec = max(max(liveBytesPerSec, 0L), max(windowPeakBytesPerSec, 0L))
         for (ceiling in steppedCeilingsMbps) {

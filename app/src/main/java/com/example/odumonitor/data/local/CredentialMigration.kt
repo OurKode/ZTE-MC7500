@@ -1,18 +1,9 @@
 package com.example.odumonitor.data.local
 
-/**
- * Pure decision logic for the one-time move from plaintext preferences to the
- * encrypted credential file. Kept free of Android types so the rules can be tested on
- * the JVM; [SecureCredentialStore] supplies the values.
- */
+/** Pure predicate for one-time migration from legacy plaintext preferences. */
 internal object CredentialMigration {
 
-    /**
-     * True when the legacy preference file still holds any credential value.
-     *
-     * The host and username count on their own: a user who saved a host but never a
-     * password would otherwise lose that host when the encrypted store takes over.
-     */
+    /** Includes host/username so users without a saved password still keep their router config. */
     fun hasLegacyValues(
         host: String?,
         username: String?,

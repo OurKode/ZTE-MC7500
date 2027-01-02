@@ -67,10 +67,7 @@ import com.example.odumonitor.ui.theme.SlateAccentContainerLight
 import com.example.odumonitor.ui.theme.SlateAccentDark
 import com.example.odumonitor.ui.theme.SlateAccentLight
 
-/**
- * Minimalist widget palette synchronized with the app's RetroSkin setting.
- * Uses warm monochrome surfaces with hairline borders and muted pastel status tags.
- */
+/** Widget palette synchronized with the app's RetroSkin and AccentPalette settings. */
 data class WidgetColors(
     val shell: ColorProvider,
     val plate: ColorProvider,

@@ -20,11 +20,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.atomic.AtomicInteger
 
-/**
- * Single process-wide telemetry poller shared by [com.example.odumonitor.service.OduMonitorService]
- * and [com.example.odumonitor.ui.dashboard.DashboardViewModel] so opening the app never runs
- * two competing polling loops against the router.
- */
+/** Single process-wide poller shared by the foreground service and dashboard UI. */
 object OduTelemetryHub {
 
     private const val TAG = "OduTelemetryHub"
@@ -49,6 +45,10 @@ object OduTelemetryHub {
 
     private val _latestSignal = MutableStateFlow<OduSignalState?>(null)
     val latestSignal: StateFlow<OduSignalState?> = _latestSignal.asStateFlow()
+
+    // Throttled separately so Glance widgets do not re-render on every 3s UI poll.
+    private val _widgetSignal = MutableStateFlow<OduSignalState?>(null)
+    val widgetSignal: StateFlow<OduSignalState?> = _widgetSignal.asStateFlow()
 
     private fun ensureRepository(context: Context): OduRepository {
         val ctx = context.applicationContext
@@ -94,6 +94,10 @@ object OduTelemetryHub {
         _latestSignal.value = state
     }
 
+    fun publishWidgetSignal(state: OduSignalState) {
+        _widgetSignal.value = state
+    }
+
     suspend fun resetAuthSession(context: Context) {
         ensureRepository(context).resetAuthSession()
     }
@@ -115,7 +119,7 @@ object OduTelemetryHub {
                             }
                         } catch (e: CancellationException) {
                             throw e
-                        } catch (e: Throwable) {
+                        } catch (e: Exception) {
                             if (appContext != null) {
                                 runCatching { Log.e(TAG, "Unexpected telemetry poll error", e) }
                             }

@@ -1,6 +1,7 @@
 package com.example.odumonitor.worker
 
 import android.content.Context
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.updateAll
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
@@ -15,12 +16,23 @@ class OduSyncWorker(
 
     override suspend fun doWork(): Result {
         return try {
-            OduTelemetryHub.refreshNow(appContext, forceSlowRefresh = false)
-            
-            // Trigger Glance widget redraw
-            OduCompactWidget().updateAll(appContext)
-            OduDetailedWidget().updateAll(appContext)
-            
+            val manager = GlanceAppWidgetManager(appContext)
+            val hasCompact = manager.getGlanceIds(OduCompactWidget::class.java).isNotEmpty()
+            val hasDetailed = manager.getGlanceIds(OduDetailedWidget::class.java).isNotEmpty()
+            if (!hasCompact && !hasDetailed) {
+                return Result.success()
+            }
+
+            val fresh = OduTelemetryHub.refreshNow(appContext, forceSlowRefresh = false)
+            OduTelemetryHub.publishWidgetSignal(fresh)
+
+            if (hasCompact) {
+                OduCompactWidget().updateAll(appContext)
+            }
+            if (hasDetailed) {
+                OduDetailedWidget().updateAll(appContext)
+            }
+
             Result.success()
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e

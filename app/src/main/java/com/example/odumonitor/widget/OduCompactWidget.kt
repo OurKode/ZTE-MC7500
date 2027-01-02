@@ -67,8 +67,8 @@ class OduCompactWidget : GlanceAppWidget() {
         }
 
         provideContent {
-            val liveSignal by OduTelemetryHub.latestSignal.collectAsState(initial = initialSignal)
-            val signal = liveSignal ?: initialSignal
+            val liveSignal by OduTelemetryHub.widgetSignal.collectAsState(initial = initialSignal)
+            val signal = liveSignal?.takeIf { it.lastUpdated >= initialSignal.lastUpdated } ?: initialSignal
             val text = widgetText(context, signal, config, detailed = false)
             GlanceTheme {
                 CompactWidgetContent(signal, text, colors, launchIntent)
@@ -79,7 +79,8 @@ class OduCompactWidget : GlanceAppWidget() {
 
 class RefreshCompactWidgetAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        loadWidgetSignal(context, forceNetwork = true)
+        val fresh = loadWidgetSignal(context, forceNetwork = true)
+        OduTelemetryHub.publishWidgetSignal(fresh)
         OduCompactWidget().update(context, glanceId)
     }
 }
@@ -100,7 +101,6 @@ fun CompactWidgetContent(
             .clickable(actionStartActivity(launchIntent))
     ) {
         Column(modifier = GlanceModifier.fillMaxSize()) {
-            // Header
             Row(
                 modifier = GlanceModifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically

@@ -73,14 +73,13 @@ class InMemorySignalHistoryBufferTest {
         val out = buffer.query(sinceTimestampMs = 0L, windowDurationMs = 300_000L, maxPoints = 60)
         assertEquals(2, out.size)
 
-        // First bucket averages only non-zero RSRP (-80), includes 0f SINR ((0+10)/2=5), keeps traffic sample.
+        // Excludes 0 RSRP sentinel while averaging 0f SINR ((0+10)/2 = 5).
         assertEquals(-80, out[0].lteRsrp)
         assertEquals(5f, out[0].lteSinr, 0.01f)
         assertTrue(out[0].trafficAvailable)
         assertEquals(200L, out[0].downloadSpeedBps)
         assertEquals(100L, out[0].uploadSpeedBps)
 
-        // Second bucket has no traffic samples -> trafficAvailable stays false and speeds are 0.
         assertEquals(-90, out[1].lteRsrp)
         assertFalse(out[1].trafficAvailable)
         assertEquals(0L, out[1].downloadSpeedBps)

@@ -26,8 +26,7 @@ object LocaleHelper {
         if (language == AppLanguage.SYSTEM || language.tag.isBlank()) {
             return context
         }
-        val locale = Locale(language.tag)
-        Locale.setDefault(locale)
+        val locale = Locale.forLanguageTag(language.tag)
         val config = Configuration(context.resources.configuration)
         config.setLocale(locale)
         return context.createConfigurationContext(config)

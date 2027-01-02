@@ -1,7 +1,19 @@
 package com.example.odumonitor.ui.common
 
 import java.text.NumberFormat
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
+
+private val TIME_HMS_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss")
+private val TIME_HM_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+
+fun formatTimeHms(epochMs: Long, zoneId: ZoneId = ZoneId.systemDefault()): String =
+    Instant.ofEpochMilli(epochMs).atZone(zoneId).format(TIME_HMS_FORMATTER)
+
+fun formatTimeHm(epochMs: Long, zoneId: ZoneId = ZoneId.systemDefault()): String =
+    Instant.ofEpochMilli(epochMs).atZone(zoneId).format(TIME_HM_FORMATTER)
 
 enum class ChartMetric(val label: String, val unit: String) {
     RSRQ("RSRQ", "dB"),

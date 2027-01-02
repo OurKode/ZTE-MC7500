@@ -26,9 +26,7 @@ object FrequencyConverter {
         LteBandSpec(43, 3600f, 43590, 43590, 45589)
     )
 
-    /**
-     * Converts a 4G LTE EARFCN into Downlink frequency in MHz (3GPP TS 36.101).
-     */
+    /** Converts 4G LTE EARFCN to downlink frequency in MHz (3GPP TS 36.101). */
     fun convert4gEarfcnToMhz(earfcn: Int): Float? {
         for (spec in lteBands) {
             if (earfcn in spec.nMinDl..spec.nMaxDl) {
@@ -86,9 +84,7 @@ object FrequencyConverter {
         return Math.round(f * 10f) / 10f
     }
 
-    /**
-     * Formats seconds into a compact uptime string: Xh Yj Zm
-     */
+    /** Formats seconds into a compact uptime string (e.g. `1d 2h 3m`). */
     fun formatUptime(seconds: Long): String {
         if (seconds <= 0) return "-"
         val days = seconds / 86400

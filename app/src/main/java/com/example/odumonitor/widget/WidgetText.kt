@@ -259,12 +259,7 @@ private fun buildTrafficText(context: Context, signal: OduSignalState): WidgetTr
     )
 }
 
-/**
- * A band as the widget shows it: the short identifier only.
- *
- * The router reports the 4G band as "LTE BAND 3", which duplicates the "4G LTE" plate
- * label and ran the two strings together. 5G arrives as "n41" and is already short.
- */
+/** Shortens router strings like "LTE BAND 3" to "B3" while leaving "n41" unchanged. */
 private fun bandLabel(band: String): String? {
     val text = band.trim()
     if (text.isEmpty() || text == "-") return null

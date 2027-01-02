@@ -48,7 +48,6 @@ object WidgetUpdateManager {
         )
 
         if (triggerImmediate) {
-            // Trigger immediate sync so widget updates immediately without waiting for interval
             triggerImmediateSync(context)
         }
     }

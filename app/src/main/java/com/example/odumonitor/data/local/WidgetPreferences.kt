@@ -59,11 +59,7 @@ data class AppearanceConfig(
     val skin: RetroSkin = RetroSkin.SYSTEM,
     val accentPalette: AccentPalette = AccentPalette.OCEAN,
     val displayDensity: DisplayDensity = DisplayDensity.NORMAL,
-    val language: AppLanguage = AppLanguage.SYSTEM,
-    val showTrafficChart: Boolean = true,
-    val show5gChart: Boolean = true,
-    val show4gChart: Boolean = true,
-    val showCarrierAggregationCard: Boolean = true
+    val language: AppLanguage = AppLanguage.SYSTEM
 )
 
 @Immutable
@@ -116,25 +112,22 @@ data class UiPreferences(
 class WidgetPreferences(context: Context) {
     private val prefs: SharedPreferences = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
 
-    /** Credentials are the one secret in the app, so they live in their own encrypted file. */
     private val credentialStore = SecureCredentialStore(context)
 
     companion object {
         private const val PREF_NAME = "widget_preferences"
 
-        // Appearance Configuration Keys
         private const val KEY_THEME_MODE = "app_theme_mode"
         private const val KEY_RETRO_SKIN = "retro_skin"
         private const val KEY_ACCENT_PALETTE = "app_accent_palette"
         private const val KEY_DISPLAY_DENSITY = "app_display_density"
         const val KEY_APP_LANGUAGE = "app_language"
         const val PREF_NAME_PUBLIC = "widget_preferences"
+        // Retained for one-way legacy chart style migration in getUiPreferences().
         private const val KEY_SHOW_TRAFFIC_CHART = "show_traffic_chart"
         private const val KEY_SHOW_5G_CHART = "show_5g_chart"
         private const val KEY_SHOW_4G_CHART = "show_4g_chart"
-        private const val KEY_SHOW_CA_CARD = "show_ca_card"
 
-        // Homescreen Widget Keys
         private const val KEY_SHOW_5G = "show_5g"
         private const val KEY_SHOW_4G = "show_4g"
         private const val KEY_SHOW_PROVIDER_STATUS = "show_provider_status"
@@ -191,11 +184,7 @@ class WidgetPreferences(context: Context) {
             skin = skin,
             accentPalette = accentPalette,
             displayDensity = displayDensity,
-            language = language,
-            showTrafficChart = prefs.getBoolean(KEY_SHOW_TRAFFIC_CHART, true),
-            show5gChart = prefs.getBoolean(KEY_SHOW_5G_CHART, true),
-            show4gChart = prefs.getBoolean(KEY_SHOW_4G_CHART, true),
-            showCarrierAggregationCard = prefs.getBoolean(KEY_SHOW_CA_CARD, true)
+            language = language
         )
     }
 
@@ -205,10 +194,6 @@ class WidgetPreferences(context: Context) {
             putString(KEY_ACCENT_PALETTE, config.accentPalette.name)
             putString(KEY_DISPLAY_DENSITY, config.displayDensity.name)
             putString(KEY_APP_LANGUAGE, config.language.name)
-            putBoolean(KEY_SHOW_TRAFFIC_CHART, config.showTrafficChart)
-            putBoolean(KEY_SHOW_5G_CHART, config.show5gChart)
-            putBoolean(KEY_SHOW_4G_CHART, config.show4gChart)
-            putBoolean(KEY_SHOW_CA_CARD, config.showCarrierAggregationCard)
             apply()
         }
     }

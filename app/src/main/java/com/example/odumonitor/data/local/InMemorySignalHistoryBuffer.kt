@@ -4,9 +4,8 @@ import com.example.odumonitor.data.model.OduSignalState
 import java.util.TreeMap
 
 /**
- * Bounded in-memory telemetry buffer used when SQLite persistence is disabled.
- * Stores only primitive signal/throughput readings so it never retains UI references
- * or error/metadata strings, and cannot grow past [maxSamples] or [maxAgeMs].
+ * Bounded in-memory buffer used when SQLite persistence is disabled.
+ * Stores primitive readings only and drops samples past [maxSamples] or [maxAgeMs].
  */
 class InMemorySignalHistoryBuffer(
     private val maxSamples: Int = DEFAULT_MAX_SAMPLES,

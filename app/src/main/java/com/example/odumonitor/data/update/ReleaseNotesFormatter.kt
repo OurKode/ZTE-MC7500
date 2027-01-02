@@ -1,10 +1,6 @@
 package com.example.odumonitor.data.update
 
-/**
- * Lightweight Markdown-to-structured-segments parser for GitHub Release bodies,
- * so the in-app OTA card renders clean headings, bullets, bold emphasis, and
- * inline code instead of raw `###`, `**`, or backticks.
- */
+/** Parses GitHub Release Markdown into structured blocks for the in-app OTA card. */
 object ReleaseNotesFormatter {
 
     data class Segment(

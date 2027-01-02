@@ -5,6 +5,7 @@ import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import android.util.Log
 import com.example.odumonitor.data.model.OduSignalState
 
 import java.io.File
@@ -17,8 +18,10 @@ data class StorageStats(
 class OduDatabaseHelper(context: Context) : SQLiteOpenHelper(context.applicationContext, DATABASE_NAME, null, DATABASE_VERSION) {
 
     private val appContext = context.applicationContext
+    private val bucketCache = HistoryBucketCache()
 
     companion object {
+        private const val TAG = "OduDatabaseHelper"
         private const val DATABASE_NAME = "odu_monitor.db"
         private const val DATABASE_VERSION = 3
 
@@ -94,30 +97,28 @@ class OduDatabaseHelper(context: Context) : SQLiteOpenHelper(context.application
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_signal_history_timestamp ON $TABLE_HISTORY($COLUMN_TIMESTAMP)")
     }
 
+    private fun execMigration(db: SQLiteDatabase, sql: String) {
+        try {
+            db.execSQL(sql)
+        } catch (e: Exception) {
+            Log.w(TAG, "Migration step failed: ${e.javaClass.simpleName}", e)
+        }
+    }
+
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) {
-            runCatching {
-                db.execSQL("ALTER TABLE $TABLE_HISTORY ADD COLUMN $COLUMN_DOWN_RATE_BYTES INTEGER DEFAULT 0")
-            }
-            runCatching {
-                db.execSQL("ALTER TABLE $TABLE_HISTORY ADD COLUMN $COLUMN_UP_RATE_BYTES INTEGER DEFAULT 0")
-            }
-            runCatching {
-                db.execSQL("CREATE INDEX IF NOT EXISTS idx_signal_history_timestamp ON $TABLE_HISTORY($COLUMN_TIMESTAMP)")
-            }
+            execMigration(db, "ALTER TABLE $TABLE_HISTORY ADD COLUMN $COLUMN_DOWN_RATE_BYTES INTEGER DEFAULT 0")
+            execMigration(db, "ALTER TABLE $TABLE_HISTORY ADD COLUMN $COLUMN_UP_RATE_BYTES INTEGER DEFAULT 0")
+            execMigration(db, "CREATE INDEX IF NOT EXISTS idx_signal_history_timestamp ON $TABLE_HISTORY($COLUMN_TIMESTAMP)")
         }
         if (oldVersion < 3) {
-            runCatching {
-                db.execSQL("ALTER TABLE $TABLE_HISTORY ADD COLUMN $COLUMN_TRAFFIC_AVAILABLE INTEGER NOT NULL DEFAULT 0")
-            }
-            // Older rows only stored 0 when the authenticated traffic call was rejected,
-            // so any non-zero rate is the only reliable evidence that traffic was sampled.
-            runCatching {
-                db.execSQL(
-                    "UPDATE $TABLE_HISTORY SET $COLUMN_TRAFFIC_AVAILABLE = 1 " +
-                        "WHERE $COLUMN_DOWN_RATE_BYTES > 0 OR $COLUMN_UP_RATE_BYTES > 0"
-                )
-            }
+            execMigration(db, "ALTER TABLE $TABLE_HISTORY ADD COLUMN $COLUMN_TRAFFIC_AVAILABLE INTEGER NOT NULL DEFAULT 0")
+            // Backfill only rows with positive rates as sampled traffic.
+            execMigration(
+                db,
+                "UPDATE $TABLE_HISTORY SET $COLUMN_TRAFFIC_AVAILABLE = 1 " +
+                    "WHERE $COLUMN_DOWN_RATE_BYTES > 0 OR $COLUMN_UP_RATE_BYTES > 0"
+            )
         }
     }
 
@@ -147,7 +148,11 @@ class OduDatabaseHelper(context: Context) : SQLiteOpenHelper(context.application
             put(COLUMN_UP_RATE_BYTES, state.uploadSpeedBps)
             put(COLUMN_TRAFFIC_AVAILABLE, if (state.trafficAvailable) 1 else 0)
         }
-        return db.insert(TABLE_HISTORY, null, values) != -1L
+        val inserted = db.insert(TABLE_HISTORY, null, values) != -1L
+        if (inserted) {
+            bucketCache.invalidateIfCovered(state.lastUpdated)
+        }
+        return inserted
     }
 
     private class CursorIndices(c: Cursor) {
@@ -227,9 +232,8 @@ class OduDatabaseHelper(context: Context) : SQLiteOpenHelper(context.application
     }
 
     /**
-     * Fetches connected history within the given time window in chronological order,
-     * aggregating into fixed wall-clock time buckets in SQLite so historical points never
-     * shift or allocate thousands of rows in Kotlin.
+     * Fetches connected history within the requested window in chronological order,
+     * aggregating into fixed wall-clock buckets in SQLite and caching completed buckets.
      */
     fun getHistorySince(
         sinceTimestampMs: Long,
@@ -264,6 +268,59 @@ class OduDatabaseHelper(context: Context) : SQLiteOpenHelper(context.application
             return rawList
         }
 
+        val nowMs = System.currentTimeMillis()
+        val plan = bucketCache.plan(sinceTimestampMs, nowMs, bucketSizeMs)
+
+        if (plan.firstBucketId == plan.currentBucketId) {
+            return finalizeBuckets(
+                queryBuckets(db, sinceTimestampMs, endExclusiveMs = null, bucketSizeMs = bucketSizeMs)
+            )
+        }
+
+        val firstBucket = queryBuckets(
+            db = db,
+            startInclusiveMs = sinceTimestampMs,
+            endExclusiveMs = (plan.firstBucketId + 1) * bucketSizeMs,
+            bucketSizeMs = bucketSizeMs
+        ).firstOrNull()
+
+        val fetchedCompleted = if (plan.missingRanges.isEmpty()) {
+            emptyList()
+        } else {
+            buildList {
+                for (range in plan.missingRanges) {
+                    addAll(
+                        queryBuckets(
+                            db = db,
+                            startInclusiveMs = range.first * bucketSizeMs,
+                            endExclusiveMs = (range.last + 1) * bucketSizeMs,
+                            bucketSizeMs = bucketSizeMs
+                        )
+                    )
+                }
+            }
+        }
+
+        val currentBucket = queryBuckets(
+            db = db,
+            startInclusiveMs = plan.currentBucketId * bucketSizeMs,
+            endExclusiveMs = null,
+            bucketSizeMs = bucketSizeMs
+        ).lastOrNull()
+
+        return bucketCache.commitAndAssemble(plan, fetchedCompleted, firstBucket, currentBucket)
+            ?: finalizeBuckets(
+                queryBuckets(db, sinceTimestampMs, endExclusiveMs = null, bucketSizeMs = bucketSizeMs)
+            )
+    }
+
+    private fun queryBuckets(
+        db: SQLiteDatabase,
+        startInclusiveMs: Long,
+        endExclusiveMs: Long?,
+        bucketSizeMs: Long
+    ): List<HistoryBucketEntry> {
+        val upperBoundClause = if (endExclusiveMs != null) "AND $COLUMN_TIMESTAMP < ?" else ""
         val sql = """
             SELECT
                 ($COLUMN_TIMESTAMP / ?) AS bucket_id,
@@ -278,57 +335,76 @@ class OduDatabaseHelper(context: Context) : SQLiteOpenHelper(context.application
                 AVG(CASE WHEN $COLUMN_TRAFFIC_AVAILABLE = 1 THEN $COLUMN_DOWN_RATE_BYTES END) AS avg_down,
                 AVG(CASE WHEN $COLUMN_TRAFFIC_AVAILABLE = 1 THEN $COLUMN_UP_RATE_BYTES END) AS avg_up
             FROM $TABLE_HISTORY
-            WHERE $COLUMN_TIMESTAMP >= ? AND $COLUMN_IS_CONNECTED = 1
+            WHERE $COLUMN_TIMESTAMP >= ? $upperBoundClause AND $COLUMN_IS_CONNECTED = 1
             GROUP BY bucket_id
             ORDER BY bucket_id ASC
         """.trimIndent()
 
-        val result = mutableListOf<OduSignalState>()
-        val bucketStr = bucketSizeMs.toString()
-        val cursor = db.rawQuery(sql, arrayOf(bucketStr, sinceTimestampMs.toString()))
-        cursor.use { c ->
-            val count = c.count
-            var row = 0
+        val args = if (endExclusiveMs != null) {
+            arrayOf(bucketSizeMs.toString(), startInclusiveMs.toString(), endExclusiveMs.toString())
+        } else {
+            arrayOf(bucketSizeMs.toString(), startInclusiveMs.toString())
+        }
+
+        val entries = mutableListOf<HistoryBucketEntry>()
+        db.rawQuery(sql, args).use { c ->
             while (c.moveToNext()) {
                 val bucketId = c.getLong(0)
                 val maxTs = c.getLong(1)
-                val isLastBucket = (row == count - 1)
                 val hasTraffic = c.getInt(8) == 1
-                result.add(
-                    OduSignalState(
-                        isConnected = true,
-                        lteRsrp = if (c.isNull(2)) 0 else c.getDouble(2).toInt(),
-                        lteRsrq = c.getDouble(3).toInt(),
-                        lteSinr = c.getFloat(4),
-                        nrRsrp = if (c.isNull(5)) 0 else c.getDouble(5).toInt(),
-                        nrRsrq = c.getDouble(6).toInt(),
-                        nrSinr = c.getFloat(7),
-                        trafficAvailable = hasTraffic,
-                        downloadSpeedBps = if (hasTraffic && !c.isNull(9)) c.getDouble(9).toLong() else 0L,
-                        uploadSpeedBps = if (hasTraffic && !c.isNull(10)) c.getDouble(10).toLong() else 0L,
-                        errorMessage = null,
-                        lastUpdated = if (isLastBucket) maxTs else bucketId * bucketSizeMs + (bucketSizeMs / 2)
+                entries.add(
+                    HistoryBucketEntry(
+                        bucketId = bucketId,
+                        maxTs = maxTs,
+                        state = OduSignalState(
+                            isConnected = true,
+                            lteRsrp = if (c.isNull(2)) 0 else c.getDouble(2).toInt(),
+                            lteRsrq = c.getDouble(3).toInt(),
+                            lteSinr = c.getFloat(4),
+                            nrRsrp = if (c.isNull(5)) 0 else c.getDouble(5).toInt(),
+                            nrRsrq = c.getDouble(6).toInt(),
+                            nrSinr = c.getFloat(7),
+                            trafficAvailable = hasTraffic,
+                            downloadSpeedBps = if (hasTraffic && !c.isNull(9)) c.getDouble(9).toLong() else 0L,
+                            uploadSpeedBps = if (hasTraffic && !c.isNull(10)) c.getDouble(10).toLong() else 0L,
+                            errorMessage = null,
+                            lastUpdated = bucketId * bucketSizeMs + (bucketSizeMs / 2)
+                        )
                     )
                 )
-                row++
             }
         }
-        return result
+        return entries
+    }
+
+    private fun finalizeBuckets(entries: List<HistoryBucketEntry>): List<OduSignalState> {
+        if (entries.isEmpty()) return emptyList()
+        val lastIndex = entries.lastIndex
+        return entries.mapIndexed { index, entry ->
+            if (index == lastIndex) entry.state.copy(lastUpdated = entry.maxTs) else entry.state
+        }
     }
 
     fun pruneOldHistory(retention: HistoryRetention): Int {
         val cutoffTimestamp = System.currentTimeMillis() - retention.durationMillis
         val db = writableDatabase
-        return db.delete(TABLE_HISTORY, "$COLUMN_TIMESTAMP < ?", arrayOf(cutoffTimestamp.toString()))
+        val deleted = db.delete(TABLE_HISTORY, "$COLUMN_TIMESTAMP < ?", arrayOf(cutoffTimestamp.toString()))
+        if (deleted > 0) {
+            bucketCache.invalidateAll()
+        }
+        return deleted
     }
 
     fun clearAllHistory(): Int {
         val db = writableDatabase
         val deleted = db.delete(TABLE_HISTORY, null, null)
-        runCatching {
+        bucketCache.invalidateAll()
+        try {
             db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() }
             db.execSQL("VACUUM")
             db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() }
+        } catch (e: Exception) {
+            Log.w(TAG, "Post-clear maintenance failed: ${e.javaClass.simpleName}", e)
         }
         return deleted
     }

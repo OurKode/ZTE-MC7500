@@ -1,9 +1,6 @@
 package com.example.odumonitor.data.update
 
-/**
- * Minimal SemVer parser supporting optional leading `v`/`V` and optional pre-release suffix.
- * Pre-release versions sort below the matching stable version (e.g., 1.8.0-rc1 < 1.8.0).
- */
+/** SemVer parser supporting optional `v`/`V` prefix; pre-releases sort below stable. */
 data class SemanticVersion(
     val major: Int,
     val minor: Int,
