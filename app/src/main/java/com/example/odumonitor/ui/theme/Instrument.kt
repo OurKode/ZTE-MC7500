@@ -23,8 +23,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -38,6 +36,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -52,10 +52,7 @@ import androidx.compose.ui.unit.sp
 import com.example.odumonitor.R
 import com.example.odumonitor.data.local.RetroSkin
 
-/**
- * A card: one white surface, one hairline, no bevel and no shadow. The border is
- * the only edge the eye needs.
- */
+/** Flat surface card with a 1dp hairline border and no elevation shadow. */
 @Composable
 fun InstrumentPlate(
     modifier: Modifier = Modifier,
@@ -102,7 +99,7 @@ fun InstrumentDivider(modifier: Modifier = Modifier) {
     )
 }
 
-/** The three-state indicator, as a dot rather than a coloured word. */
+/** Three-state status dot indicator. */
 @Composable
 fun SignalLed(level: Int, modifier: Modifier = Modifier, size: Dp = 7.dp) {
     val night = LocalRetroSkin.current == RetroSkin.CHARCOAL
@@ -114,10 +111,7 @@ fun SignalLed(level: Int, modifier: Modifier = Modifier, size: Dp = 7.dp) {
     )
 }
 
-/**
- * Wordmark: a small ink tile with three ascending bars, the app's core datum
- * drawn as a mark, beside the model name.
- */
+/** App mark (three ascending signal bars) paired with the model name. */
 @Composable
 fun InstrumentWordmark(
     modifier: Modifier = Modifier,
@@ -197,10 +191,7 @@ fun InstrumentTag(
     }
 }
 
-/**
- * The fold control for a card. It follows the accordion convention: a sharp
- * plus to open, a sharp minus to close, no box around it.
- */
+/** Accordion expand/collapse control (+/-). */
 @Composable
 fun InstrumentCollapseToggle(
     collapsed: Boolean,
@@ -226,10 +217,6 @@ fun InstrumentCollapseToggle(
     }
 }
 
-/**
- * The grip that starts a reorder. Placed on the trailing edge beside the
- * accordion toggle so card titles always stay flush with the left content edge.
- */
 /** Controls whether Monitor cards show drag handles (enabled only inside live Edit Mode). */
 val LocalMonitorEditMode = androidx.compose.runtime.compositionLocalOf { false }
 
@@ -244,7 +231,7 @@ fun InstrumentDragHandle(modifier: Modifier = Modifier) {
         contentAlignment = Alignment.Center
     ) {
         Icon(
-            imageVector = Icons.Default.DragIndicator,
+            imageVector = ImageVector.vectorResource(R.drawable.ic_drag_indicator),
             contentDescription = stringResource(R.string.card_reorder),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(18.dp)
@@ -265,11 +252,7 @@ fun InstrumentSummaryLine(text: String, modifier: Modifier = Modifier) {
     )
 }
 
-/**
- * A flat switch: pill track, circular thumb, ink fill when on. No shadow and no
- * Material state layer, because this is the only control that needs a physical
- * on/off shape.
- */
+/** On/off switch styled to match the hairline surface palette. */
 @Composable
 fun InstrumentToggle(
     checked: Boolean,
@@ -293,10 +276,7 @@ fun InstrumentToggle(
     )
 }
 
-/**
- * A quiet tab strip: labels on one baseline, a hairline underneath, and a 2dp
- * rule marking the active item.
- */
+/** Hairline tab strip with a 2dp active underline. */
 @Composable
 fun InstrumentTabStrip(
     items: List<String>,
@@ -361,10 +341,7 @@ fun InstrumentSectionHeader(text: String, modifier: Modifier = Modifier) {
     )
 }
 
-/**
- * Selectable band/mode chip. Square-ish, hairline when idle and ink-filled when
- * pressed, because a band selector is a row of keys, not a row of pills.
- */
+/** Selectable chip with a hairline border when idle and primary fill when selected. */
 @Composable
 fun InstrumentChip(
     selected: Boolean,
@@ -412,7 +389,7 @@ fun InstrumentChip(
     }
 }
 
-/** Flat action button: ink fill for the primary path, hairline for the rest. */
+/** Flat action button: filled for primary actions, hairline border otherwise. */
 @Composable
 fun InstrumentButton(
     text: String,
@@ -462,10 +439,7 @@ fun InstrumentButton(
     }
 }
 
-/**
- * A flat text field: hairline border, no fill, no floating label. The label
- * sits above the box like the other micro-labels on the page.
- */
+/** Flat hairline-bordered text field with label above the input box. */
 @Composable
 fun InstrumentTextField(
     value: String,
@@ -556,11 +530,7 @@ fun InstrumentTextField(
     }
 }
 
-/**
- * Quiet section heading placed above a grouped hairline menu plate.
- * Uses whitespace above (generous) and tight gap below so grouping comes
- * from proximity rather than nested boxes.
- */
+/** Section heading displayed above a grouped menu plate. */
 @Composable
 fun InstrumentGroupHeader(
     title: String,
@@ -576,11 +546,7 @@ fun InstrumentGroupHeader(
     )
 }
 
-/**
- * Single clickable drill-down row inside a hub screen (`>= 56dp` target).
- * One row represents one focused sub-page; the trailing readout shows the
- * live router/app state so users can scan without opening every page.
- */
+/** Clickable drill-down row (`>= 56dp` target) with optional trailing status readout. */
 @Composable
 fun InstrumentMenuRow(
     title: String,
@@ -644,7 +610,7 @@ fun InstrumentMenuRow(
         }
         if (showChevron) {
             Icon(
-                imageVector = Icons.Default.ChevronRight,
+                imageVector = ImageVector.vectorResource(R.drawable.ic_chevron_right),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f * contentAlpha),
                 modifier = Modifier.size(18.dp)
@@ -653,10 +619,7 @@ fun InstrumentMenuRow(
     }
 }
 
-/**
- * Compact header inside a drill-down sub-page providing an explicit Up button
- * alongside Android's system Back gesture.
- */
+/** Header for drill-down sub-pages with an explicit Up button. */
 @Composable
 fun InstrumentSubPageHeader(
     title: String,

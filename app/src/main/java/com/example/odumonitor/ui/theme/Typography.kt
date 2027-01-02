@@ -10,11 +10,8 @@ import androidx.compose.ui.unit.sp
 import com.example.odumonitor.R
 
 /**
- * Two voices, one page. Barlow carries the interface and every number: it was
- * drawn for small stamped labels and holds tabular figures, so a value ticking
- * from 17.8 to 18.1 does not shift the glyphs beside it. The serif is reserved
- * for card and page titles, where it gives the dashboard an editorial spine
- * instead of another wall of UI type.
+ * Typography uses Barlow with tabular figures (`tnum`) so live numeric updates do not
+ * shift layout, paired with monospace for addresses, IDs, and axis ticks.
  */
 val InstrumentFamily = FontFamily(
     Font(R.font.barlow_regular, FontWeight.Normal),
@@ -23,7 +20,6 @@ val InstrumentFamily = FontFamily(
     Font(R.font.barlow_bold, FontWeight.Bold)
 )
 
-private val EditorialFamily = FontFamily.Serif
 private val MonoFamily = FontFamily.Monospace
 
 private val tnum = "tnum"
@@ -48,29 +44,21 @@ private fun base(
     )
 )
 
-/** The number you walk over to the screen to read. */
 val HeroNumeral = base(30, FontWeight.Bold, 34, tracking = -0.8f, tabular = true)
 
-/** Secondary reading, same anatomy one rank down. */
 val SubNumeral = base(22, FontWeight.SemiBold, 26, tabular = true)
 
-/** Page and card titles. Crisp sans-serif with tight tracking. */
 val EditorialDisplay = base(26, FontWeight.Bold, 31, tracking = -0.5f)
 val EditorialTitle = base(17, FontWeight.SemiBold, 22, tracking = -0.2f)
 
-/** Uppercase micro-label above a value. */
 val PlateLabel = base(10, FontWeight.SemiBold, 12, tracking = 1.1f)
 
-/** Value inside a metric grid. */
 val GridValue = base(13, FontWeight.Medium, 17, tabular = true)
 
-/** Single metric readout inside a bento cell. */
 val MetricValue = base(20, FontWeight.SemiBold, 24, tracking = -0.3f, tabular = true)
 
-/** Unit or qualifier riding beside a number. */
 val UnitLabel = base(10, FontWeight.Normal, 13, tracking = 0.2f)
 
-/** Addresses, IDs and axis ticks. */
 val MonoLabel = base(10, FontWeight.Medium, 13, tracking = 0.4f, family = MonoFamily)
 
 val RetroTypography = Typography(

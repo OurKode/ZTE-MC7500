@@ -2,12 +2,7 @@ package com.example.odumonitor.ui.common
 
 import com.example.odumonitor.data.model.OduSignalState
 
-/**
- * The router reports received and transmitted packet errors and drops since
- * midnight, plus the packet counters those losses came out of. Keeping the four
- * counters separate matters: an RX drop is traffic that never arrived, a TX
- * error is a frame the radio could not get out cleanly.
- */
+/** Daily RX/TX packet errors, drops, and total packet counters reported by the router. */
 data class PacketIntegrity(
     val rxErrors: Long = 0L,
     val txErrors: Long = 0L,

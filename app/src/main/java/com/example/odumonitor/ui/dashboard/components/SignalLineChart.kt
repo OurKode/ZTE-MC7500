@@ -35,6 +35,8 @@ import com.example.odumonitor.data.local.RetroSkin
 import com.example.odumonitor.data.model.OduSignalState
 import com.example.odumonitor.ui.common.ChartMetric
 import com.example.odumonitor.ui.common.TimedMetricPoint
+import com.example.odumonitor.ui.common.formatTimeHm
+import com.example.odumonitor.ui.common.formatTimeHms
 import com.example.odumonitor.ui.theme.LocalRetroSkin
 import com.example.odumonitor.ui.theme.MonoLabel
 import com.example.odumonitor.ui.theme.PlateLabel
@@ -42,8 +44,6 @@ import com.example.odumonitor.ui.theme.getRsrqColor
 import com.example.odumonitor.ui.theme.getRsrpColor
 import com.example.odumonitor.ui.theme.getSinrColor
 import com.example.odumonitor.ui.theme.signalColor
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 
@@ -155,13 +155,7 @@ fun SignalLineChart(
     }
 
     var scrubbedIndex by remember(timedPoints.size, metric, chartTimeRange) { mutableStateOf<Int?>(null) }
-    val timeFmtAxis = remember(chartTimeRange) {
-        SimpleDateFormat(
-            if (chartTimeRange == ChartTimeRange.ONE_MINUTE) "HH:mm:ss" else "HH:mm",
-            Locale.getDefault()
-        )
-    }
-    val timeFmtHms = remember { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }
+    val showSecondsOnAxis = chartTimeRange == ChartTimeRange.ONE_MINUTE
     val dashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f) }
     val crosshairDash = remember { PathEffect.dashPathEffect(floatArrayOf(4f, 4f), 0f) }
 
@@ -194,7 +188,6 @@ fun SignalLineChart(
     }
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        // Header: Metric + Range on left, Scrub Tooltip or Min/Avg/Max on right
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -212,7 +205,7 @@ fun SignalLineChart(
             val activeIdx = scrubbedIndex?.takeIf { it in timedPoints.indices }
             if (activeIdx != null) {
                 val pt = timedPoints[activeIdx]
-                val stamp = timeFmtHms.format(Date(pt.timestampMs))
+                val stamp = formatTimeHms(pt.timestampMs)
                 Box(
                     modifier = Modifier
                         .weight(1f, fill = false)
@@ -472,17 +465,17 @@ fun SignalLineChart(
         ) {
             val midMs = windowStartMs + windowDurationMs / 2L
             Text(
-                text = timeFmtAxis.format(Date(windowStartMs)),
+                text = if (showSecondsOnAxis) formatTimeHms(windowStartMs) else formatTimeHm(windowStartMs),
                 style = MonoLabel.copy(fontSize = 9.sp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                text = timeFmtAxis.format(Date(midMs)),
+                text = if (showSecondsOnAxis) formatTimeHms(midMs) else formatTimeHm(midMs),
                 style = MonoLabel.copy(fontSize = 9.sp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                text = timeFmtAxis.format(Date(windowEndMs)),
+                text = if (showSecondsOnAxis) formatTimeHms(windowEndMs) else formatTimeHm(windowEndMs),
                 style = MonoLabel.copy(fontSize = 9.sp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

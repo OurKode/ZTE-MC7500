@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -20,16 +19,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.odumonitor.R
 import com.example.odumonitor.data.model.OduSignalState
+import com.example.odumonitor.ui.common.formatTimeHms
 import com.example.odumonitor.ui.theme.*
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
-/**
- * The top plate: who we are talking to, how often, and over what window.
- * When the link is down the same plate becomes the alarm, because an interface
- * should not grow a second face when it fails.
- */
+/** Connection status plate; switches to the offline alarm banner when the link is down. */
 @Composable
 fun ConnectionStatusBanner(
     signal: OduSignalState,
@@ -41,8 +34,7 @@ fun ConnectionStatusBanner(
     onOpenRouterSettings: () -> Unit
 ) {
     val isOk = signal.isConnected && signal.errorMessage == null
-    val timeFmt = remember { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }
-    val stamp = timeFmt.format(Date(signal.lastUpdated))
+    val stamp = formatTimeHms(signal.lastUpdated)
 
     if (!isOk) {
         InstrumentPlate(

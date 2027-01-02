@@ -47,14 +47,8 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Top-down radiation pattern preview for the ZTE MC7500 (G5 Plus) hybrid antenna array:
- * - auto: omnidirectional base ring + adaptive front directional lobe (default AI Antenna mode)
- * - front_directional: high-gain narrow beam toward the front face
- * - rear_directional: wider beam toward the rear face
- * - omni: uniform 360-degree reception pattern
- *
- * Wave pulse loops continuously by owner request while still honoring LocalMotionScale == 0f
- * (Android Remove Animations / Battery Saver).
+ * Top-down radiation preview for the MC7500 hybrid antenna array.
+ * Wave pulse loops while LocalMotionScale > 0f (honors Remove Animations / Battery Saver).
  */
 @Composable
 fun AntennaModePreview(
@@ -180,7 +174,6 @@ fun AntennaModePreview(
                 val center = Offset(size.width / 2f, size.height / 2f)
                 val maxR = minOf(size.width, size.height) * 0.46f
 
-                // Reference range rings
                 listOf(0.38f, 0.68f, 1.0f).forEach { fraction ->
                     drawCircle(
                         color = hairline.copy(alpha = 0.7f),
@@ -190,7 +183,6 @@ fun AntennaModePreview(
                     )
                 }
 
-                // Crosshair axes
                 drawLine(
                     color = hairline.copy(alpha = 0.45f),
                     start = Offset(center.x, center.y - maxR),
@@ -204,7 +196,7 @@ fun AntennaModePreview(
                     strokeWidth = 1.dp.toPx()
                 )
 
-                // In Auto mode, illustrate the MC7500's omnidirectional base array alongside the directional lobe.
+                // Auto mode keeps the omnidirectional base array alongside the front lobe.
                 if (normalized == "auto") {
                     val dash = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
                     drawCircle(
@@ -215,7 +207,6 @@ fun AntennaModePreview(
                     )
                 }
 
-                // Dual staggered wave rings looping smoothly along the active radiation envelope
                 if (motion > 0f) {
                     listOf(pulseProgress, (pulseProgress + 0.5f) % 1f).forEach { wave ->
                         val alpha = (1f - wave) * 0.48f
@@ -232,7 +223,6 @@ fun AntennaModePreview(
                     }
                 }
 
-                // Steady radiation lobe
                 drawBeamPath(
                     center = center,
                     maxR = maxR,
@@ -244,7 +234,7 @@ fun AntennaModePreview(
                     strokeWidth = 2.dp.toPx()
                 )
 
-                // Center ODU housing (front face points UP)
+                // Front face points up.
                 val unitW = 24.dp.toPx()
                 val unitH = 14.dp.toPx()
                 val topLeft = Offset(center.x - unitW / 2f, center.y - unitH / 2f)
@@ -254,7 +244,6 @@ fun AntennaModePreview(
                     size = Size(unitW, unitH),
                     cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
                 )
-                // Front face indicator stripe
                 drawLine(
                     color = primary,
                     start = Offset(center.x - 6.dp.toPx(), topLeft.y + 3.dp.toPx()),

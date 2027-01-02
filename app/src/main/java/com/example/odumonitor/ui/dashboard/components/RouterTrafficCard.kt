@@ -27,11 +27,7 @@ import com.example.odumonitor.data.model.OduSignalState
 import com.example.odumonitor.ui.common.formatSpeed
 import com.example.odumonitor.ui.theme.*
 
-/**
- * The hero plate: download and upload as two large tabular readings, with the
- * live trace underneath. Packet counters deliberately live in their own card,
- * so this plate never becomes a wall of unrelated numbers.
- */
+/** Throughput readout and live chart card. Packet counters live separately in [PacketIntegrityCard]. */
 @Composable
 fun RouterTrafficCard(
     signal: OduSignalState,
@@ -237,10 +233,6 @@ fun RouterTrafficCard(
     }
 }
 
-/**
- * Splits "17.8 Mbps" into the numeral and its unit so the value can lead and the
- * unit can sit beside it as a qualifier.
- */
 private fun splitReading(reading: String): Pair<String, String> {
     val cut = reading.lastIndexOf(' ')
     return if (cut <= 0) reading to "" else reading.substring(0, cut) to reading.substring(cut + 1)

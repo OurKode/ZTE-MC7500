@@ -35,9 +35,9 @@ import com.example.odumonitor.data.local.ChartTimeRange
 import com.example.odumonitor.data.model.OduSignalState
 import com.example.odumonitor.ui.common.TimedMetricPoint
 import com.example.odumonitor.ui.common.formatSpeed
+import com.example.odumonitor.ui.common.formatTimeHm
+import com.example.odumonitor.ui.common.formatTimeHms
 import com.example.odumonitor.ui.theme.MonoLabel
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 
@@ -96,13 +96,7 @@ fun ThroughputTrendChart(
     val yAxisWidth = 36.dp
 
     var scrubbedIndex by remember(trafficHistory.size, chartTimeRange) { mutableStateOf<Int?>(null) }
-    val timeFmtAxis = remember(chartTimeRange) {
-        SimpleDateFormat(
-            if (chartTimeRange == ChartTimeRange.ONE_MINUTE) "HH:mm:ss" else "HH:mm",
-            Locale.getDefault()
-        )
-    }
-    val timeFmtHms = remember { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }
+    val showSecondsOnAxis = chartTimeRange == ChartTimeRange.ONE_MINUTE
     val dashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f) }
     val crosshairDash = remember { PathEffect.dashPathEffect(floatArrayOf(4f, 4f), 0f) }
 
@@ -129,7 +123,6 @@ fun ThroughputTrendChart(
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
-        // Legend + Scrub Tooltip / Summary Row
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -168,7 +161,7 @@ fun ThroughputTrendChart(
             val activeIdx = scrubbedIndex?.takeIf { it in trafficHistory.indices }
             if (activeIdx != null) {
                 val pt = trafficHistory[activeIdx]
-                val stamp = timeFmtHms.format(Date(pt.lastUpdated))
+                val stamp = formatTimeHms(pt.lastUpdated)
                 Box(
                     modifier = Modifier
                         .weight(1f, fill = false)
@@ -234,7 +227,6 @@ fun ThroughputTrendChart(
                 )
             }
         } else {
-            // Y-axis + 132dp Interactive Plot
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -441,7 +433,6 @@ fun ThroughputTrendChart(
 
             Spacer(Modifier.height(4.dp))
 
-            // Wall-clock X-axis timestamps
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -450,17 +441,17 @@ fun ThroughputTrendChart(
             ) {
                 val midMs = windowStartMs + windowDurationMs / 2L
                 Text(
-                    text = timeFmtAxis.format(Date(windowStartMs)),
+                    text = if (showSecondsOnAxis) formatTimeHms(windowStartMs) else formatTimeHm(windowStartMs),
                     style = MonoLabel.copy(fontSize = 9.sp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = timeFmtAxis.format(Date(midMs)),
+                    text = if (showSecondsOnAxis) formatTimeHms(midMs) else formatTimeHm(midMs),
                     style = MonoLabel.copy(fontSize = 9.sp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = timeFmtAxis.format(Date(windowEndMs)),
+                    text = if (showSecondsOnAxis) formatTimeHms(windowEndMs) else formatTimeHm(windowEndMs),
                     style = MonoLabel.copy(fontSize = 9.sp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

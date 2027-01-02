@@ -26,14 +26,7 @@ import com.example.odumonitor.ui.common.formatLoss
 import com.example.odumonitor.ui.common.packetIntegrity
 import com.example.odumonitor.ui.theme.*
 
-/**
- * The plate that answers "is the link actually delivering packets?".
- *
- * It leads with the loss rate, then keeps all four router counters visible:
- * RX/TX errors and RX/TX drops. A clean link stays white and quiet; the moment
- * anything is non-zero the card takes the warning tint and the badge names the
- * worst thing that happened, because a dropped packet is never cosmetic.
- */
+/** Displays daily packet loss rate alongside separate RX/TX error and drop counters. */
 @Composable
 fun PacketIntegrityCard(
     signal: OduSignalState,
@@ -180,11 +173,7 @@ fun PacketIntegrityCard(
     }
 }
 
-/**
- * A one-line alert that sits above the dashboard when the day already has
- * losses. It repeats the numbers on purpose: the card below explains them, this
- * strip is the thing the eye catches on first load.
- */
+/** Compact alert banner surfaced above the dashboard when daily packet loss crosses the warning threshold. */
 @Composable
 fun PacketAlertStrip(
     signal: OduSignalState,
@@ -275,10 +264,8 @@ private fun PacketStatusBadge(packets: PacketIntegrity, isConnected: Boolean, se
 }
 
 /**
- * Loss is usually a handful of packets out of tens of millions, so a linear bar
- * would be a single invisible pixel. This bar shows the composition of the loss
- * (drops versus errors) and stays full and green when the counters prove the
- * link is clean. Without counters the track stays empty: silence is not health.
+ * Shows drop-vs-error composition because a linear loss bar would be <1px for typical
+ * cellular drop counts. Stays empty when counters are missing so silence is not shown as clean.
  */
 @Composable
 private fun LossCompositionBar(packets: PacketIntegrity, hasCounters: Boolean, night: Boolean) {

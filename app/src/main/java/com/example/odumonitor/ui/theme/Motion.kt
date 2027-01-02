@@ -12,16 +12,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntSize
 
 /**
- * One curve for the whole application. A meter's needle does not ease four
- * different ways depending on which plate it is drawn on, and neither does
- * this interface.
- *
- * Everything here is state change only. Nothing loops, because the dashboard
- * already re-reads the router every three seconds and an ambient animation on
- * top of that is a battery tax with no information in it.
+ * Shared motion curve and durations for state changes only. Ambient loops are avoided
+ * because the dashboard already polls the router every few seconds.
  */
 object RetroMotion {
-    /** Fast out, settled in. Mechanical, no bounce, no overshoot. */
     val Easing: Easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
     const val ENTER_MS = 220
@@ -44,11 +38,7 @@ object RetroMotion {
     fun layout(scale: Float) = tween<IntSize>(durationMillis = (SHEET_MS * scale).toInt(), easing = Easing)
 }
 
-/**
- * 0f when the user or the system asked for stillness, 1f otherwise.
- * Android exposes this as the animator duration scale, which is what the
- * "Remove animations" accessibility toggle writes.
- */
+/** Returns 0f when system animations are disabled or power-save mode is active. */
 @Composable
 fun rememberMotionScale(): Float {
     val context = LocalContext.current

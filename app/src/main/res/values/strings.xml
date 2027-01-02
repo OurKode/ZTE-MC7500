@@ -120,7 +120,7 @@
     <string name="action_back">Back</string>
 
     <!-- ViewModel status messages -->
-    <string name="vm_login_success">Signed in. Session %1$s</string>
+    <string name="vm_login_success">Signed in successfully.</string>
     <string name="vm_login_failed">Failed: %1$s</string>
     <string name="vm_certificate_pin_forgotten">Pinned certificate cleared. The next connection will trust the router\'s current certificate.</string>
     <string name="vm_applying">Applying %1$s\u2026</string>
@@ -208,7 +208,7 @@
     <string name="service_connecting">Connecting\u2026</string>
     <string name="service_connection_lost">Connection to the ODU was lost</string>
 
-    <!-- v1.9.1 telemetry & action labels -->
+    <!-- Additional telemetry and action labels -->
     <string name="ca_5g_label">5G CA</string>
     <string name="ca_nr_neighbor_cells">5G NR Neighbor Cells</string>
     <string name="metric_ram">RAM FREE</string>

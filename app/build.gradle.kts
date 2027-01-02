@@ -1,7 +1,6 @@
-import java.util.Properties
 import java.io.FileInputStream
 import java.io.FileOutputStream
-import java.io.ByteArrayOutputStream
+import java.util.Properties
 
 plugins {
     id("com.android.application")
@@ -59,14 +58,24 @@ android {
     }
 
     val releaseKeystoreFile = rootProject.file("release.keystore")
+    val keystorePassword = project.findProperty("KEYSTORE_PASSWORD") as? String
+        ?: System.getenv("KEYSTORE_PASSWORD")
+    val releaseKeyAlias = project.findProperty("KEY_ALIAS") as? String
+        ?: System.getenv("KEY_ALIAS")
+    val releaseKeyPassword = project.findProperty("KEY_PASSWORD") as? String
+        ?: System.getenv("KEY_PASSWORD")
 
     signingConfigs {
-        if (releaseKeystoreFile.exists()) {
+        if (releaseKeystoreFile.exists() &&
+            !keystorePassword.isNullOrBlank() &&
+            !releaseKeyAlias.isNullOrBlank() &&
+            !releaseKeyPassword.isNullOrBlank()
+        ) {
             create("release") {
                 storeFile = releaseKeystoreFile
-                storePassword = project.findProperty("KEYSTORE_PASSWORD") as? String ?: "android"
-                keyAlias = project.findProperty("KEY_ALIAS") as? String ?: "release"
-                keyPassword = project.findProperty("KEY_PASSWORD") as? String ?: "android"
+                storePassword = keystorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
             }
         }
     }
@@ -80,11 +89,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = if (releaseKeystoreFile.exists()) {
-                signingConfigs.getByName("release")
-            } else {
-                signingConfigs.getByName("debug")
-            }
+            signingConfig = signingConfigs.findByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -157,26 +162,21 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.7.0")
     implementation("androidx.activity:activity-compose:1.8.2")
 
-    // Compose UI & Material 3
     implementation(platform("androidx.compose:compose-bom:2024.02.00"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-extended")
+    implementation("androidx.compose.material:material-icons-core")
 
-    // Glance (Homescreen Widget)
     implementation("androidx.glance:glance-appwidget:1.0.0")
     implementation("androidx.glance:glance-material3:1.0.0")
 
-    // Networking & JSON Parsing
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.2")
 
-    // Background Processing
     implementation("androidx.work:work-runtime-ktx:2.9.0")
 
-    // Testing
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.7.1")
     testImplementation("app.cash.turbine:turbine:1.0.0")

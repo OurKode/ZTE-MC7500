@@ -2,12 +2,7 @@ package com.example.odumonitor.ui.radio
 
 import com.example.odumonitor.util.FrequencyConverter
 
-/**
- * Parsing for the free-form radio fields. The vendor script accepts `1+3+20`
- * or `1,3,20` and only checks that every token is a number; this keeps the same
- * loose shape but makes the failure modes explicit so the screen can explain
- * them.
- */
+/** Accepts `1+3+20` or `1,3,20` like the vendor script, returning explicit failure modes. */
 
 enum class BandListError {
     EMPTY,
@@ -25,17 +20,10 @@ data class BandListParse(
     val isValid: Boolean get() = error == null && bands.isNotEmpty()
 }
 
-/**
- * LTE bits are packed into a 64-bit mask, so bands above 62 cannot be encoded.
- * 1..44 is the range the vendor script reads back; anything above it still
- * parses, but is surfaced as an unknown band rather than silently dropped.
- */
+/** LTE bits are packed into a 64-bit mask (max 62); 1..44 matches what the vendor script reads back. */
 val KNOWN_4G_BANDS: Set<Int> = (1..44).toSet()
 
-/**
- * Bands this app already knows how to label. A number outside this set is not
- * rejected, because some firmware builds support bands this list predates.
- */
+/** Known display labels only; values outside this set still parse for newer firmware builds. */
 val KNOWN_5G_BANDS: Set<Int> = setOf(
     1, 3, 5, 7, 8, 20, 28, 38, 40, 41, 75, 77, 78, 79, 257, 258, 260, 261
 )
@@ -76,11 +64,7 @@ fun parseBandList(raw: String, maxBand: Int, knownBands: Set<Int>): BandListPars
     )
 }
 
-/**
- * A cell-lock field is a single positive integer. Zero is how the firmware
- * spells "unlock", and the screen has a dedicated button for that, so a typed
- * zero is treated as missing input.
- */
+/** Zero means "unlock" on the firmware, so treat it as missing input here. */
 fun parsePositiveInt(raw: String): Int? {
     val trimmed = raw.trim()
     if (trimmed.isEmpty() || !trimmed.isAsciiDigits()) return null

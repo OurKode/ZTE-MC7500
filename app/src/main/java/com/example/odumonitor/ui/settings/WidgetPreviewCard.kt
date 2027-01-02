@@ -73,9 +73,12 @@ import com.example.odumonitor.widget.WidgetSectionText
 import com.example.odumonitor.widget.WidgetText
 import com.example.odumonitor.widget.WidgetTrafficText
 import com.example.odumonitor.widget.widgetText
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
+
+private val PREVIEW_TIME_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss")
 
 private data class PreviewPalette(
     val shell: Color,
@@ -142,11 +145,7 @@ private fun previewPalette(isDark: Boolean): PreviewPalette = if (isDark) {
     )
 }
 
-/**
- * Interactive Compose mirror of OduCompactWidget (2x2) and OduDetailedWidget (4x4).
- * Always renders real signalState through the same widgetText() resolver used by Glance;
- * never substitutes fabricated sample readings.
- */
+/** Mirrors OduCompactWidget and OduDetailedWidget using live signalState via widgetText(). */
 @Composable
 fun WidgetPreviewCard(
     config: WidgetConfig,
@@ -405,8 +404,13 @@ private fun DetailedWidgetPreview(
     modifier: Modifier = Modifier
 ) {
     val shellShape = RoundedCornerShape(16.dp)
-    val timeText = remember(signal.lastUpdated) {
-        SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(signal.lastUpdated))
+    val locale = Locale.getDefault()
+    val zoneId = ZoneId.systemDefault()
+    val timeText = remember(signal.lastUpdated, locale, zoneId) {
+        PREVIEW_TIME_FORMATTER
+            .withLocale(locale)
+            .withZone(zoneId)
+            .format(Instant.ofEpochMilli(signal.lastUpdated))
     }
     Column(
         modifier = modifier

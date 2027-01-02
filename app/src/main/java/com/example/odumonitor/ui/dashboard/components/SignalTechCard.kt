@@ -31,10 +31,7 @@ import com.example.odumonitor.data.model.OduSignalState
 import com.example.odumonitor.ui.common.ChartMetric
 import com.example.odumonitor.ui.theme.*
 
-/**
- * One radio technology, one card. The active metric is marked with an ink rule,
- * because the trace below belongs to it; values keep their semantic colour.
- */
+/** Signal metrics and chart card for a single radio technology (5G NR or 4G LTE). */
 @Composable
 fun SignalTechCard(
     title: String,

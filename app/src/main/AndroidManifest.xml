@@ -33,7 +33,6 @@
             </intent-filter>
         </activity>
 
-        <!-- Glance Widget Receivers -->
         <receiver
             android:name=".widget.OduCompactWidgetReceiver"
             android:exported="true"

@@ -218,10 +218,7 @@ fun SignalBarChart(
     }
 }
 
-/**
- * Compact 3-in-1 horizontal row of needle-free arc gauges for RSRP, SINR, and RSRQ.
- * Replaces the 3 metric boxes + divider + large single gauge to save ~160dp vertically.
- */
+/** Compact horizontal row of needle-free arc gauges for RSRP, SINR, and RSRQ. */
 @Composable
 fun SignalGaugeTriplet(
     isConnected: Boolean,
@@ -366,7 +363,6 @@ private fun CompactSignalGauge(
                             style = roundStroke
                         )
                     }
-                    // Subtle threshold tick marks
                     listOf(spec.fairStartFraction, spec.excellentStartFraction).forEach { frac ->
                         val rad = (180f + 180f * frac) * (PI / 180.0)
                         val inner = radius - strokeW * 0.55f
@@ -478,7 +474,7 @@ fun SignalGaugeMeter(
                         style = roundStroke
                     )
                 } else {
-                    // Soft base track showing threshold zone proportions, plus solid progress arc (no needle).
+                    // Threshold zone track with solid progress arc (no needle).
                     val zoneAlpha = 0.22f
                     val zoneStroke = Stroke(width = strokeW, cap = StrokeCap.Butt)
                     drawArc(poorColor.copy(alpha = zoneAlpha), 180f, 180f * spec.fairStartFraction, false, arcTopLeft, arcSize, style = zoneStroke)
@@ -514,7 +510,6 @@ fun SignalGaugeMeter(
                         )
                     }
 
-                    // Subtle threshold tick marks at fair & excellent boundaries.
                     listOf(spec.fairStartFraction, spec.excellentStartFraction).forEach { frac ->
                         val rad = (180f + 180f * frac) * (PI / 180.0)
                         val inner = radius - strokeW * 0.55f

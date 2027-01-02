@@ -29,10 +29,6 @@ import com.example.odumonitor.data.local.DisplayDensity
 import com.example.odumonitor.data.local.RetroSkin
 import com.example.odumonitor.data.local.computeEffectiveFontScale
 
-/**
- * Day: warm bone canvas, white paper cards, near-black ink. Primary is ink, so
- * every selected control is a quiet typographic statement rather than a colour.
- */
 private val CreamScheme = lightColorScheme(
     primary = CreamAccent,
     onPrimary = Color(0xFFFFFFFF),

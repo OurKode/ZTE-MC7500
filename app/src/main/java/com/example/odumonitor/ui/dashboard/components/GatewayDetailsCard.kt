@@ -6,9 +6,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -17,7 +14,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -30,10 +29,7 @@ import com.example.odumonitor.ui.dashboard.GatewayMetricId
 import com.example.odumonitor.ui.theme.*
 import com.example.odumonitor.util.FrequencyConverter
 
-/**
- * The slow-moving facts about the link: address, SIM, temperature, counters and
- * uptime. In Monitor Edit Mode every metric can be toggled visible or hidden live.
- */
+/** Slow-moving router facts (address, SIM, temperature, quota, uptime); metrics toggleable in edit mode. */
 @Composable
 fun GatewayDetailsCard(
     signal: OduSignalState,
@@ -308,7 +304,9 @@ private fun GatewayMetricItem(
             )
             if (isEditing) {
                 Icon(
-                    imageVector = if (isHidden) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                    imageVector = ImageVector.vectorResource(
+                        if (isHidden) R.drawable.ic_visibility_off else R.drawable.ic_visibility
+                    ),
                     contentDescription = stringResource(
                         if (isHidden) R.string.monitor_edit_show else R.string.monitor_edit_hide
                     ),
